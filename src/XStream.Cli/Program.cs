@@ -2,6 +2,7 @@ using XStream.Core.Config;
 using XStream.Core.Input;
 using XStream.Core.Rtp;
 using XStream.Core.Stability;
+using XStream.Core.Together;
 using XStream.Core.Video;
 using XStream.Core.Xbox;
 using XStream.Player;
@@ -16,8 +17,12 @@ using XStream.WebRtc;
 //   xstream play <serverId> [profile] [maxMbps]   (or cloud:<titleId> for Xbox Cloud Gaming)
 //        profile: competitive | balanced | smooth (default: from settings, balanced)
 //        Every session is logged to ~/.xstream/logs/<date>-<profile>.csv (+ .summary.json)
+//   xstream games [console] [--all]   that console's installed games Vexel can start (store product ids); --all: what's left out
+//   xstream launch <console> <productId>   wake the console and start that game on it (no stream)
 //   xstream library [--raw]           recently played games + art (what the connecting screen shows)
 //   xstream cloud [n]                  Xbox Cloud Gaming access and games (read-only)
+//   xstream messages [who] [--shape]  Xbox messages, read-only: the inbox, or one conversation (gamertag or xuid);
+//                                      --shape prints only the reply's structure (what people wrote is left out). Sends nothing.
 //   xstream report [file.csv]          summary of a session (latest if no file given)
 //   xstream pad                        controller test: live state, poll rate, input pipeline latency
 //   xstream video-test [file.h264]     decode + window test (built-in test pattern if no file)
@@ -25,10 +30,16 @@ using XStream.WebRtc;
 //   video-test --kbm                   keyboard & mouse as a controller: click to capture, prints the pad it makes (sends nothing)
 //   xstream together-host [file.h264] [--loss N] [--panel]   Play together with no console (prints the invite and guests' input)
 //   xstream together-join <invite|@file> [--loss N]          join it (or a real stream) as a guest
+//   xstream live-test <rtmp(s)://host/app> <key> [file.h264] [--seconds N]   Go live with no console (test pattern + tone)
 //   video-test --pattern colours       colour-blindness test card (digits on confusable backgrounds) instead of plain colours
 //   video-test --color-filter <mode>   off | deuteranopia | protanopia | tritanopia (--color-strength 0-1, default 1)
 //   video-test --mini                  start as the mini player (F8 toggles it; double-click it to go back)
+//   video-test --overlay touch         on-screen touch controls (always on), with pretend fingers on a stick, A and RT;
+//                                      real touches work too and the pad they make is printed
 //   video-test --screenshot-to <file>  like --screenshot, saved to that file
+//   xstream pc list|add|pair <host>|apps <host>|stream <host> <app>|quit <host>|fake-host   gaming PCs running Sunshine (see PcCommands)
+//   xstream ps discover|register <ip>|wake <ip>|stream <ip>|standby <ip>   PlayStation Remote Play (see PsHarness.cs)
+//   xstream ps fake | ps stream --fake  a pretend PlayStation on 127.0.0.1, or the whole flow against one in-process
 //   play/video-test options: --windowed  --headless (no video)  --software (no GPU decode)  --vsync
 
 var dir = AppPaths.Root;
@@ -47,7 +58,7 @@ try
             Console.WriteLine($"Go to {prompt.VerificationUri} and enter code: {prompt.UserCode}");
             var t = await auth.PollDeviceCodeAsync(prompt);
             store.Save(t);
-            Console.WriteLine("Signed in. Tokens saved to " + AppPaths.Tokens);
+            Console.WriteLine("Signed in. Tokens saved to " + XStream.Core.Security.SecretStore.Default.Name);
             break;
         }
         case "library":
@@ -96,6 +107,45 @@ try
             var (client, _) = await store.CreateClientAsync(http, AppSettings.Load());
             foreach (var c in await client.GetConsolesAsync())
                 Console.WriteLine($"{c.ServerId}  {c.DeviceName,-20} {c.ConsoleType,-14} {c.PowerState}{(c.WirelessWarning ? "  (console on Wi-Fi: wire it for best results)" : "")}");
+            break;
+        }
+        case "games" or "launch":
+        {
+            // Console remote control (xccs.xboxlive.com), for checking "Your games" against a real console:
+            //   games [console]               the console's power state and its installed games, with store product ids
+            //   launch <console> <productId>  wake it if needed, then start that game on it (no stream)
+            // <console> is a name or id from the remote-control list (default: the first). Tokens are never printed.
+            if (!store.SignedIn) throw new XboxApiException("Not signed in. Run: xstream login", 401);
+            var control = new XboxConsoleControl(http, async ct => (await store.GetWebTokenAsync(ct)).Authorization);
+            var remote = await control.GetConsolesAsync();
+            foreach (var x in remote) Console.WriteLine($"{x.Id}  {x.Name,-20} {x.PowerState,-17} remote features {(x.RemoteManagementEnabled ? "on" : "OFF")}");
+            string? want = args.Length > 1 ? args[1] : null;
+            var target = want is null ? remote.FirstOrDefault()
+                : remote.FirstOrDefault(x => x.Id.Equals(want, StringComparison.OrdinalIgnoreCase) || x.Name.Equals(want, StringComparison.OrdinalIgnoreCase));
+            if (target is null) { Console.WriteLine(want is null ? "No consoles accept remote commands." : $"No console called \"{want}\"."); return 1; }
+            if (cmd == "launch")
+            {
+                if (args.Length < 3) { Console.WriteLine("xstream launch <console> <productId>   (see `xstream games` for ids)"); return 1; }
+                Console.WriteLine($"Starting {args[2]} on {target.Name}…");
+                await control.StartGameAsync(target.Id, args[2], line => Console.WriteLine("  " + line));
+                Console.WriteLine("Done: the console accepted the launch.");
+                break;
+            }
+            var installed = await control.GetInstalledAsync(target.Id);
+            IReadOnlyList<LibraryGame> recent = [];
+            try
+            {
+                var (authz, xuid) = await store.GetWebTokenAsync();
+                recent = await XboxLibrary.GetRecentAsync(http, authz, xuid, AppSettings.Load().Locale, max: 60);
+            }
+            catch (XboxApiException ex) { Console.WriteLine("(title history unavailable: " + ex.Message.Split('\n')[0] + ")"); }
+            var games = ConsoleGames.Merge(installed, recent);
+            Console.WriteLine($"\n{target.Name}: {installed.Count} installed items, {games.Count} games Vexel can start");
+            foreach (var g in games)
+                Console.WriteLine($"  {g.ProductId,-14} {g.Name,-44} {(g.LastPlayed is { } lp ? $"played {lp:yyyy-MM-dd}" : ""),-18} {(g.HeroUrl is null ? "(no art)" : "")}");
+            if (args.Contains("--all"))
+                foreach (var a in installed.Where(a => !games.Any(g => g.ProductId == a.ProductId)))
+                    Console.WriteLine($"  (left out) {a.ProductId,-14} {a.Name,-40} game={a.IsGame} parent={a.ParentId ?? "-"}");
             break;
         }
         case "play" when args.Length >= 2:
@@ -154,9 +204,18 @@ try
                 _ = Task.Delay(TimeSpan.FromSeconds(double.Parse(secs["--seconds=".Length..], System.Globalization.CultureInfo.InvariantCulture))).ContinueWith(_ => player.Stop());
             return player.Run(options, client, () => auth.GetTransferTokenAsync(tokens));
         }
+        case "pc":
+            // Gaming PCs (Sunshine): list, pair, apps, stream, quit, and a fake PC to test with (see PcCommands).
+            return await PcCommands.Run(args);
         case "together-host":
             // Play together with no console: the test pattern (or an .h264 file) shared through a real host.
             return TogetherHarness.Host(args);
+        case "live-test":
+            // Go live with no console: the test pattern (or an .h264 file) and a tone to a (local) RTMP server.
+            return LiveHarness.Run(args);
+        case "ps":
+            // PlayStation Remote Play: discover, register, wake, stream, standby, and a fake console for testing.
+            return PsHarness.Run(args);
         case "together-invite":
             return TogetherHarness.MakeInvite(args);
         case "together-join":
@@ -170,6 +229,37 @@ try
             // This device's connection as the connection check sees it (wired / Wi-Fi band, signal, link speed).
             Console.WriteLine(XStream.Core.Diagnostics.LocalLink.Detect() is var l ? $"{l.Describe()}  (channel {l.Channel}, {l.RssiDbm} dBm)" : "");
             break;
+        case "messages":
+        {
+            // Read-only: nothing is sent or marked as read. Tokens are never printed.
+            if (!store.SignedIn) throw new XboxApiException("Not signed in. Run: xstream login", 401);
+            var messaging = new XboxMessaging(http, ct => store.GetWebTokenAsync(ct));
+            var contacts = new MessageContacts(new XboxSocial(http, ct => store.GetWebTokenAsync(ct)), messaging, AppSettings.Load().Locale);
+            var json = new System.Text.Json.JsonSerializerOptions { WriteIndented = true };
+            string? who = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--"));
+            if (who is null && args.Contains("--shape")) { Console.WriteLine(XboxMessaging.Shape(await messaging.GetInboxJsonAsync())!.ToJsonString(json)); break; }
+            var inbox = await messaging.GetInboxAsync();
+            await contacts.ResolveAsync(inbox);
+            var now = DateTimeOffset.UtcNow;
+            if (who is null)
+            {
+                Console.WriteLine($"{inbox.Conversations.Count} conversations, {inbox.UnreadCount} unread");
+                foreach (var c in inbox.Conversations)
+                {
+                    var (name, fav) = contacts.Get(c.OtherXuid);
+                    string last = c.Last is not { } m ? "" : (m.SenderXuid == messaging.MyXuid ? "You: " : "") + (m.IsInvite ? $"[invite: {m.InviteGame}] " : "") + m.Text;
+                    Console.WriteLine($"{(c.Unread ? "*" : " ")} {name + (fav ? " ★" : ""),-22} {XboxSocial.Ago(now - c.At),-9} {c.OtherXuid}  {last}");
+                }
+                break;
+            }
+            var target = inbox.Conversations.Select(c => c.OtherXuid).FirstOrDefault(x => x == who || contacts.Get(x).Name.Equals(who, StringComparison.OrdinalIgnoreCase))
+                         ?? (who.All(char.IsAsciiDigit) ? who : null);
+            if (target is null) { Console.WriteLine($"No conversation with \"{who}\" in the inbox."); return 1; }
+            if (args.Contains("--shape")) { Console.WriteLine(XboxMessaging.Shape(await messaging.GetConversationJsonAsync(target))!.ToJsonString(json)); break; }
+            foreach (var m in await messaging.GetConversationAsync(target))
+                Console.WriteLine($"{XboxSocial.Ago(now - m.At),-9} {(m.SenderXuid == messaging.MyXuid ? "You" : contacts.Get(m.SenderXuid).Name),-16} {(m.IsInvite ? $"[invite: {m.InviteGame}] " : "")}{m.Text}");
+            break;
+        }
         case "video-test":
         {
             // Plays an H.264 file (or a built-in test pattern) through the real receive path:
@@ -202,7 +292,9 @@ try
             if (window.ColorFilter != ColorFilter.Off) Console.WriteLine($"Colour filter: {window.ColorFilter} at {window.ColorFilterStrength:P0}");
             // --mini: start as the mini player. F8 toggles it (without --overlay; with it the stream menu's F8 does).
             if (args.Contains("--mini")) window.FirstPicture += () => window.SetMiniPlayer(true);
-            // --overlay stats|detailed|menu|mini: draw the stream overlay with made-up numbers (checks its layout).
+            // --overlay stats|detailed|menu|mini|together|achievements: draw the stream overlay with made-up numbers (checks its layout).
+            // achievements: the Game tab's Achievements panel with a made-up game part way through.
+            // together (with --together host): the Play together panel with pretend friends, one talking, one muted.
             // menu:<tab> opens on that tab (menu:picture, menu:sound, menu:stream); add :bottom to select Disconnect.
             StreamOverlay? demoOverlay = null;
             var rnd = new Random(1);
@@ -210,11 +302,17 @@ try
             {
                 var ovParts = ov.Split(':');
                 ov = ovParts[0];
-                var demo = AppSettings.Load() with { ShowStatsHud = ov is not ("menu" or "mini"), StatsDetailed = ov == "detailed" };
+                var demo = AppSettings.Load() with { ShowStatsHud = ov is not ("menu" or "mini" or "together" or "achievements" or "messages" or "touch"), StatsDetailed = ov == "detailed" };
                 // --together host|guest: the Play together host's menu, or a guest's shorter one.
                 var together = Opt("--together") switch { "host" => TogetherMode.Host, "guest" => TogetherMode.Guest, _ => TogetherMode.None };
                 bool guest = together == TogetherMode.Guest;
-                demoOverlay = new StreamOverlay("Xbox Series X", demo, false, consoleControl: !guest, clips: !guest, together: together);
+                demoOverlay = new StreamOverlay("Xbox Series X", demo, false, consoleControl: !guest, clips: !guest, together: together, achievements: !guest);
+                if (!guest)
+                {
+                    demoOverlay.LoadIcon = AchievementsDemo.Icon;
+                    demoOverlay.SetAchievements(AchievementsDemo.Panel());
+                    if (ov == "achievements") demoOverlay.OpenAchievementsPanel();
+                }
                 demoOverlay.SetRoute("Home network");
                 window.Overlay = demoOverlay;
                 window.KeyDown = demoOverlay.OnKey;
@@ -232,7 +330,86 @@ try
                 demoOverlay.SetTips(XStream.Core.Diagnostics.ConnectionCheck.Analyze(
                     Enumerable.Range(0, 20).Select(_ => new XStream.Core.Diagnostics.CheckSample(22, 50, 2.5, 9, 16)).ToList(),
                     new XStream.Core.Diagnostics.LocalLink { Kind = "Wi-Fi", BandGHz = 2.4, SignalPct = 60 }, false, "Home network", 0));
-                demoOverlay.SetMic(true, true, false, false);
+                demoOverlay.SetMic(true, together == TogetherMode.None, false, false);
+                // Play together: pretend friends (Sam talking, Jordan muted by you), and who's talking over the game.
+                if (together == TogetherMode.Host)
+                {
+                    demoOverlay.SetTogether(new TogetherPanel
+                    {
+                        Sharing = true, Invite = "VX1-06FW5V588ZF27SQFC2S7311GYW9HMWDV4PT0PXBQEJZ4ZERKH6PF4G1V3XT04060N123VJ270HZG0001S13R6E0",
+                        Guests = [new(1, "Sam", 23, 0.2, 14_800, "203.0.113.5:50123"), new(2, "Jordan", 41, 0.0, 14_700, "198.51.100.9:61002")],
+                        CapMbps = 15, MaxMbps = 15, VoiceOn = true,
+                        Voices = new Dictionary<int, VoicePeer> { [1] = new(Talking: true, Muted: false, Volume: 100), [2] = new(Talking: false, Muted: true, Volume: 75) },
+                    });
+                    demoOverlay.SetTalking(["Sam"]);
+                    if (ov == "together") demoOverlay.OpenTogetherPanel();
+                }
+                else if (guest)
+                {
+                    demoOverlay.SetConsoleName("Alex");
+                    demoOverlay.SetGuestMeta("You're Player 2 · Forza Horizon 5");
+                    demoOverlay.SetTalking(["Alex", "Jordan"]);
+                }
+                // --overlay messages[:thread|:toast|:reply]: the Messages panel with pretend friends, one conversation open,
+                // a new message popping up over the game, or the typing bar replying to Sam.
+                if (ov == "messages")
+                {
+                    var t0 = DateTimeOffset.UtcNow;
+                    demoOverlay.SetMessages(new MessagesPanel
+                    {
+                        Invites = [new("i1", "3", "Jordan", "Halo Infinite", t0.AddMinutes(-3))],
+                        Threads =
+                        [
+                            new("1", "Sam", "you on tonight?", t0.AddMinutes(-1), Unread: true, Favourite: true),
+                            new("3", "Jordan", "Jordan invited you to Halo Infinite", t0.AddMinutes(-3), Unread: true),
+                            new("2", "Alex", "You: GG, same time tomorrow 👍", t0.AddHours(-2), Unread: false),
+                            new("4", "Riley", "That boss took me 40 tries", t0.AddDays(-1), Unread: false, Favourite: true),
+                            new("5", "Casey", "Sent a picture", t0.AddDays(-3), Unread: false),
+                        ],
+                    });
+                    demoOverlay.SetConversation("1", [
+                        new("Did you finish the raid?", false, t0.AddHours(-20)),
+                        new("Nearly, the last boss is brutal", true, t0.AddHours(-19)),
+                        new("Ha, I'll help. Bring the rocket launcher 🚀", false, t0.AddHours(-19)),
+                        new("you on tonight?", false, t0.AddMinutes(-1)),
+                    ]);
+                    string sub = ovParts.Skip(1).FirstOrDefault() ?? "";
+                    if (sub == "toast") demoOverlay.ShowMessageToast("Sam", "you on tonight?", 60_000);
+                    else if (sub == "reply") { demoOverlay.StartReply("1", "Sam"); demoOverlay.OnText("Give me 10 minutes, finishing a race"); }
+                    else
+                    {
+                        demoOverlay.OpenMessagesPanel(sub == "thread" ? "1" : null);
+                        if (sub == "thread") demoOverlay.OnKey(0x4000004F); // Right: "Can't talk, in a game" picked
+                        else demoOverlay.OnKey(0x40000051); // Down: Sam's conversation picked
+                    }
+                }
+                // touch: the on-screen controls, always on, with three pretend fingers (left stick up and right, A, RT).
+                if (ov == "touch")
+                {
+                    var touch = new TouchControls(TouchControlsMode.Always, demo.TouchSize, demo.TouchOpacity);
+                    demoOverlay.AttachTouch(touch, window);
+                    demoOverlay.SetMic(false, false, false, false);
+                    var layout = TouchControls.Layout(touch.Size);
+                    var ls = layout.First(k => k.Kind == TouchKind.Stick && k.Stick == 0);
+                    var a = layout.First(k => k.Label == "A");
+                    var rt = layout.First(k => k.Label == "RT");
+                    touch.OnTouch(TouchPhase.Down, 1, ls.X, ls.Y);
+                    touch.OnTouch(TouchPhase.Move, 1, ls.X + ls.R * 0.55f, ls.Y - ls.R * 0.65f);
+                    touch.OnTouch(TouchPhase.Down, 2, a.X, a.Y);
+                    touch.OnTouch(TouchPhase.Down, 3, rt.X, rt.Y);
+                    GamepadState last = default;
+                    var touchPump = new InputPump(new NoPads(), new InputOptions { Touch = touch }, f =>
+                    {
+                        if (f[0] == last) return;
+                        last = f[0];
+                        var t = f[0];
+                        Console.WriteLine($"touch  buttons {t.Buttons,-30} L ({t.LeftX,5:F2},{t.LeftY,5:F2})  R ({t.RightX,5:F2},{t.RightY,5:F2})  LT {t.LeftTrigger:F0} RT {t.RightTrigger:F0}");
+                    });
+                    touchPump.Start();
+                }
+                // --live: as if live on Twitch for 12 minutes (the LIVE pill and the Go live item's status).
+                if (args.Contains("--live"))
+                    demoOverlay.SetLive(new XStream.Core.Live.LiveStatus { State = XStream.Core.Live.LiveState.Live, Elapsed = TimeSpan.FromSeconds(754), Mbps = 5.9 });
             }
             if (demoOverlay is null)
                 window.KeyDown = sym => { if (sym != 0x40000041) return false; window.SetMiniPlayer(!window.IsMiniPlayer); Console.WriteLine(window.IsMiniPlayer ? "Mini player" : "Normal size"); return true; };
@@ -374,7 +551,7 @@ try
             break;
         }
         default:
-            Console.WriteLine("xstream login | consoles | play <serverId> [competitive|balanced|smooth] [maxMbps] [--windowed|--headless|--software|--vsync] | report [file.csv] | pad | video-test [file.h264]");
+            Console.WriteLine("xstream login | consoles | ps discover|register|wake|stream|standby | games [console] | launch <console> <productId> | play <serverId> [competitive|balanced|smooth] [maxMbps] [--windowed|--headless|--software|--vsync] | report [file.csv] | pad | video-test [file.h264]");
             break;
     }
 }

@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XStream.App.ViewModels"
+             x:Class="XStream.App.Views.XboxConnectCard"
+             x:DataType="vm:AccountItemViewModel">
+  <!-- "Connect your Xbox account" (or "Xbox sign-in expired · Reconnect") where the Xbox parts would be: Home's Xbox and
+       cloud rows, Devices' consoles, Cloud, Friends. Shown only while the account isn't connected (see the code-behind). -->
+  <UserControl.Styles>
+    <Style Selector="Border.card.expired"><Setter Property="BorderBrush" Value="#59F5B841" /></Style>
+  </UserControl.Styles>
+  <Border Classes="card" Padding="22,20" BorderBrush="#333DDC97" Classes.expired="{Binding IsExpired}">
+    <Border.Background>
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#1A3DDC97" Offset="0" /><GradientStop Color="#00161A20" Offset="0.6" />
+      </LinearGradientBrush>
+    </Border.Background>
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <Border Width="52" Height="52" CornerRadius="16" Background="{StaticResource AccentSoft}" VerticalAlignment="Center">
+        <Panel>
+          <PathIcon Data="{StaticResource Icon.Xbox}" Width="24" Height="24" Foreground="{StaticResource Accent}" IsVisible="{Binding !IsExpired}" />
+          <PathIcon Data="{StaticResource Icon.Alert}" Width="22" Height="22" Foreground="{StaticResource Warn}" IsVisible="{Binding IsExpired}" />
+        </Panel>
+      </Border>
+      <StackPanel Grid.Column="1" Margin="18,0" Spacing="4" VerticalAlignment="Center">
+        <TextBlock Classes="h2" Text="{Binding CardTitle}" />
+        <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="{Binding CardText}" MaxWidth="640" HorizontalAlignment="Left" />
+      </StackPanel>
+      <Button Grid.Column="2" Classes="primary" VerticalAlignment="Center" Command="{Binding ConnectCommand}" IsEnabled="{Binding !IsConnecting}">
+        <StackPanel Orientation="Horizontal" Spacing="9">
+          <PathIcon Data="{StaticResource Icon.Phone}" />
+          <TextBlock Text="{Binding ConnectText}" />
+        </StackPanel>
+      </Button>
+    </Grid>
+  </Border>
+</UserControl>

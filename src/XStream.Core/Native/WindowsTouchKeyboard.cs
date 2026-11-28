@@ -6,7 +6,8 @@ namespace XStream.Core.Native;
 /// <summary>
 /// Shows the Windows touch keyboard (handhelds like the ROG Ally have no physical one). Uses the shell's
 /// ITipInvocation, which is what tapping the taskbar keyboard button does; starts TabTip first if it isn't
-/// running. No-op elsewhere, never throws.
+/// running. On a Steam Deck (or in Steam's Game Mode) it asks Steam for its on-screen keyboard instead.
+/// No-op elsewhere, never throws.
 /// </summary>
 public static class WindowsTouchKeyboard
 {
@@ -24,6 +25,13 @@ public static class WindowsTouchKeyboard
 
     public static void Show()
     {
+        if (OperatingSystem.IsLinux() && SteamDeck.IsDeckOrGameMode)
+        {
+            // Steam's keyboard types into whichever window has focus: the stream window, which sends it to the console.
+            try { Process.Start(new ProcessStartInfo("xdg-open", "steam://open/keyboard") { UseShellExecute = false })?.Dispose(); }
+            catch { /* Steam isn't running */ }
+            return;
+        }
         if (!OperatingSystem.IsWindows()) return;
         try
         {

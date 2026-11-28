@@ -162,7 +162,11 @@ public sealed partial class StreamViewModel : ObservableObject
         launcher.ReturnedToGame += () => IsAway = false;
         launcher.Hung += reason => Error = reason;
         launcher.TogetherChanged += OnTogether;
+        launcher.LiveChanged += site => LiveSite = site;
     }
+
+    /// <summary>Go live: the site this stream is live on ("Twitch"), or "" when it isn't (Discord shows it).</summary>
+    [ObservableProperty] public partial string LiveSite { get; set; } = "";
 
     // ---- Play together ------------------------------------------------------------------------------------
     /// <summary>Watching a friend's stream (Play together) rather than streaming a console.</summary>
@@ -234,11 +238,31 @@ public sealed partial class StreamViewModel : ObservableObject
         _launcher.AcceptReply(code);
     }
 
+    /// <summary>Voice chat: mute or unmute a friend (only for you).</summary>
+    public void MuteGuest(int slot, bool muted)
+    {
+        if (!IsSharing || slot is < 1 or > 3) return;
+        if (_demoTogether) { DemoVoice(slot, p => p with { VoiceMuted = muted }); return; }
+        _launcher.MuteGuest(slot, muted);
+    }
+
+    /// <summary>Voice chat: a friend's volume for you, in percent (0-200).</summary>
+    public void SetGuestVolume(int slot, int pct)
+    {
+        if (!IsSharing || slot is < 1 or > 3) return;
+        if (_demoTogether) { DemoVoice(slot, p => p with { VoiceVolume = Math.Clamp(pct, 0, 200) }); return; }
+        _launcher.SetGuestVolume(slot, Math.Clamp(pct, 0, 200));
+    }
+
+    private void DemoVoice(int slot, Func<TogetherPlayer, TogetherPlayer> change) =>
+        Together = Together! with { People = Together.People?.Select(p => p.Slot == slot ? change(p) : p).ToArray() };
+
     [RelayCommand] private void OpenTogether() => TogetherPageRequested?.Invoke();
 
     /// <summary>
     /// XSTREAM_DEMO_TOGETHER=ready|host|guest (testing): the Play together page with a pretend stream, not shared yet, shared
-    /// with Sam as Player 2, or watching Alex's. The page's buttons act on the pretend status; nothing is sent anywhere.
+    /// with Sam (talking) as Player 2 and Jordan (muted) as Player 3, or watching Alex's. The page's buttons act on the
+    /// pretend status; nothing is sent anywhere.
     /// </summary>
     public void DemoTogether(string mode)
     {
@@ -250,8 +274,16 @@ public sealed partial class StreamViewModel : ObservableObject
         Elapsed = "12:48";
         IsRunning = true;
         IsStreaming = true;
-        if (IsGuest) Together = new TogetherStatus { Role = "guest", HostName = "Alex", Slot = 1, Players = 2 };
-        else DemoStatus(sharing: mode == "host", guests: mode == "host" ? [new TogetherPlayer { Slot = 1, Name = "Sam", PingMs = 23, LossPct = 0.2 }] : []);
+        if (IsGuest)
+            Together = new TogetherStatus
+            {
+                Role = "guest", HostName = "Alex", Slot = 1, Players = 3, Voice = true,
+                People = [new TogetherPlayer { Slot = 0, Name = "Alex", Talking = true }, new TogetherPlayer { Slot = 2, Name = "Jordan" }],
+            };
+        else DemoStatus(sharing: mode == "host", guests: mode == "host"
+            ? [new TogetherPlayer { Slot = 1, Name = "Sam", PingMs = 23, LossPct = 0.2, Talking = true },
+               new TogetherPlayer { Slot = 2, Name = "Jordan", PingMs = 41, LossPct = 0, VoiceMuted = true, VoiceVolume = 75 }]
+            : []);
     }
 
     private void DemoStatus(bool sharing, TogetherPlayer[] guests)
@@ -260,7 +292,7 @@ public sealed partial class StreamViewModel : ObservableObject
         {
             Role = "host", Players = sharing ? guests.Length + 1 : 0, Guests = guests.Select(g => g.Name).ToArray(), People = guests,
             Invite = sharing ? "VX1-06FW5V588ZF27SQFC2S7311GYW9HMWDV4PT0PXBQEJZ4ZERKH6PF4G1V3XT04060N123VJ270HZG0001S13R6E0" : null,
-            CapMbps = sharing && guests.Length > 0 ? 15 : null,
+            CapMbps = sharing && guests.Length > 0 ? 15 : null, Voice = sharing,
         };
         TogetherPlayers = Together.Players;
     }
@@ -284,11 +316,25 @@ public sealed partial class StreamViewModel : ObservableObject
         _lastJoin = (invite, name);
         IsCloud = false;
         IsGuest = true;
+        IsPc = false; _lastPs = null;
         ReplyCode = "";
         Begin("", "your friend's stream", ProfileProvider(), launch: () => _launcher.StartGuest(invite, name));
         ProfileText = "Play together";
         Tip = GuestTips[Random.Shared.Next(GuestTips.Length)];
     }
+
+    /// <summary>Stream a paired PlayStation (no Xbox sign-in involved).</summary>
+    public void StartPlayStation(string hostId, string name)
+    {
+        if (IsRunning) return;
+        _lastPs = (hostId, name);
+        IsPc = false;
+        IsCloud = false;
+        IsGuest = false;
+        Begin("", name, ProfileProvider(), launch: () => _launcher.StartPlayStation(hostId));
+    }
+
+    private (string hostId, string name)? _lastPs;
 
     [RelayCommand]
     private async Task CopyReplyCode()
@@ -305,12 +351,44 @@ public sealed partial class StreamViewModel : ObservableObject
         "Your friend's upload carries the picture: it's capped at about 15 Mbps while you play together.",
     ];
 
-    public void Start(ConsoleItemViewModel console, StreamProfile profile)
+    /// <summary>Stream an app from a paired gaming PC (Sunshine): no sign-in needed.</summary>
+    public void StartPc(string hostId, string pcName, int appId, string appName)
+    {
+        if (IsRunning) return;
+        IsCloud = false;
+        IsGuest = false;
+        IsPc = true; _lastPs = null;
+        _lastPc = (hostId, pcName, appId, appName);
+        Begin("pc:" + hostId, pcName, ProfileProvider(), launch: () => _launcher.StartPc(hostId, appId, appName), game: appName);
+        Tip = PcTips[Random.Shared.Next(PcTips.Length)];
+    }
+
+    private (string Host, string Pc, int App, string Name)? _lastPc;
+
+    /// <summary>Streaming a gaming PC (vs a console or the cloud): changes the connecting screen's wording.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FirstPhaseLabel))] public partial bool IsPc { get; set; }
+
+    private static readonly string[] PcTips =
+    [
+        "Click the picture to use your keyboard and mouse on the PC. Hold Esc for the menu.",
+        "Leaving the stream keeps the app running on the PC: Quit on the PCs page closes it.",
+        "Sunshine's web page (https://your-pc:47990) sets which apps show up here.",
+    ];
+
+    /// <param name="game">A game being started on the console as the stream connects ("Your games"): the connecting screen names it.</param>
+    public void Start(ConsoleItemViewModel console, StreamProfile profile, string? game = null)
     {
         IsCloud = false;
         IsGuest = false;
-        Begin(console.ServerId, console.Name, profile, console.WirelessWarning);
+        IsPc = false; _lastPs = null;
+        Begin(console.ServerId, console.Name, profile, console.WirelessWarning, game: game ?? "");
     }
+
+    /// <summary>The game being started on the console with this stream (empty: just the console).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TargetLabel))] public partial string StartingGame { get; set; } = "";
+    /// <summary>Why the game couldn't be started (the stream carries on to the console's Home): shown on the connecting screen.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGameProblem))] public partial string GameProblem { get; set; } = "";
+    public bool HasGameProblem => GameProblem.Length > 0;
 
     // ---- Connection advice: this device's link while connecting, tips from the stream's numbers afterwards ----
     private readonly List<XStream.Core.Diagnostics.CheckSample> _samples = [];
@@ -378,6 +456,7 @@ public sealed partial class StreamViewModel : ObservableObject
         if (IsRunning) return;
         IsCloud = true;
         IsGuest = false;
+        IsPc = false; _lastPs = null;
         if (heroArt is not null) Art = [new GameArt(game.Name, heroArt, game.TitleId, game.HeroUrl ?? ""), .. Art.Where(a => a.Path != heroArt)];
         Begin(PlayerHost.CloudPrefix + game.TitleId, game.Name, ProfileProvider());
     }
@@ -387,15 +466,17 @@ public sealed partial class StreamViewModel : ObservableObject
 
     /// <summary>Streaming a cloud game (vs one of your consoles): changes the connecting screen's wording.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(TargetLabel))] public partial bool IsCloud { get; set; }
-    public string TargetLabel => IsGuest ? "Joining" : IsCloud ? "Starting" : "Connecting to";
+    public string TargetLabel => IsGuest ? "Joining" : IsCloud ? "Starting" : StartingGame.Length > 0 ? $"Starting {StartingGame} on" : "Connecting to";
     /// <summary>First label under the connecting screen's progress bar.</summary>
-    public string FirstPhaseLabel => IsGuest ? "Find your friend" : IsCloud ? "Get a server" : "Wake console";
+    public string FirstPhaseLabel => IsGuest ? "Find your friend" : IsCloud ? "Get a server" : IsPc ? "Reach the PC" : "Wake console";
     partial void OnIsCloudChanged(bool value) => OnPropertyChanged(nameof(FirstPhaseLabel));
 
-    private void Begin(string serverId, string name, StreamProfile profile, bool consoleOnWifi = false, Action? launch = null)
+    private void Begin(string serverId, string name, StreamProfile profile, bool consoleOnWifi = false, Action? launch = null, string game = "")
     {
         if (IsRunning) return;
         Reset();
+        StartingGame = game;
+        GameProblem = "";
         _samples.Clear();
         SummaryTips.Clear(); TipsApplyText = ""; OnPropertyChanged(nameof(HasSummaryTips));
         CheckLinkAsync(consoleOnWifi);
@@ -455,6 +536,8 @@ public sealed partial class StreamViewModel : ObservableObject
     {
         if (IsRunning) return;
         if (IsGuest && _lastJoin is { } j) { StartFailed = false; StartGuest(j.invite, j.name); return; }
+        if (IsPc && _lastPc is { } pc) { StartFailed = false; StartPc(pc.Host, pc.Pc, pc.App, pc.Name); return; }
+        if (ServerId.Length == 0 && _lastPs is { } ps) { StartFailed = false; StartPlayStation(ps.hostId, ps.name); return; }
         if (ServerId.Length == 0) return;
         StartFailed = false;
         StreamAgainRequested?.Invoke(ServerId);
@@ -594,6 +677,7 @@ public sealed partial class StreamViewModel : ObservableObject
         ReplyCode = "";
         TogetherPlayers = 0;
         Together = null;
+        LiveSite = "";
         SharePending = false;
         if (failed && Error.Length == 0 && _stage != PlayerStage.Ended)
             Error = "The stream stopped unexpectedly. The log below may say why.";
@@ -645,6 +729,14 @@ public sealed partial class StreamViewModel : ObservableObject
             LatencyHistory = Push(LatencyHistory, 9 + rnd.NextDouble() * 4);
         }
         AddLog("Video stream: 2560x1440 H.264 High level 5.1, BT.709, limited range");
+        if (mode == "starting")
+        {
+            // The connecting screen while a game from "Your games" starts (XSTREAM_DEMO_GAMES=starting).
+            StartingGame = "Forza Horizon 5";
+            IsRunning = true;
+            LoaderText = "Waking your console";
+            return;
+        }
         if (mode == "live")
         {
             IsRunning = true;

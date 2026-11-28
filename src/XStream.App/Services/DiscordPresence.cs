@@ -99,6 +99,33 @@ public sealed class DiscordPresence : IDisposable
         await ReadAsync(); // READY
     }
 
+    /// <summary>
+    /// Is the Discord app running, and who's signed in to it (for the Accounts page)? Says hello on its local socket
+    /// and reads the name from Discord's READY answer; nothing is shown on your profile. Never throws.
+    /// </summary>
+    public static async Task<(bool Running, string? User)> ProbeAsync()
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            Stream? pipe = null;
+            try { pipe = await OpenAsync(i); }
+            catch { }
+            if (pipe is null) continue;
+            var probe = new DiscordPresence { _pipe = pipe };
+            try
+            {
+                await probe.WriteAsync(0, new JsonObject { ["v"] = 1, ["client_id"] = DefaultAppId });
+                var ready = await probe.ReadAsync();
+                var user = ready?["data"]?["user"];
+                string? name = user?["global_name"]?.GetValue<string>() is { Length: > 0 } g ? g : user?["username"]?.GetValue<string>();
+                return (true, name);
+            }
+            catch { return (true, null); }
+            finally { probe.Drop(); }
+        }
+        return (false, null);
+    }
+
     private static async Task<Stream?> OpenAsync(int i)
     {
         string name = $"discord-ipc-{i}";
@@ -108,9 +135,8 @@ public sealed class DiscordPresence : IDisposable
             await p.ConnectAsync(150);
             return p;
         }
-        foreach (var dir in new[] { "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP" }.Select(Environment.GetEnvironmentVariable).Append("/tmp"))
+        foreach (var dir in SocketDirs())
         {
-            if (string.IsNullOrEmpty(dir)) continue;
             string path = Path.Combine(dir, name);
             if (!File.Exists(path)) continue;
             var s = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -118,6 +144,20 @@ public sealed class DiscordPresence : IDisposable
             catch { s.Dispose(); }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Where Discord puts its socket: the runtime or temp folder, or, on Linux, a subfolder of the runtime folder when
+    /// Discord is a Flatpak (the usual way on the Steam Deck) or a Snap.
+    /// </summary>
+    private static IEnumerable<string> SocketDirs()
+    {
+        var bases = new[] { "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP" }.Select(Environment.GetEnvironmentVariable)
+            .Append("/tmp").Where(d => !string.IsNullOrEmpty(d)).Select(d => d!).Distinct().ToList();
+        foreach (var d in bases) yield return d;
+        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is not { Length: > 0 } run) yield break;
+        foreach (var sub in new[] { "app/com.discordapp.Discord", "app/com.discordapp.DiscordCanary", "app/dev.vencord.Vesktop/xdg-run", "snap.discord" })
+            yield return Path.Combine(run, sub);
     }
 
     private async Task WriteAsync(int op, JsonNode payload)

@@ -16,7 +16,11 @@ public sealed partial class NavItem(string title, string icon, ObservableObject 
     public bool HasBadge => Badge.Length > 0;
 }
 
-/// <summary>The shell: sign-in gate, sidebar navigation, and the shared stream state.</summary>
+/// <summary>
+/// The shell: sidebar navigation, the shared stream state, and accounts. There's no sign-in wall: Vexel opens on Home
+/// whether or not a Microsoft account is connected (PCs and PlayStations need none); the Xbox parts show a "Connect
+/// your Xbox account" card instead, and the Accounts page (the sidebar's account card) connects everything.
+/// </summary>
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly XboxService _xbox;
@@ -37,11 +41,17 @@ public sealed partial class MainViewModel : ObservableObject
         });
         Settings = settings;
         Stream = new StreamViewModel(launcher);
-        SignIn = new SignInViewModel(xbox);
+        PhoneSignIn = new PhoneSignInViewModel();
+        AccountsService = new AccountsService(xbox, settings);
+        Accounts = new AccountsViewModel(AccountsService, settings, PhoneSignIn.ConnectAsync, OpenDevicesSection,
+            () => PlayStation!.Setup.Consoles.Count(c => c.IsPaired));
         Consoles = new ConsolesViewModel(xbox, settings, Stream, _art);
         Cloud = new CloudViewModel(xbox, settings, Stream);
+        Consoles.UseCloud(Cloud); // one library: cloud games on the Consoles page, installed games marked on the Cloud page
         Friends = new FriendsViewModel(xbox, settings);
         Together = new TogetherViewModel(settings, Stream, xbox);
+        Pc = new PcServices(Stream); // gaming PCs (Sunshine): setup for Devices, games for Home
+        PlayStation = new PlayStationViewModel(Stream); // its Home source and its Devices section (see PlayStationViewModel)
         Stream.ProfileProvider = () => settings.Current.Profile;
         Stream.CurrentSettings = () => settings.Current;
         Stream.SaveSettings = change => settings.Update(change);
@@ -50,6 +60,8 @@ public sealed partial class MainViewModel : ObservableObject
         SettingsPage.Updates = Updates;
         SettingsPage.InstallUpdateRequested += RestartToUpdate;
         SettingsPage.OpenMappingRequested += () => SelectedNav = Nav.First(n => n.Page == Mapping);
+        SettingsPage.Accounts = Accounts;
+        SettingsPage.AccountsRequested += () => OpenAccountsCommand.Execute(null);
         Consoles.EditControlsRequested += (key, name) =>
         {
             Mapping.SelectKey(key, name);
@@ -60,17 +72,32 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CloudGames = () => Cloud.Recent.Select(g => ("cloud:" + g.Game.TitleId, g.Game.Name, (Func<Task<string?>>)(() => Cloud.Library.ArtAsync(g.Game, hero: true)))),
         };
+        // Home: every game from every device, artwork first. Devices (the old Consoles page) is where they're set up.
+        Home = new Home.HomeViewModel(Stream, Consoles);
+        Home.AddSource(new Home.XboxHomeSource(Consoles));
+        Home.AddSource(new Home.CloudHomeSource(Cloud));
+        Home.AddSource(Pc.Home);
+        Home.AddSource(PlayStation.Home);
+        PlayStation.Home.SetupRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
+        Home.DevicesRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
+        Home.CloudRequested += () => SelectedNav = Nav.First(n => n.Page == Cloud);
         Nav =
         [
-            new("Consoles", "Icon.Console", Consoles),
+            new("Home", "Icon.Home", Home),
+            new("Devices", "Icon.Devices", Consoles),
             new("Cloud", "Icon.Cloud", Cloud),
             new("Friends", "Icon.Friends", Friends),
             new("Play together", "Icon.Together", Together),
             new("Mapping", "Icon.Gamepad", Mapping),
+            new("Clips", "Icon.Clips", Clips),
             new("Sessions", "Icon.History", Sessions),
             new("Settings", "Icon.Settings", SettingsPage),
         ];
         SelectedNav = Nav[0];
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CurrentPage) && CurrentPage == Consoles) { Pc.Setup.Opened(); PlayStation.Setup.Opened(); }
+        };
         // Play together: the page from the Consoles page's stream header, Consoles from the page; the sidebar shows who's in.
         Stream.TogetherPageRequested += () => SelectedNav = Nav.First(n => n.Page == Together);
         Together.ConsolesRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
@@ -80,14 +107,28 @@ public sealed partial class MainViewModel : ObservableObject
                 Nav.First(n => n.Page == Together).Badge = Stream.IsSharing ? Stream.Together!.Players.ToString() : "";
         };
 
+        // Xbox messages: unread conversations and invites beside Friends; looked at in the background unless a stream is running.
+        Friends.UnreadChanged += n => Nav.First(x => x.Page == Friends).Badge = n > 0 ? n.ToString() : "";
+        Friends.StartMessagePolling(() => !IsSignedIn || Stream.IsRunning);
+        Stream.RunningChanged += running => { if (!running) Friends.PokeMessages(); };
         Stream.Art = _art.Items;
         _art.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!Stream.IsRunning) Stream.Art = _art.Items; });
-        SignIn.SignedIn += () => { IsSignedIn = true; SelectedNav = Nav[0]; _ = Consoles.RefreshAsync(); _ = _art.RefreshSoon(Settings.Current); };
-        Consoles.SignInExpired += SignOut;
-        SettingsPage.SignOutRequested += SignOut;
+        // The Microsoft account: connected, expired (Reconnect, nothing else signs out) or disconnected.
+        xbox.Account.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(SyncXbox);
+        Consoles.SignInExpired += SyncXbox;
+        PhoneSignIn.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PhoneSignInViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
+        Accounts.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AccountsViewModel.IsFirstRun)) OnPropertyChanged(nameof(ShellEnabled)); };
+        Stream.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StreamViewModel.ShowStartScreen)) OnPropertyChanged(nameof(ShellEnabled)); };
         Stream.RunningChanged += running => { if (!running) Sessions.Refresh(); };
         IsSignedIn = xbox.SignedIn;
+        Couch = new CouchViewModel(this);
     }
+
+    /// <summary>Couch mode: the full-screen, controller-first layout shown instead of the sidebar (see CouchView).</summary>
+    public CouchViewModel Couch { get; }
+
+    /// <summary>The first page: all your games, whichever device they're on.</summary>
+    public Home.HomeViewModel Home { get; }
 
     public SettingsStore Settings { get; }
     public MappingViewModel Mapping { get; }
@@ -110,33 +151,60 @@ public sealed partial class MainViewModel : ObservableObject
     {
         < 0 => "",
         0 => "No controller connected",
-        1 => "Controller connected",
+        1 => ControllerKind switch
+        {
+            XStream.Core.Input.PadKind.PlayStation => "PlayStation controller connected",
+            XStream.Core.Input.PadKind.Switch => "Switch controller connected",
+            _ => "Controller connected",
+        },
         var n => $"{n} controllers connected",
     };
+
+    /// <summary>The first controller's kind: PlayStation pads get their own button names in the hints.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ControllerText), nameof(ControllerHint))]
+    public partial XStream.Core.Input.PadKind ControllerKind { get; set; }
+
+    public string ControllerHint => ControllerKind == XStream.Core.Input.PadKind.PlayStation
+        ? "L1 / R1 switch page · \u2715 select · \u25CB back · Options streams your console · Exit is below"
+        : "LB / RB switch page · A select · B back · Menu streams your console · Exit is below";
     partial void OnControllersChanged(int value) => Stream.NoController = value == 0;
 
     [RelayCommand] private void RestartToUpdate() { if (!Stream.IsRunning) RestartRequested?.Invoke(); }
     [RelayCommand] private void DismissUpdate() => UpdateDismissed = true;
     public StreamViewModel Stream { get; }
-    public SignInViewModel SignIn { get; }
+    /// <summary>"Sign in with your phone": the QR code dialog every sign-in uses.</summary>
+    public PhoneSignInViewModel PhoneSignIn { get; }
+    public AccountsService AccountsService { get; }
+    /// <summary>The Accounts page (from the sidebar's account card) and the first-run step.</summary>
+    public AccountsViewModel Accounts { get; }
     public ConsolesViewModel Consoles { get; }
     public CloudViewModel Cloud { get; }
     public FriendsViewModel Friends { get; }
     public TogetherViewModel Together { get; }
-    /// <summary>Signed out, "Join a friend's stream" chosen: the Play together page instead of sign-in (no account needed).</summary>
-    [ObservableProperty] public partial bool JoinWithoutSignIn { get; set; }
-    [RelayCommand] private void ShowJoin() { JoinWithoutSignIn = true; Together.Opened(); }
-    [RelayCommand] private void HideJoin() => JoinWithoutSignIn = false;
+    /// <summary>Gaming PCs running Sunshine: <see cref="PcServices.Setup"/> (Devices) and <see cref="PcServices.Home"/> (Home's PC games).</summary>
+    public PcServices Pc { get; }
+    public PlayStationViewModel PlayStation { get; }
     public SessionsViewModel Sessions { get; }
+    public ClipsViewModel Clips { get; } = new();
     public SettingsViewModel SettingsPage { get; }
     public ObservableCollection<NavItem> Nav { get; }
 
+    /// <summary>
+    /// The Microsoft account is connected and not expired, so the Xbox parts (consoles, cloud, friends) can load. Nothing
+    /// is hidden behind it any more; it only decides what's fetched and where the connect card shows.
+    /// </summary>
     [ObservableProperty] public partial bool IsSignedIn { get; set; }
-    [ObservableProperty] public partial NavItem SelectedNav { get; set; }
-    [ObservableProperty] public partial ObservableObject? CurrentPage { get; set; }
+    /// <summary>The sidebar item that's selected; none while the Accounts page (not in the list) is showing.</summary>
+    [ObservableProperty] public partial NavItem? SelectedNav { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAccountsPage))] public partial ObservableObject? CurrentPage { get; set; }
+    /// <summary>The Accounts page is showing (the sidebar's account card is highlighted).</summary>
+    public bool IsAccountsPage => CurrentPage == Accounts;
+    /// <summary>The sidebar and pages take input (not while the connecting screen, a sign-in or the first-run step is over them).</summary>
+    public bool ShellEnabled => !Stream.ShowStartScreen && !PhoneSignIn.IsOpen && !Accounts.IsFirstRun;
 
-    partial void OnSelectedNavChanged(NavItem value)
+    partial void OnSelectedNavChanged(NavItem? value)
     {
+        if (value is null) return; // the Accounts page: CurrentPage is set by OpenAccounts
         CurrentPage = value?.Page;
         if (value?.Page == Sessions) Sessions.Refresh();
         if (value?.Page == Mapping) Mapping.RefreshGames();
@@ -145,10 +213,49 @@ public sealed partial class MainViewModel : ObservableObject
         if (value?.Page == Cloud && IsSignedIn && !Cloud.IsLoading) _ = Cloud.RefreshAsync();
         if (value?.Page == Friends && IsSignedIn) Friends.Opened();
         if (value?.Page == Together) Together.Opened();
+        if (value?.Page == Clips) Clips.Opened();
+    }
+
+    [RelayCommand]
+    private void OpenAccounts()
+    {
+        SelectedNav = null;
+        CurrentPage = Accounts;
+        Accounts.Opened();
+    }
+
+    /// <summary>Devices, scrolled to its PCs ("pc") or PlayStations ("ps") section (from the Accounts page).</summary>
+    private void OpenDevicesSection(string section)
+    {
+        SelectedNav = Nav.First(n => n.Page == Consoles);
+        Consoles.ShowSection(section);
+    }
+
+    /// <summary>The Microsoft account changed: load the Xbox parts when it connects, forget them when it's disconnected.
+    /// Expired keeps what's on screen (with the Reconnect card) rather than signing the app out.</summary>
+    private void SyncXbox()
+    {
+        if (_demoSignedIn) return;
+        bool was = IsSignedIn;
+        IsSignedIn = _xbox.SignedIn;
+        Accounts.Notify();
+        if (IsSignedIn && !was)
+        {
+            _ = Consoles.RefreshAsync();
+            _ = _art.RefreshSoon(Settings.Current);
+            if (CurrentPage == Cloud) _ = Cloud.RefreshAsync();
+            if (CurrentPage == Friends) Friends.Opened();
+        }
+        else if (!IsSignedIn && _xbox.Account.State == XStream.Core.Accounts.AccountState.NotConnected) ForgetXbox();
     }
 
     public async Task StartupAsync()
     {
+        Accounts.CountDevices();
+        // Not over a demo's screenshot (XSTREAM_DEMO_ACCOUNTS=firstrun shows it on purpose).
+        if (!Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(k => k.StartsWith("XSTREAM_DEMO_", StringComparison.Ordinal)))
+            Accounts.MaybeShowFirstRun();
+        _ = AccountsService.RefreshAllAsync(); // renews what it can quietly; an expired one says Reconnect
         if (!IsSignedIn) return;
         _ = _art.RefreshSoon(Settings.Current);
         await Consoles.RefreshAsync();
@@ -165,21 +272,25 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void SwitchPage(int delta)
     {
-        if (!IsSignedIn) return;
-        int i = (Nav.IndexOf(SelectedNav) + delta + Nav.Count) % Nav.Count;
+        if (!ShellEnabled) return;
+        if (Couch.ShowCouch) { Couch.JumpRow(delta); return; } // LB / RB: the row above or below
+        int at = SelectedNav is null ? (delta > 0 ? -1 : 0) : Nav.IndexOf(SelectedNav); // from Accounts: the first or last page
+        int i = (at + delta + Nav.Count) % Nav.Count;
         SelectedNav = Nav[i];
     }
 
-    /// <summary>B on the controller / Escape: close the finished-stream panel, cancel sign-in, or go home.</summary>
+    /// <summary>B on the controller / Escape: cancel a sign-in, skip the first-run step, close the finished-stream panel, or go home.</summary>
     public void Back()
     {
+        if (PhoneSignIn.IsOpen) { PhoneSignIn.Close(); return; }
+        if (Accounts.IsFirstRun) { Accounts.FinishFirstRunCommand.Execute(null); return; }
         if (Stream.IsAway) { Stream.ReturnToGameCommand.Execute(null); return; }
         if (Stream.ShowLoader) { Stream.StopCommand.Execute(null); return; }
         if (Stream.StartFailed && !Stream.IsRunning) { Stream.DismissCommand.Execute(null); return; }
-        if (!IsSignedIn && JoinWithoutSignIn) { JoinWithoutSignIn = false; return; }
-        if (!IsSignedIn) { SignIn.CancelCommand.Execute(null); return; }
+        if (Couch.Back()) return; // couch mode: close its panel, or "Exit couch mode?"
         if (Stream.HasResult && !Stream.IsRunning) { Stream.DismissCommand.Execute(null); return; }
         if (CurrentPage == Friends && Friends.Back()) return;
+        if (CurrentPage == Clips && Clips.Back()) return;
         if (SelectedNav != Nav[0]) SelectedNav = Nav[0];
     }
 
@@ -189,16 +300,25 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void Exit() => ExitRequested?.Invoke();
 
-    [RelayCommand]
-    private void SignOut()
+    /// <summary>Disconnected (Accounts › Disconnect): what was fetched with the account goes too.</summary>
+    private void ForgetXbox()
     {
-        if (Stream.IsRunning) Stream.StopCommand.Execute(null);
-        _xbox.SignOut();
         _art.Forget();
         CloudLibrary.Forget();
         Friends.Forget();
         Consoles.Consoles.Clear();
         Consoles.Loaded = false;
-        IsSignedIn = false;
+    }
+
+    private bool _demoSignedIn;
+
+    /// <summary>The XSTREAM_DEMO_* screenshots: show the Xbox parts as if an account were connected (nothing is fetched).</summary>
+    public void DemoSignIn()
+    {
+        _demoSignedIn = true;
+        IsSignedIn = true;
+        if (Accounts.Xbox.Provider is not AccountsViewModel.DemoAccount)
+            Accounts.Xbox.Provider = new AccountsViewModel.DemoAccount(_xbox.Account, XStream.Core.Accounts.AccountState.Connected, null);
+        Accounts.Notify();
     }
 }

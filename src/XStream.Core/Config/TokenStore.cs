@@ -1,27 +1,71 @@
 using System.Text.Json;
+using XStream.Core.Security;
 using XStream.Core.Xbox;
 
 namespace XStream.Core.Config;
 
-/// <summary>Saved sign-in (~/.xstream/tokens.json) plus the refresh needed before talking to the streaming service.</summary>
-public sealed class TokenStore(XboxAuth auth, string? path = null)
+/// <summary>
+/// The saved Microsoft sign-in (in the secret store, see <see cref="SecretStore.XboxTokens"/>; older versions kept it
+/// in ~/.xstream/tokens.json) plus the refresh needed before talking to the streaming service. When Microsoft refuses
+/// the saved sign-in it's marked <see cref="XboxTokens.Expired"/> (the Accounts page says Reconnect) rather than deleted.
+/// </summary>
+public sealed class TokenStore(XboxAuth auth, ISecretStore? secrets = null)
 {
-    private readonly string _path = path ?? AppPaths.Tokens;
+    private readonly ISecretStore _secrets = secrets ?? SecretStore.Default;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public bool SignedIn => File.Exists(_path);
+    /// <summary>Saved, changed, expired or signed out (any thread).</summary>
+    public event Action? Changed;
+
+    /// <summary>There's a sign-in that's still good (as far as we know).</summary>
+    public bool SignedIn => Load() is { Expired: false };
+    /// <summary>There was a sign-in, but Microsoft no longer accepts it.</summary>
+    public bool Expired => Load() is { Expired: true };
 
     public XboxTokens? Load()
     {
-        try { return File.Exists(_path) ? JsonSerializer.Deserialize<XboxTokens>(File.ReadAllText(_path)) : null; }
+        try { return _secrets.Get(SecretStore.XboxTokens) is { } json ? JsonSerializer.Deserialize<XboxTokens>(json) : null; }
         catch (JsonException) { return null; }
     }
 
-    public void Save(XboxTokens t) => File.WriteAllText(_path, JsonSerializer.Serialize(t));
+    public void Save(XboxTokens t)
+    {
+        _secrets.Set(SecretStore.XboxTokens, JsonSerializer.Serialize(t));
+        Changed?.Invoke();
+    }
 
     public void SignOut()
     {
-        if (File.Exists(_path)) File.Delete(_path);
+        _secrets.Delete(SecretStore.XboxTokens);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Keeps the gamertag (to say whose sign-in expired), drops the tokens.</summary>
+    public void MarkExpired()
+    {
+        var t = Load();
+        if (t is null || t.Expired) return;
+        Save(new XboxTokens("", "", default) { Gamertag = t.Gamertag, Expired = true });
+    }
+
+    /// <summary>Forget the streaming tokens (the service turned them down early): the next call gets new ones.</summary>
+    public void DropServiceTokens()
+    {
+        if (Load() is { Expired: false } t) Save(t with { GsToken = null, GsExpires = default, CloudToken = null, CloudExpires = default });
+    }
+
+    private XboxTokens Current()
+    {
+        var t = Load() ?? throw new XboxApiException("Not signed in.", 401);
+        if (t.Expired) throw new SignInExpiredException("Your Xbox sign-in has expired. Reconnect your Microsoft account in Accounts.");
+        return t;
+    }
+
+    /// <summary>Runs a token step; Microsoft refusing the sign-in marks it expired before the error goes on.</summary>
+    private async Task<T> Guard<T>(Func<Task<T>> step)
+    {
+        try { return await step(); }
+        catch (SignInExpiredException) { MarkExpired(); throw; }
     }
 
     /// <summary>Tokens with a streaming token valid for at least 5 more minutes (refreshed and saved if needed).</summary>
@@ -30,10 +74,11 @@ public sealed class TokenStore(XboxAuth auth, string? path = null)
         await _lock.WaitAsync(ct);
         try
         {
-            var t = Load() ?? throw new XboxApiException("Not signed in.", 401);
+            var t = Current();
             if (t.GsToken is null || t.StreamHost is null || t.GsExpires < DateTimeOffset.UtcNow.AddMinutes(5))
             {
-                t = await auth.GetStreamingTokenAsync(t, ct: ct);
+                var old = t;
+                t = await Guard(() => auth.GetStreamingTokenAsync(old, ct: ct));
                 Save(t);
             }
             return t;
@@ -50,7 +95,7 @@ public sealed class TokenStore(XboxAuth auth, string? path = null)
         await _lock.WaitAsync(ct);
         try
         {
-            var t = Load() ?? throw new XboxApiException("Not signed in.", 401);
+            var t = Current();
             if (t.CloudToken is null || t.CloudHost is null || t.CloudExpires < DateTimeOffset.UtcNow.AddMinutes(5))
             {
                 XboxTokens? got = null;
@@ -59,7 +104,8 @@ public sealed class TokenStore(XboxAuth auth, string? path = null)
                 {
                     try
                     {
-                        got = await auth.GetStreamingTokenAsync(t, offering, ct);
+                        var from = t;
+                        got = await Guard(() => auth.GetStreamingTokenAsync(from, offering, ct));
                         // Cloud games run in the region whose API host we use: pick the nearest, not just the default.
                         var (nearest, report) = await CloudRegions.PickNearestAsync(auth.LastRegions, ct);
                         LastRegionReport = $"{report} -> {nearest?.Name ?? "default"}";
@@ -70,6 +116,7 @@ public sealed class TokenStore(XboxAuth auth, string? path = null)
                         };
                         break;
                     }
+                    catch (SignInExpiredException) { throw; }
                     catch (Exception ex) when (ex is XboxApiException or HttpRequestException) { last = ex; }
                 }
                 if (got is null) throw new XboxApiException("Xbox Cloud Gaming isn't available for this account or region" + (last is null ? "" : $" ({last.Message})"), 403);
@@ -96,8 +143,9 @@ public sealed class TokenStore(XboxAuth auth, string? path = null)
         await _lock.WaitAsync(ct);
         try
         {
-            var t = Load() ?? throw new XboxApiException("Not signed in.", 401);
-            var (authz, xuid, fresh) = await auth.GetWebTokenAsync(t, ct);
+            var t = Current();
+            var (authz, xuid, fresh) = await Guard(() => auth.GetWebTokenAsync(t, ct));
+            if (auth.Gamertag is { Length: > 0 } tag && fresh.Gamertag != tag) fresh = fresh with { Gamertag = tag };
             if (fresh != t) Save(fresh);
             return (authz, xuid);
         }

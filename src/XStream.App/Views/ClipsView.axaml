@@ -1,0 +1,264 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:app="using:XStream.App"
+             xmlns:c="using:XStream.App.Controls"
+             x:Class="XStream.App.Views.ClipsView"
+             x:DataType="vm:ClipsViewModel">
+  <UserControl.Styles>
+    <!-- A capture tile: the picture (16:9) with its title and date underneath; the whole tile opens the viewer. -->
+    <Style Selector="Button.capture">
+      <Setter Property="Padding" Value="0" /><Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" /><Setter Property="CornerRadius" Value="14" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Button.capture /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.capture:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.capture:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.capture:focus /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.cover">
+      <Setter Property="CornerRadius" Value="12" /><Setter Property="ClipToBounds" Value="True" />
+      <Setter Property="Background" Value="{StaticResource Surface2}" />
+    </Style>
+    <Style Selector="Border.ring">
+      <Setter Property="CornerRadius" Value="12" /><Setter Property="BorderThickness" Value="3" />
+      <Setter Property="BorderBrush" Value="Transparent" /><Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="Transitions"><Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.12" /></Transitions></Setter>
+    </Style>
+    <Style Selector="Button.capture:pointerover Border.ring, Button.capture:focus Border.ring">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Button.capture:pointerover TextBlock.tile-name, Button.capture:focus TextBlock.tile-name">
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Border.overlay-chip">
+      <Setter Property="Background" Value="#CC0C0E12" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="7,3" />
+    </Style>
+    <Style Selector="Border.overlay-chip TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <!-- Filter switch -->
+    <Style Selector="Button.seg">
+      <Setter Property="Padding" Value="14,7" /><Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button.seg.on"><Setter Property="Foreground" Value="{StaticResource Accent}" /></Style>
+    <Style Selector="Button.seg.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource AccentSoft}" /></Style>
+    <Style Selector="TextBlock.bad"><Setter Property="Foreground" Value="{StaticResource Bad}" /></Style>
+  </UserControl.Styles>
+
+  <ScrollViewer>
+    <StackPanel Margin="36,32,36,36" Spacing="22">
+      <!-- ===== Browse ===== -->
+      <StackPanel Spacing="22" IsVisible="{Binding !IsViewing}">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="h1" Text="Clips" />
+            <TextBlock Classes="muted" Text="Screenshots and clips you've saved while streaming." />
+            <TextBlock Classes="caption" Foreground="{StaticResource Accent}" Text="{Binding Summary}" Margin="0,4,0,0" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Button Classes="ghost" Command="{Binding RefreshCommand}" ToolTip.Tip="Look for new captures">
+              <PathIcon Data="{StaticResource Icon.Refresh}" />
+            </Button>
+            <Button Classes="ghost" Command="{Binding OpenFolderCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource Icon.Folder}" />
+                <TextBlock Text="Open folder" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <Border Classes="card" Padding="4" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="seg" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=All}"
+                      Command="{Binding ShowFilterCommand}" CommandParameter="All" Content="All" />
+              <Button Classes="seg" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=Screenshots}"
+                      Command="{Binding ShowFilterCommand}" CommandParameter="Screenshots" Content="Screenshots" />
+              <Button Classes="seg" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=Clips}"
+                      Command="{Binding ShowFilterCommand}" CommandParameter="Clips" Content="Clips" />
+              <Button Classes="seg" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=Achievements}"
+                      Command="{Binding ShowFilterCommand}" CommandParameter="Achievements" Content="Achievements" />
+            </StackPanel>
+          </Border>
+          <ComboBox Grid.Column="1" ItemsSource="{Binding GameOptions}" SelectedItem="{Binding SelectedGame}" MinWidth="200" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="36">
+          <StackPanel Spacing="10" HorizontalAlignment="Center">
+            <Border Width="60" Height="60" CornerRadius="18" Background="{StaticResource Surface2}" HorizontalAlignment="Center">
+              <PathIcon Data="{StaticResource Icon.Clips}" Width="26" Height="26" Foreground="{StaticResource Muted}" />
+            </Border>
+            <TextBlock Classes="h2" Text="{Binding EmptyTitle}" HorizontalAlignment="Center" />
+            <TextBlock Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460"
+                       Text="While streaming, open the stream menu to take a screenshot, or press F10 to save the last 30 seconds. They show up here." />
+          </StackPanel>
+        </Border>
+
+        <ItemsControl ItemsSource="{Binding Groups}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CaptureGroupViewModel">
+              <StackPanel Spacing="12" Margin="0,0,0,26">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Classes="h2" Text="{Binding Game}" />
+                  <TextBlock Classes="caption" Text="{Binding Count}" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><c:AdaptiveGrid MinItemWidth="230" ColumnSpacing="16" RowSpacing="18" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CaptureItemViewModel">
+                      <Button Classes="capture" ToolTip.Tip="{Binding Tip}"
+                              Command="{Binding $parent[UserControl].((vm:ClipsViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
+                        <StackPanel Spacing="8">
+                          <c:AspectBox Ratio="0.5625">
+                            <Panel>
+                              <Border Classes="cover">
+                                <Panel>
+                                  <PathIcon Data="{StaticResource Icon.Image}" Width="26" Height="26" Foreground="{StaticResource Faint}" IsVisible="{Binding !HasThumb}" />
+                                  <Image Source="{Binding Thumb}" Stretch="UniformToFill" IsVisible="{Binding HasThumb}" />
+                                  <!-- Clips: a play mark in the middle, the length (or gamerscore) in the corner -->
+                                  <Border Width="40" Height="40" CornerRadius="20" Background="#990C0E12" IsVisible="{Binding IsVideo}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <PathIcon Data="{StaticResource Icon.Play}" Width="18" Height="18" Foreground="White" Margin="2,0,0,0" />
+                                  </Border>
+                                  <Border Classes="overlay-chip" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8" IsVisible="{Binding HasBadge}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                      <PathIcon Data="{StaticResource Icon.Trophy}" Width="11" Height="11" Foreground="{StaticResource Accent}" IsVisible="{Binding IsAchievement}" />
+                                      <TextBlock Text="{Binding Badge}" />
+                                    </StackPanel>
+                                  </Border>
+                                </Panel>
+                              </Border>
+                              <Border Classes="ring" />
+                            </Panel>
+                          </c:AspectBox>
+                          <StackPanel Spacing="1" Margin="2,0">
+                            <TextBlock Classes="tile-name" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="caption" Text="{Binding When}" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <!-- ===== Viewer ===== -->
+      <StackPanel Spacing="16" IsVisible="{Binding IsViewing}" MaxWidth="1200">
+        <Grid ColumnDefinitions="Auto,*">
+          <Button Classes="ghost" Command="{Binding CloseViewerCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="Back to all captures">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.ChevronLeft}" />
+              <TextBlock Text="Back" />
+            </StackPanel>
+          </Button>
+          <StackPanel Grid.Column="1" Spacing="2">
+            <TextBlock Classes="h2" Text="{Binding ViewTitle}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="caption" Text="{Binding ViewDetails}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Grid>
+
+        <Border CornerRadius="14" ClipToBounds="True" Background="#000000" Height="460">
+          <Image Source="{Binding ViewImage}" Stretch="Uniform" />
+        </Border>
+
+        <!-- Clips: play (no sound here) and trim -->
+        <Border Classes="card" Padding="18,14" IsVisible="{Binding CanPlay}">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Button Classes="primary" Command="{Binding PlayPauseCommand}" MinWidth="110">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <PathIcon Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
+                  <PathIcon Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+                  <TextBlock Text="{Binding PlayText}" />
+                </StackPanel>
+              </Button>
+              <ProgressBar Grid.Column="1" Minimum="0" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds}" Margin="16,0" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Classes="mono caption" Text="{Binding PositionText}" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Classes="caption" Text="Plays without sound here. Open plays it with sound in your video player." />
+            <Separator />
+            <Grid ColumnDefinitions="60,*" RowDefinitions="Auto,Auto">
+              <TextBlock Classes="label" Text="START" VerticalAlignment="Center" />
+              <Slider Grid.Column="1" Minimum="0" Maximum="{Binding DurationSeconds}" SmallChange="1" LargeChange="5" Value="{Binding TrimStart}"
+                      ToolTip.Tip="Where the trimmed copy starts (a keyframe)" />
+              <TextBlock Grid.Row="1" Classes="label" Text="END" VerticalAlignment="Center" />
+              <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="{Binding DurationSeconds}" SmallChange="1" LargeChange="5" Value="{Binding TrimEnd}"
+                      ToolTip.Tip="Where the trimmed copy ends" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="caption" Text="{Binding TrimText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <Button Grid.Column="1" Classes="ghost" Command="{Binding SaveTrimCommand}" IsEnabled="{Binding IsTrimmed}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <PathIcon Data="{StaticResource Icon.Cut}" />
+                  <TextBlock Text="Save trimmed copy" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Actions -->
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="ghost" Command="{Binding OpenExternallyCommand}" Margin="0,0,10,10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource Icon.OpenLink}" />
+              <TextBlock Text="Open" />
+            </StackPanel>
+          </Button>
+          <Button Classes="ghost" Command="{Binding ShowInFolderCommand}" Margin="0,0,10,10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource Icon.Folder}" />
+              <TextBlock Text="Show in folder" />
+            </StackPanel>
+          </Button>
+          <Button Classes="ghost" Command="{Binding CopyCommand}" Margin="0,0,10,10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource Icon.Copy}" />
+              <TextBlock Text="Copy" />
+            </StackPanel>
+          </Button>
+          <Button Classes="ghost" Command="{Binding StartRenameCommand}" Margin="0,0,10,10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource Icon.Pencil}" />
+              <TextBlock Text="Rename" />
+            </StackPanel>
+          </Button>
+          <Button Classes="danger" Command="{Binding AskDeleteCommand}" Margin="0,0,10,10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource Icon.Trash}" />
+              <TextBlock Text="Delete" />
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+
+        <Border Classes="card" Padding="16,12" IsVisible="{Binding IsRenaming}">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBox x:Name="RenameBox" Text="{Binding RenameText}" Watermark="Name" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="primary" Command="{Binding ConfirmRenameCommand}" Content="Save" Margin="10,0,0,0" />
+            <Button Grid.Column="2" Classes="ghost" Command="{Binding CancelRenameCommand}" Content="Cancel" Margin="10,0,0,0" />
+          </Grid>
+        </Border>
+
+        <Border Classes="banner bad" IsVisible="{Binding ConfirmingDelete}">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Text="Delete this for good? It can't be brought back." VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Classes="danger" Command="{Binding ConfirmDeleteCommand}" Content="Delete" Margin="10,0,0,0" />
+            <Button Grid.Column="2" Classes="ghost" Command="{Binding CancelDeleteCommand}" Content="Cancel" Margin="10,0,0,0" />
+          </Grid>
+        </Border>
+
+        <TextBlock Classes="caption" Classes.bad="{Binding StatusBad}" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

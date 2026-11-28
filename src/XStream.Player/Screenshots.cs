@@ -1,4 +1,5 @@
 using SkiaSharp;
+using XStream.Core.Captures;
 
 namespace XStream.Player;
 
@@ -50,6 +51,28 @@ public static class Screenshots
         return path;
     }
 
+    /// <summary>
+    /// A small JPEG of the picture (at most <paramref name="maxWidth"/> wide) as a capture's thumbnail, for the Clips
+    /// page (see <see cref="CaptureFiles.ThumbnailPath"/>). Best effort: false if it couldn't be written.
+    /// </summary>
+    public static bool SaveThumbnail(byte[] rgba, int width, int height, string capturePath, int maxWidth = 480)
+    {
+        try
+        {
+            var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque);
+            using var bmp = new SKBitmap(info);
+            System.Runtime.InteropServices.Marshal.Copy(rgba, 0, bmp.GetPixels(), Math.Min(rgba.Length, info.BytesSize));
+            int w = Math.Min(maxWidth, width), h = Math.Max(1, (int)Math.Round(height * (double)w / width));
+            using var small = w == width ? bmp : bmp.Resize(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Opaque), SKFilterQuality.Medium);
+            using var data = small.Encode(SKEncodedImageFormat.Jpeg, 85);
+            CaptureFiles.EnsureFolder(capturePath);
+            using var f = File.Create(CaptureFiles.ThumbnailPath(capturePath));
+            data.SaveTo(f);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NullReferenceException) { return false; }
+    }
+
     public static string SaveTo(byte[] rgba, int width, int height, string path)
     {
         var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque);
@@ -80,5 +103,27 @@ public static class Clips
     {
         string safe = string.Concat(consoleName.Where(ch => char.IsLetterOrDigit(ch) || ch is ' ' or '-')).Trim();
         return Path.Combine(Folder, $"Vexel {(safe.Length > 0 ? safe + " " : "")}{DateTime.Now:yyyy-MM-dd HH.mm.ss}.mp4");
+    }
+}
+
+/// <summary>
+/// The note saved beside each capture (game, console, achievement, length) so the Clips page can file it under its
+/// game. Best effort: a capture without one still shows, under "Other".
+/// </summary>
+public static class CaptureNotes
+{
+    public static void Write(string path, CaptureKind kind, string console, string? titleId, string? game,
+        double? seconds = null, XStream.Core.Xbox.Achievement? achievement = null, int? width = null, int? height = null)
+    {
+        try
+        {
+            CaptureFiles.Write(path, new CaptureInfo
+            {
+                Kind = kind, Game = game is { Length: > 0 } ? game : null, TitleId = titleId is { Length: > 0 } ? titleId : null,
+                Console = console, Achievement = achievement?.Name, Gamerscore = achievement is { Gamerscore: > 0 } a ? a.Gamerscore : null,
+                Seconds = seconds is > 0 ? Math.Round(seconds.Value, 2) : null, At = DateTime.Now, Width = width, Height = height,
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

@@ -28,12 +28,18 @@ public sealed record GuestOptions
     public bool FakeInput { get; init; }
     /// <summary>Testing and screenshots: open the stream menu this long after joining (0: never).</summary>
     public double OpenMenuAfterSeconds { get; init; }
+    /// <summary>Testing: send a tone of this pitch (Hz) as this player's voice, a second on and a second off, instead of the microphone (0: off).</summary>
+    public double VoiceToneHz { get; init; }
 }
 
 /// <summary>
 /// Watching a friend's stream (Play together): the picture and sound arrive from the friend's Vexel, and this
 /// device's controller is sent back as the next player on their console. No Xbox account or sign-in is needed.
 /// Same window, decoder, overlay and sound as a normal stream; <see cref="Run"/> blocks on the main thread.
+///
+/// Voice chat (on unless turned off): once in, this device's microphone goes to the host, who passes it on to
+/// everyone else; everyone's voice comes back the same way. Mute with F9 or the mic button, or hold them with push to
+/// talk, as on a console stream. A guest has no console, so the microphone only ever goes to the host.
 /// </summary>
 public sealed class GuestSession
 {
@@ -46,6 +52,8 @@ public sealed class GuestSession
     public event Action<TogetherStatus>? TogetherChanged;
     /// <summary>Raw numbers once a second (the CLI harness prints them).</summary>
     public event Action<TogetherClientStats>? ClientStats;
+    /// <summary>Voice once a second: packets sent and received, and who's talking (the CLI harness prints it).</summary>
+    public event Action<string>? VoiceStats;
 
     public PlayerStage Stage { get; private set; } = PlayerStage.Starting;
     public WindowPlace? LastWindow { get; private set; }
@@ -124,6 +132,100 @@ public sealed class GuestSession
                 window?.Dispose(); window = null; mailbox = null; overlay = null; video = null;
             }
         }
+        // Sound.
+        AudioPlayer? audio = null;
+        if (!o.Headless && live.Audio)
+            try { audio = new AudioPlayer { Volume = Math.Clamp(live.Volume, 0, 100) / 100f, TargetMs = 50 }; }
+            catch (Exception ex) { Log?.Invoke("No sound (" + ex.Message + ")"); }
+
+        // Voice chat: friends' voices in (per person jitter buffer, mixed at the voice volume), this mic out to the host.
+        using var voice = new TogetherVoice((opus, seq) => client.SendVoice(opus, seq), m => Log?.Invoke(m), playback: !o.Headless)
+        {
+            Enabled = live.TogetherVoice, Volume = Math.Clamp(live.VoiceVolume, 0, 100) / 100f,
+        };
+        client.Voice += (speaker, seq, opus) => voice.OnVoice(speaker, seq, opus);
+        client.RosterChanged += people =>
+        {
+            // Someone left (or a slot changed hands): their voice buffer goes, so the next person starts clean.
+            for (int sp = 0; sp < 4; sp++)
+                if (!people.Any(p => p.Slot == sp)) voice.Forget(sp);
+            Status();
+        };
+        string[] TalkingNames() => client.Roster.Where(p => p.Slot != slot && voice.IsTalking(p.Slot)).Select(p => p.Name).ToArray();
+        voice.TalkingChanged += () => { overlay?.SetTalking(TalkingNames()); Status(); };
+        // The mic: open only while voice is on and we're in; F9 / the mic button mute it, or are held (push to talk).
+        Microphone? mic = null;
+        var micLock = new object();
+        bool micMuted = false, micKeyHeld = false, micButtonHeld = false;
+        double micTalkUntil = 0;
+        bool MicGated() => (overlay?.MenuOpen ?? false) || (live.PushToTalk ? !(micKeyHeld || micButtonHeld) : micMuted);
+        void MicPress(bool down, bool fromButton)
+        {
+            if (fromButton) micButtonHeld = down; else micKeyHeld = down;
+            if (live.PushToTalk || !down || mic is null) return;
+            micMuted = !micMuted;
+            overlay?.ShowToast(micMuted ? "Microphone muted" : "Microphone on", 1500, micMuted ? ToastKind.Warn : ToastKind.Good);
+            Log?.Invoke(micMuted ? "Microphone muted" : "Microphone unmuted");
+        }
+        void UpdateMic()
+        {
+            bool want = !o.Headless && o.VoiceToneHz <= 0 && live.TogetherVoice && slot >= 0 && ended is null;
+            lock (micLock)
+                try
+                {
+                    if (want && mic is null)
+                    {
+                        var m = new Microphone();
+                        m.Frame += f => { if (!MicGated()) voice.OnMicFrame(f, m.Level); };
+                        m.Start(Microphone.Pick(live.MicDevice, live.DualSense.Microphone, Microphone.Devices()));
+                        mic = m;
+                        Log?.Invoke("Voice chat: microphone on (" + m.DeviceInfo + ")");
+                    }
+                    else if (!want && mic is not null)
+                    {
+                        mic.Dispose();
+                        mic = null;
+                        Log?.Invoke("Voice chat: microphone off");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    mic = null;
+                    Log?.Invoke("Voice chat: " + ex.Message);
+                    overlay?.ShowToast("No microphone found. You can still hear your friends", 3500, ToastKind.Warn);
+                }
+        }
+        if (overlay is not null) overlay.MicKey += down => MicPress(down, fromButton: false);
+
+        // This device's controller, with this device's own button layout, sent as the friend's next player.
+        IGamepadBackend? backend = null;
+        InputPump? pump = null;
+        DualSenseFx? ds = null;
+        int lastPad = 0;
+        if (!o.Headless)
+            try
+            {
+                backend = GamepadBackends.CreateDefault(needExtras: live.NeedsControllerExtras);
+                var fx = ds = new DualSenseFx(backend, () => live.DualSense);
+                var ctl = live.DefaultController;
+                var router = new HostPadRouter(_ => false) { Menu = overlay is null ? null : f => overlay.OnPad(f, backend) };
+                var kbm = KeyboardMouseInput.FromSettings(live);
+                if (overlay is not null) { kbm.Blocked = () => overlay.HoldsInput; if (window is not null) window.Input = kbm; }
+                pump = new InputPump(backend, new InputOptions
+                {
+                    NexusComboMs = 0, Mapping = ControllerMapping.Parse(ctl.ButtonMapping), MicButton = live.MicButton,
+                    Gyro = ctl.GyroAim ? new GyroAim(ctl.GyroSensitivity) : null, GyroHold = ctl.GyroHoldButton, KeyboardMouse = kbm,
+                }, frame =>
+                {
+                    if (router.Route(frame) is not { Length: > 0 } f) return;
+                    lastPad = f[0].Index;
+                    client.SendInput(f[0]);
+                }, (i, added) => { if (added) fx.PlayerNumber(i); })
+                { MicButtonChanged = held => MicPress(held, fromButton: true), MuteButtonChanged = held => MicPress(held, fromButton: true) };
+                Log?.Invoke($"Controller: {backend.Name}, {ctl.Summary}");
+            }
+            catch (Exception ex) { Log?.Invoke("No controller (" + ex.Message + "): watching only."); }
+
         if (overlay is not null)
             overlay.SettingsChanged += change =>
             {
@@ -131,39 +233,15 @@ public sealed class GuestSession
                 try { next.Save(); } catch (IOException) { }
                 live = next;
                 overlay.Sync(next);
+                ApplyVoice();
             };
-
-        // Sound.
-        AudioPlayer? audio = null;
-        if (!o.Headless && live.Audio)
-            try { audio = new AudioPlayer { Volume = Math.Clamp(live.Volume, 0, 100) / 100f, TargetMs = 50 }; }
-            catch (Exception ex) { Log?.Invoke("No sound (" + ex.Message + ")"); }
-
-        // This device's controller, with this device's own button layout, sent as the friend's next player.
-        IGamepadBackend? backend = null;
-        InputPump? pump = null;
-        int lastPad = 0;
-        if (!o.Headless)
-            try
-            {
-                backend = GamepadBackends.CreateDefault(needExtras: live.NeedsControllerExtras);
-                var ctl = live.DefaultController;
-                var router = new HostPadRouter(_ => false) { Menu = overlay is null ? null : f => overlay.OnPad(f) };
-                var kbm = KeyboardMouseInput.FromSettings(live);
-                if (overlay is not null) { kbm.Blocked = () => overlay.HoldsInput; if (window is not null) window.Input = kbm; }
-                pump = new InputPump(backend, new InputOptions
-                {
-                    NexusComboMs = 0, Mapping = ControllerMapping.Parse(ctl.ButtonMapping),
-                    Gyro = ctl.GyroAim ? new GyroAim(ctl.GyroSensitivity) : null, GyroHold = ctl.GyroHoldButton, KeyboardMouse = kbm,
-                }, frame =>
-                {
-                    if (router.Route(frame) is not { Length: > 0 } f) return;
-                    lastPad = f[0].Index;
-                    client.SendInput(f[0]);
-                });
-                Log?.Invoke($"Controller: {backend.Name}, {ctl.Summary}");
-            }
-            catch (Exception ex) { Log?.Invoke("No controller (" + ex.Message + "): watching only."); }
+        void ApplyVoice()
+        {
+            voice.Enabled = live.TogetherVoice;
+            voice.Volume = Math.Clamp(live.VoiceVolume, 0, 100) / 100f;
+            pump?.SetMicButton(live.MicButton);
+            UpdateMic();
+        }
 
         client.Frame += f =>
         {
@@ -175,16 +253,22 @@ public sealed class GuestSession
         client.Rumble += r =>
         {
             float k = Math.Clamp(live.RumbleStrength, 0, 100) / 100f;
-            backend?.Rumble(lastPad, r.Low * k, r.High * k, live.TriggerRumble ? r.LeftTrigger * k : 0, live.TriggerRumble ? r.RightTrigger * k : 0, r.DurationMs);
+            bool dsTriggers = ds?.ImpulseTriggers(lastPad, r.LeftTrigger * k, r.RightTrigger * k, r.DurationMs) == true;
+            bool motors = live.TriggerRumble && !dsTriggers;
+            backend?.Rumble(lastPad, r.Low * k, r.High * k, motors ? r.LeftTrigger * k : 0, motors ? r.RightTrigger * k : 0, r.DurationMs);
         };
 
         void Status()
         {
             var w = client.Welcome;
+            bool inStream = client.State is TogetherClientState.Joined or TogetherClientState.Lost;
+            var others = client.Roster.Where(p => p.Slot != (w?.Slot ?? -1)).ToArray();
             TogetherChanged?.Invoke(new TogetherStatus
             {
                 Role = "guest", HostName = w?.HostName, Slot = w?.Slot ?? -1, ReplyCode = client.State == TogetherClientState.NeedReply ? client.ReplyCode : null,
-                Players = client.State is TogetherClientState.Joined or TogetherClientState.Lost ? 2 : 0,
+                Players = inStream ? Math.Max(2, client.Roster.Count) : 0,
+                People = inStream && others.Length > 0 ? others.Select(p => new TogetherPlayer { Slot = p.Slot, Name = p.Name, Talking = voice.IsTalking(p.Slot) }).ToArray() : null,
+                Voice = inStream && live.TogetherVoice, YouTalking = inStream && voice.SelfTalking,
             });
         }
         var clipboard = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -221,6 +305,9 @@ public sealed class GuestSession
             Log?.Invoke($"Joined {host}'s stream as Player {slot + 1}{(w.GameName.Length > 0 ? " (" + w.GameName + ")" : "")}");
             if (first && o.OpenMenuAfterSeconds > 0 && overlay is { } ovm)
                 _ = Task.Delay(TimeSpan.FromSeconds(o.OpenMenuAfterSeconds)).ContinueWith(_ => ovm.OnKey(27));
+            if (first && live.TogetherVoice && !o.Headless)
+                _ = Task.Delay(5500).ContinueWith(_ => overlay?.ShowToast(live.PushToTalk ? "Voice chat: hold F9 or the mic button to talk" : "Voice chat is on. F9 or the mic button mutes you", 4000, ToastKind.Good));
+            _ = Task.Run(UpdateMic); // opening the mic can take a moment: not on the network thread
             if (first) SetStage(window is null ? PlayerStage.Streaming : PlayerStage.StartingVideo, window is null ? $"Joined {host} (no picture)" : "Starting the picture");
             else SetStage(firstPicture ? PlayerStage.Streaming : PlayerStage.StartingVideo, "Back with " + host);
             Status();
@@ -239,6 +326,7 @@ public sealed class GuestSession
                 _ => "You left",
             };
             Log?.Invoke(msg);
+            _ = Task.Run(UpdateMic); // the mic goes off with the stream (not on the network thread: closing it waits)
             if (why != TogetherEnd.Left)
             {
                 overlay?.SetGuestStatus(null);
@@ -267,6 +355,25 @@ public sealed class GuestSession
                 }
             }) { IsBackground = true, Name = "vexel-fake-pad" }.Start();
 
+        // Testing: a tone as this player's voice (a second on, a second off, so the speaking lights blink).
+        if (o.VoiceToneHz > 0)
+            new Thread(() =>
+            {
+                var enc = new VoiceEncoder();
+                var pcm = new short[VoiceEncoder.FrameSamples];
+                long sample = 0;
+                var t = System.Diagnostics.Stopwatch.StartNew();
+                double next = 0;
+                while (!_stop.IsSet)
+                {
+                    while (t.Elapsed.TotalMilliseconds < next) Thread.Sleep(1);
+                    next += 20;
+                    if (client.State != TogetherClientState.Joined || (long)(next / 1000) % 2 == 1) continue;
+                    VoiceEncoder.Tone(pcm, ref sample, o.VoiceToneHz, 0.3);
+                    voice.OnMicFrame(enc.Encode(pcm), VoiceEncoder.Peak(pcm));
+                }
+            }) { IsBackground = true, Name = "vexel-voice-tone" }.Start();
+
         // Once a second: numbers for the menu, the launcher and the log.
         double lastStats = 0;
         void EverySecond()
@@ -293,6 +400,12 @@ public sealed class GuestSession
             }
             if (video?.TakeDecodeError() == true) client.RequestKeyframe();
             Stats?.Invoke(l);
+            if (voice.Sent + voice.Received > 0)
+            {
+                var talking = TalkingNames();
+                VoiceStats?.Invoke($"voice: sent {voice.Sent}, received {voice.Received}" + (talking.Length > 0 ? ", talking: " + string.Join(", ", talking) : "") +
+                                   (voice.SelfTalking ? ", you're talking" : ""));
+            }
         }
 
         if (window is not null)
@@ -300,6 +413,16 @@ public sealed class GuestSession
             window.Run(() =>
             {
                 Interlocked.Increment(ref _ticks); InMainLoop = true;
+                if (overlay is not null)
+                {
+                    // Mic light: muted / hold to talk, or lit while you talk.
+                    var m = mic;
+                    bool gated = MicGated();
+                    if (m is not null && !gated && m.Level > TogetherVoice.TalkingLevel) micTalkUntil = client.NowMs + 300;
+                    overlay.SetMic(m is not null, gated, m is not null && !gated && client.NowMs < micTalkUntil, live.PushToTalk);
+                    ds?.MicLed(m is not null ? gated : null);
+                    ds?.Pause(overlay.HoldsInput);
+                }
                 overlay?.Apply(window);
                 while (clipboard.TryDequeue(out var text))
                     if (SdlClipboard.Set(text)) overlay?.ShowToast("Reply code copied: send it to your friend", 4000, ToastKind.Good);
@@ -318,6 +441,9 @@ public sealed class GuestSession
 
         SetStage(PlayerStage.Stopping, "Leaving");
         if (ended is null) client.Leave();
+        lock (micLock) { mic?.Dispose(); mic = null; }
+        if (voice.Sent + voice.Received > 0) Log?.Invoke($"Voice chat: {voice.Sent} packets sent, {voice.Received} received");
+        ds?.Reset();
         pump?.Dispose();
         video?.Dispose();
         audio?.Dispose();

@@ -3,7 +3,14 @@
              xmlns:vm="using:XStream.App.ViewModels"
              x:Class="XStream.App.Views.TogetherView"
              x:DataType="vm:TogetherViewModel">
+  <UserControl.Resources>
+    <!-- A speaker (voice chat): lit while someone talks -->
+    <StreamGeometry x:Key="Icon.Speaker">M3 9v6h4l5 5V4L7 9H3z M16.5 12c0-1.77-1-3.29-2.5-4.03v8.05c1.5-.73 2.5-2.25 2.5-4.02z M14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z</StreamGeometry>
+  </UserControl.Resources>
   <UserControl.Styles>
+    <Style Selector="PathIcon.speaker"><Setter Property="Width" Value="15" /><Setter Property="Height" Value="15" /><Setter Property="Foreground" Value="{StaticResource Faint}" /></Style>
+    <Style Selector="PathIcon.speaker.talking"><Setter Property="Foreground" Value="{StaticResource Accent}" /></Style>
+    <Style Selector="PathIcon.speaker.muted"><Setter Property="Foreground" Value="{StaticResource Bad}" /><Setter Property="Opacity" Value="0.8" /></Style>
     <Style Selector="Border.step">
       <Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /><Setter Property="CornerRadius" Value="14" />
       <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="VerticalAlignment" Value="Top" />
@@ -130,9 +137,23 @@
                             <TextBlock Text="{Binding Label}" />
                           </Border>
                           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                            <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                              <PathIcon Classes="speaker" Data="{StaticResource Icon.Speaker}" IsVisible="{Binding HasVoice}"
+                                        Classes.talking="{Binding Talking}" Classes.muted="{Binding VoiceMuted}" VerticalAlignment="Center"
+                                        ToolTip.Tip="Lights up while they talk" />
+                              <TextBlock Classes="caption" Foreground="{StaticResource Accent}" Text="Talking" IsVisible="{Binding Talking}" VerticalAlignment="Center" />
+                            </StackPanel>
                             <TextBlock Classes="caption" Text="{Binding Detail}" IsVisible="{Binding !IsHost}"
                                        Classes.warn="{Binding Poor}" />
+                            <!-- Their voice, for you only: mute and volume -->
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowVoiceControls}" Margin="0,4,0,0">
+                              <Button Classes="ghost" Padding="10,4" FontSize="12.5" Content="{Binding MuteLabel}" Command="{Binding ToggleMuteCommand}" />
+                              <Slider Width="110" Minimum="0" Maximum="200" SmallChange="25" LargeChange="25" TickFrequency="25" IsSnapToTickEnabled="True"
+                                      Value="{Binding VoiceVolume}" IsEnabled="{Binding !VoiceMuted}" VerticalAlignment="Center"
+                                      ToolTip.Tip="Their volume, for you only" />
+                              <TextBlock Classes="caption" Text="{Binding VolumeText}" VerticalAlignment="Center" MinWidth="36" />
+                            </StackPanel>
                           </StackPanel>
                           <Button Grid.Column="2" Classes="ghost" Content="Remove" IsVisible="{Binding CanRemove}"
                                   Command="{Binding $parent[ItemsControl].((vm:TogetherViewModel)DataContext).Stream.RemoveGuestCommand, FallbackValue={x:Null}}"
@@ -143,6 +164,25 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="Up to three friends can join. Each one gets the next controller slot." />
+                <!-- Voice chat -->
+                <Border Classes="tile" Padding="14,12" Margin="0,6,0,0">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="2">
+                        <TextBlock FontWeight="SemiBold" Text="Voice chat" />
+                        <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap"
+                                   Text="Talk with your friends while you play. F9 or your controller's mic button mutes you." />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" IsChecked="{Binding VoiceOn}" OnContent="" OffContent="" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding VoiceOn}">
+                      <TextBlock Classes="caption" Text="Voice volume" VerticalAlignment="Center" Margin="0,0,12,0" />
+                      <Slider Grid.Column="1" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True"
+                              Value="{Binding VoiceVolume}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="caption" Text="{Binding VoiceVolumeText}" VerticalAlignment="Center" MinWidth="40" Margin="10,0,0,0" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
               </StackPanel>
             </Grid>
 
@@ -170,6 +210,10 @@
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
             <TextBlock FontWeight="SemiBold" Text="{Binding Stream.GuestText}" />
             <TextBlock Classes="caption" Text="Your controller plays on your friend's console. Leave ends it here." />
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasGuestTalking}">
+              <PathIcon Classes="speaker talking" Data="{StaticResource Icon.Speaker}" VerticalAlignment="Center" />
+              <TextBlock Classes="caption" Foreground="{StaticResource Accent}" Text="{Binding GuestTalkingText}" VerticalAlignment="Center" />
+            </StackPanel>
           </StackPanel>
           <Button Grid.Column="2" Classes="danger" Command="{Binding Stream.StopCommand}" IsEnabled="{Binding !Stream.IsStopping}" Margin="12,0,0,0">
             <StackPanel Orientation="Horizontal" Spacing="8">

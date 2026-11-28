@@ -44,8 +44,32 @@ public sealed class GameArtService(XboxService xbox)
         return first is null ? items : [first, .. items.Where(i => i.Path != first.Path)];
     }
 
+    /// <summary>
+    /// A "Your games" tile's art on disk: the recently played art if we have it, else downloaded (smaller) into
+    /// art/games, which the library refresh leaves alone. Null when there's no art or it can't be had.
+    /// </summary>
+    public async Task<string?> TileArtAsync(ConsoleGame g, CancellationToken ct = default)
+    {
+        if (Items.FirstOrDefault(i => i.TitleId == g.TitleId) is { } have) return have.Path;
+        if (g.HeroUrl is null) return null;
+        string file = Path.Combine(GamesDir, SafeName(g.TitleId.Length > 0 ? g.TitleId : g.ProductId) + ".jpg");
+        if (File.Exists(file)) return file;
+        try
+        {
+            var bytes = await xbox.DownloadAsync(XboxLibrary.Sized(g.HeroUrl, 800), ct);
+            string tmp = file + "." + Environment.ProcessId + ".tmp";
+            await File.WriteAllBytesAsync(tmp, bytes, ct);
+            File.Move(tmp, file, overwrite: true);
+            return file;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException) { return null; }
+    }
+
+    private static string GamesDir => Directory.CreateDirectory(Path.Combine(AppPaths.Art, "games")).FullName;
+
     public void Forget()
     {
+        try { Directory.Delete(Path.Combine(AppPaths.Art, "games"), recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         _refresh = null;
         Items = [];
         Current = null;

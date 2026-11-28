@@ -7,7 +7,8 @@
 # Free for public repositories (standard GitHub-hosted runner).
 # SignPath (free for open source, https://signpath.org): add repository secret SIGNPATH_API_TOKEN and
 # repository variable SIGNPATH_ORGANIZATION_ID; the signing steps are skipped until then. The SignPath project needs
-# two artifact configurations: "natives" (a zip of DLLs: sign every *.dll inside) and the default one (Vexel.exe).
+# two artifact configurations: "natives" (a zip of DLLs and vexel-ps.exe: sign every *.dll and *.exe inside) and the
+# default one (Vexel.exe).
 name: Release
 
 on:
@@ -46,7 +47,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .cache
-          key: natives-${{ hashFiles('scripts/build-ffmpeg-windows.sh', 'scripts/build-opus-windows.sh', 'scripts/publish-windows.sh') }}
+          key: natives-${{ hashFiles('scripts/build-ffmpeg-windows.sh', 'scripts/build-opus-windows.sh', 'scripts/publish-windows.sh', 'scripts/build-ps-helper.sh', 'helpers/vexel-ps/**') }}
 
       - name: Patched SIPSorcery (low-latency input, hooks for Vexel's receive path)
         run: ./scripts/get-sipsorcery.sh
@@ -57,6 +58,11 @@ jobs:
       - name: libopus (game audio decoder, BSD)
         run: ls .cache/win-x64/opus/opus.dll >/dev/null 2>&1 || ./scripts/build-opus-windows.sh
 
+      # vexel-ps: the PlayStation helper, a separate AGPL-3.0 program based on chiaki-ng (helpers/vexel-ps), cross-built
+      # for Windows. Vexel (MIT) only starts it and talks to it over a pipe.
+      - name: PlayStation helper (vexel-ps, AGPL-3.0)
+        run: ls .cache/ps-helper/win-x64/vexel-ps.exe >/dev/null 2>&1 || ./scripts/build-ps-helper.sh win
+
       - name: Tests
         run: dotnet run --project tests/XStream.Tests -c Release
 
@@ -66,6 +72,7 @@ jobs:
         env:
           XS_REQUIRE_MIN_FFMPEG: '1'
           XS_REQUIRE_OPUS: '1'
+          XS_REQUIRE_PS_HELPER: '1'
         run: ./scripts/prepare-natives.sh dist/natives
 
       - name: Upload native DLLs for signing
@@ -73,7 +80,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Vexel-${{ env.XS_VERSION }}-natives-unsigned
-          path: dist/natives/*.dll
+          path: |
+            dist/natives/*.dll
+            dist/natives/*.exe
           if-no-files-found: error
 
       - name: Code-sign native DLLs with SignPath
@@ -132,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/Vexel.exe --draft --generate-notes --title "Vexel $XS_VERSION" \
-            --notes "Download **Vexel.exe** below and run it (Windows 10/11, x64). Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)."
+            --notes "**Windows 10/11 (x64):** download **Vexel-Setup.exe** below to install Vexel (or **Vexel.exe** to run it without installing). **Mac (Apple Silicon):** download **Vexel.dmg** and drag Vexel to Applications. **Linux / Steam Deck (x64):** download **Vexel-x86_64.AppImage**, make it executable and open it. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)."
           echo "Draft release created. Finish it with: scripts/finish-release.sh $GITHUB_REF_NAME"
 
   # Apple Silicon Macs: Vexel.app in Vexel-mac.zip, added to the same draft release. Ad-hoc signed, not notarized
@@ -161,17 +170,25 @@ jobs:
       - name: libopus
         run: brew install opus
 
+      # vexel-ps, the PlayStation helper (AGPL-3.0, helpers/vexel-ps), with OpenSSL linked in statically.
+      - name: PlayStation helper (vexel-ps, AGPL-3.0)
+        run: brew install openssl@3 && ./scripts/build-ps-helper.sh mac
+
       - name: Patched SIPSorcery
         run: ./scripts/get-sipsorcery.sh
 
       - name: Build Vexel.app
+        env:
+          XS_REQUIRE_PS_HELPER: '1'
         run: ./scripts/publish-macos.sh
 
       - name: Upload Mac build
         uses: actions/upload-artifact@v4
         with:
           name: Vexel-${{ env.XS_VERSION }}-mac
-          path: dist/Vexel-mac.zip
+          path: |
+            dist/Vexel-mac.zip
+            dist/Vexel.dmg
           if-no-files-found: error
 
       # On a tag push; or from "Run workflow" with a version, to add the Mac build to that existing release.
@@ -180,5 +197,97 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v$XS_VERSION"
-          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" dist/Vexel-mac.zip --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" dist/Vexel-mac.zip dist/Vexel.dmg --clobber
           else echo "No release $TAG yet: the build is in the workflow's artifacts."; fi
+
+  # Linux x64 and the Steam Deck: Vexel-x86_64.AppImage, added to the same draft release. Built in an Ubuntu 22.04
+  # container so it runs on anything with glibc 2.35 or newer (SteamOS 3.5+, every current distribution). The
+  # AppImage updates itself from latest-linux.json, which scripts/finish-release.sh signs.
+  linux:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then V="${GITHUB_REF_NAME#v}"; else V="${{ inputs.version }}"; fi
+          echo "XS_VERSION=$V" >> "$GITHUB_ENV"
+
+      # SDL2, the minimal FFmpeg and the AppImage runtime: rebuilt only when the scripts change.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .cache/linux
+            .cache/ffmpeg-src/*.tar.xz
+            .cache/ps-helper/linux-x64
+          key: linux-natives-${{ hashFiles('scripts/build-ffmpeg-linux.sh', 'scripts/publish-linux.sh', 'scripts/build-ps-helper.sh', 'helpers/vexel-ps/**') }}
+
+      - name: Patched SIPSorcery
+        run: ./scripts/get-sipsorcery.sh
+
+      - name: Build Vexel-x86_64.AppImage
+        run: |
+          docker run --rm -e XS_VERSION -v "$PWD":/w -w /w ubuntu:22.04 \
+            bash -c 'scripts/publish-linux.sh --deps && chown -R '"$(id -u):$(id -g)"' dist .cache'
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vexel-${{ env.XS_VERSION }}-linux
+          path: dist/Vexel-x86_64.AppImage
+          if-no-files-found: error
+
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$XS_VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" dist/Vexel-x86_64.AppImage --clobber
+          else echo "No release $TAG yet: the build is in the workflow's artifacts."; fi
+
+  # Windows installer: Vexel-Setup.exe (Inno Setup, installer/vexel.iss) around the Vexel.exe the build job made
+  # (signed, once SignPath is set up). Per-user, no admin prompt; Vexel keeps updating itself once installed.
+  installer:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then V="${GITHUB_REF_NAME#v}"; else V="${{ inputs.version }}"; fi
+          echo "XS_VERSION=$V" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vexel-${{ env.XS_VERSION }}
+          path: dist
+
+      - name: Build Vexel-Setup.exe
+        shell: pwsh
+        run: |
+          # A fixed Inno Setup 6 (the runner's own copy may be another major version), installed to a known folder.
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe -OutFile $env:RUNNER_TEMP\is.exe
+          Start-Process $env:RUNNER_TEMP\is.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=$env:RUNNER_TEMP\inno" -Wait
+          $iscc = "$env:RUNNER_TEMP\inno\ISCC.exe"
+          & $iscc /Q "/DAppVersion=$env:XS_VERSION" installer\vexel.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item dist\Vexel-Setup.exe | Format-List Name, Length
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vexel-${{ env.XS_VERSION }}-setup
+          path: dist/Vexel-Setup.exe
+          if-no-files-found: error
+
+      - name: Add to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$XS_VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" dist/Vexel-Setup.exe --clobber
+          else echo "No release $TAG yet: the installer is in the workflow's artifacts."; fi

@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using XStream.Player;
 using Avalonia;
 using Avalonia.Controls;
@@ -22,6 +23,7 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            MacDockIcon.Apply();
             if (NativeBundle.IsReady) StartMain(desktop);
             else ShowSetup(desktop);
         }
@@ -58,15 +60,32 @@ public partial class App : Application
             var vm = new MainViewModel(_xbox, settings, launcher);
             var window = new MainWindow { DataContext = vm };
             desktop.MainWindow = window;
+            // Couch mode: --couch, the setting, or started from Steam Big Picture / Game Mode (see CouchMode.Decide).
+            vm.Couch.Enter(XStream.Core.Native.CouchMode.Decide(desktop.Args ?? [], settings.Current.CouchMode, settings.Current.CouchModeFromSteam));
+            // Full screen when the setting says so, and always in couch mode.
+            WindowState Wanted() => settings.Current.LauncherFullscreen || vm.Couch.IsOn ? WindowState.FullScreen : WindowState.Normal;
 
             // Controller navigation (paused while streaming: the stream reads the pad itself).
             _pad = new GamepadNavigator(window);
             _pad.Back += vm.Back;
-            _pad.ConnectedChanged += () => vm.Controllers = _pad.Connected;
+            _pad.ConnectedChanged += () => { vm.ControllerKind = _pad.Kind; vm.Controllers = _pad.Connected; };
             _pad.SwitchPage += vm.SwitchPage;
-            _pad.Start += () => { if (vm.IsSignedIn && vm.CurrentPage == vm.Consoles) vm.Consoles.StreamDefault(); };
+            _pad.Start += () =>
+            {
+                if (vm.Couch.ShowCouch) vm.Couch.ToggleMenu(); // couch mode: its menu
+                else if (vm.IsSignedIn && vm.CurrentPage == vm.Consoles) vm.Consoles.StreamDefault();
+            };
+            _pad.Options += item => vm.Couch.ShowOptions(item);
+            vm.Couch.FocusRequested += _pad.FocusDefaultSoon;
+            vm.Couch.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(CouchViewModel.IsOn) && window.WindowState != WindowState.Minimized && window.IsVisible
+                    && Environment.GetEnvironmentVariable("XSTREAM_DEMO_SIZE") is null)
+                    window.WindowState = Wanted();
+            };
             _pad.Refresh += () =>
             {
+                if (vm.Couch.ShowCouch) { vm.Couch.Refresh(); return; }
                 if (vm.IsSignedIn && vm.CurrentPage == vm.Consoles) vm.Consoles.RefreshCommand.Execute(null);
                 else if (vm.IsSignedIn && vm.CurrentPage == vm.Friends) vm.Friends.RefreshCommand.Execute(null);
                 else if (vm.CurrentPage == vm.SettingsPage) { vm.SettingsPage.Section = "System"; vm.SettingsPage.RunChecksCommand.Execute(null); }
@@ -75,7 +94,12 @@ public partial class App : Application
             {
                 if (e.PropertyName is nameof(MainViewModel.IsSignedIn) or nameof(MainViewModel.CurrentPage)) _pad.FocusDefaultSoon();
             };
-            vm.SignIn.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SignInViewModel.State)) _pad.FocusDefaultSoon(); };
+            // The phone sign-in and the first-run step: focus their main button (and the page again when they close).
+            vm.PhoneSignIn.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(PhoneSignInViewModel.State) or nameof(PhoneSignInViewModel.IsOpen)) _pad.FocusDefaultSoon();
+            };
+            vm.Accounts.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AccountsViewModel.IsFirstRun)) _pad.FocusDefaultSoon(); };
             vm.Consoles.Consoles.CollectionChanged += (_, _) => _pad.FocusDefaultSoon();
             // The launcher uses the controller when no stream is running, or while its Settings are open over one.
             void UpdatePad()
@@ -87,9 +111,9 @@ public partial class App : Application
             }
             // One window, not two: the stream opens over the launcher's own window (same place, size and display), the
             // launcher steps aside when the picture is up, and comes back where the stream's window was.
-            // Screen units: Windows works in physical pixels in both processes (per-monitor DPI aware); on macOS SDL
-            // works in points, i.e. Avalonia's desktop units.
-            double ToSdl() => OperatingSystem.IsWindows() ? 1 : 1 / Math.Max(0.5, window.DesktopScaling);
+            // Screen units: Windows and Linux (X11) work in physical pixels in both processes (Windows: per-monitor DPI
+            // aware); on macOS SDL works in points, i.e. Avalonia's desktop units.
+            double ToSdl() => !OperatingSystem.IsMacOS() ? 1 : 1 / Math.Max(0.5, window.DesktopScaling);
             PixelPoint frameOffset = default; // client area's top-left minus the window's position (title bar, border)
             launcher.Placement = () =>
             {
@@ -105,18 +129,18 @@ public partial class App : Application
             launcher.WindowClosedAt += p => returnTo = p;
             void HideForStream()
             {
-                if (OperatingSystem.IsWindows()) window.Hide(); // no second taskbar button next to the stream's
+                if (!OperatingSystem.IsMacOS()) window.Hide(); // no second taskbar button next to the stream's
                 else window.WindowState = WindowState.Minimized; // macOS: keep it in the Dock's window list
             }
             void ShowLauncher()
             {
                 window.Show();
-                window.WindowState = settings.Current.LauncherFullscreen ? WindowState.FullScreen : WindowState.Normal;
+                window.WindowState = Wanted();
                 if (returnTo is { } p && window.WindowState == WindowState.Normal)
                 {
                     double k = 1 / ToSdl();
                     window.Position = new PixelPoint((int)Math.Round(p.X * k) - frameOffset.X, (int)Math.Round(p.Y * k) - frameOffset.Y);
-                    double toDip = OperatingSystem.IsWindows() ? 1 / window.RenderScaling : 1;
+                    double toDip = !OperatingSystem.IsMacOS() ? 1 / window.RenderScaling : 1;
                     window.Width = p.W * toDip;
                     window.Height = p.H * toDip;
                 }
@@ -170,7 +194,7 @@ public partial class App : Application
                 else if (!running && tempFullscreen)
                 {
                     tempFullscreen = false;
-                    if (!settings.Current.LauncherFullscreen) window.WindowState = WindowState.Normal;
+                    if (Wanted() == WindowState.Normal) window.WindowState = WindowState.Normal;
                 }
             };
             vm.Stream.RunningChanged += running =>
@@ -237,12 +261,13 @@ public partial class App : Application
                 string game = vm.Stream.IsGuest ? "Playing together on " + vm.Stream.ConsoleName
                     : now?.Name is { Length: > 0 } g ? g : "Xbox remote play";
                 int players = vm.Stream.TogetherPlayers;
-                string key = $"{game}|{players}";
+                string liveOn = vm.Stream.LiveSite;
+                string key = $"{game}|{players}|{liveOn}";
                 if (!vm.Stream.IsStreaming || key == shown) return;
                 bool sameGame = shown?.StartsWith(game + "|", StringComparison.Ordinal) == true;
                 shown = key;
                 // Play together: "Playing together (2 of 4)"; the clock keeps running when only the party changes.
-                discord.Show(appId, game, players > 1 ? "Playing together" : $"Streaming from {vm.Stream.ConsoleName}",
+                discord.Show(appId, game, liveOn.Length > 0 ? $"Live on {liveOn}" : players > 1 ? "Playing together" : $"Streaming from {vm.Stream.ConsoleName}",
                     now?.Art?.Url is { Length: > 0 } u ? XStream.Core.Xbox.XboxLibrary.Sized(u, 512) : null, now?.Name,
                     partySize: players > 1 ? players : 0, partyMax: 4, keepTime: sameGame);
             }
@@ -250,6 +275,7 @@ public partial class App : Application
             discordTimer.Stop();
             vm.Stream.PropertyChanged += async (_, e) =>
             {
+                if (e.PropertyName == nameof(StreamViewModel.LiveSite)) { await UpdateDiscord(); return; }
                 if (e.PropertyName != nameof(StreamViewModel.IsStreaming)) return;
                 if (vm.Stream.IsStreaming) discordTimer.Start(); else discordTimer.Stop();
                 await UpdateDiscord();
@@ -258,16 +284,18 @@ public partial class App : Application
             desktop.Exit += (_, _) => discord.Dispose();
 
             window.Closing += (_, _) => { if (vm.Stream.IsRunning) launcher.Stop(); };
-            desktop.Exit += (_, _) => { launcher.Stop(); launcher.DropStandby(); _pad.Dispose(); _xbox.Dispose(); };
+            desktop.Exit += (_, _) => { launcher.Stop(); launcher.DropStandby(); _pad.Dispose(); _xbox.Dispose(); vm.AccountsService.Dispose(); };
 
             // Another launch handed over (a shortcut, or Vexel opened again): come to the front and start its stream.
             SingleInstance.Listen(args => Dispatcher.UIThread.Post(async () =>
             {
                 Console.Error.WriteLine($"Hand-over from another launch: {(args.Length == 0 ? "(no arguments)" : string.Join(' ', args))}");
                 if (!window.IsVisible) window.Show();
-                if (window.WindowState == WindowState.Minimized) window.WindowState = settings.Current.LauncherFullscreen ? WindowState.FullScreen : WindowState.Normal;
-                window.Activate();
                 var handed = LaunchArgs.Parse(args);
+                if (args.Any(a => a.Equals(XStream.Core.Native.CouchMode.Flag, StringComparison.OrdinalIgnoreCase)))
+                    vm.Couch.Enter(XStream.Core.Native.CouchStart.CommandLine);
+                if (window.WindowState == WindowState.Minimized) window.WindowState = Wanted();
+                window.Activate();
                 if (!handed.Any || !vm.IsSignedIn) return;
                 if (vm.Stream.IsRunning) { vm.Stream.ReturnToGameCommand.Execute(null); return; } // already streaming: back to it
                 await vm.LaunchAsync(handed);
@@ -282,6 +310,44 @@ public partial class App : Application
                         if (vm.Consoles.Consoles.FirstOrDefault() is { } first && !vm.Stream.HasHero)
                             vm.Stream.Demo(demo, first.ServerId, first.Name);
                     };
+                // XSTREAM_DEMO_GAMES=1|remote-off|starting|cloud|search:text (testing): the Consoles page with sample consoles, "Your games"
+                // and a sample cloud library (no network, nothing started); "starting" also shows the connecting screen for a game,
+                // "cloud" picks the Cloud filter, "search:halo" searches. With XSTREAM_DEMO_PAGE=Cloud, the Cloud page with the same sample.
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_GAMES") is { Length: > 0 } demoGames)
+                    DispatcherTimer.RunOnce(() => { vm.DemoSignIn(); vm.Consoles.DemoGames(demoGames); }, TimeSpan.FromSeconds(1.5));
+                // XSTREAM_DEMO_HOME=1|<art folder> (testing): Home with sample games from an Xbox, the cloud, a PC and a PS5
+                // (no network); give a folder of .jpg/.png files to use them as the art.
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_HOME") is { Length: > 0 } demoHome)
+                    DispatcherTimer.RunOnce(() => { vm.DemoSignIn(); vm.SelectedNav = vm.Nav[0]; vm.Home.Demo(demoHome == "1" ? null : demoHome); }, TimeSpan.FromSeconds(1));
+                // XSTREAM_DEMO_COUCH=1 (testing): couch mode with sample consoles, games, cloud games and friends (no network,
+                // nothing started); "exit", "menu" or "options" also opens that panel. "steam" adds Vexel and the first game to
+                // Steam: only ever use it with XSTREAM_STEAM_ROOT set to a test folder.
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_COUCH") is { Length: > 0 } demoCouch)
+                    DispatcherTimer.RunOnce(() =>
+                    {
+                        vm.DemoSignIn();
+                        vm.Couch.Demo();
+                        vm.Couch.IsOn = true;
+                        _pad.FocusDefaultSoon();
+                        DispatcherTimer.RunOnce(() =>
+                        {
+                            if (demoCouch == "exit") vm.Back();
+                            else if (demoCouch == "menu") vm.Couch.ToggleMenu();
+                            else if (demoCouch == "options") vm.Couch.ShowOptions(vm.Consoles.Games.FirstOrDefault());
+                            else if (demoCouch == "steam" && Environment.GetEnvironmentVariable("XSTREAM_STEAM_ROOT") is { Length: > 0 })
+                            {
+                                vm.SettingsPage.AddToSteamCommand.Execute(null);
+                                vm.Couch.ShowOptions(vm.Consoles.Games.FirstOrDefault());
+                                vm.Couch.Options.Last().Command.Execute(null);
+                            }
+                            // Move right twice so the shot shows the focus on a tile that isn't the first.
+                            else { _pad.Press(XStream.Core.Xbox.GamepadButtons.DPadDown); _pad.Press(XStream.Core.Xbox.GamepadButtons.DPadRight); }
+                        }, TimeSpan.FromSeconds(1.5));
+                    }, TimeSpan.FromSeconds(1.5));
+                // XSTREAM_DEMO_PCS=1|pair|empty (testing): sample PCs in PC setup and PC games on Home (see PcServices; no network).
+                // Until the Devices page hosts it, PC setup is shown on its own here, so a screenshot can check it.
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_PCS") is { Length: > 0 })
+                    DispatcherTimer.RunOnce(() => { vm.DemoSignIn(); vm.CurrentPage = vm.Pc.Setup; }, TimeSpan.FromSeconds(1.5));
                 // XSTREAM_DEMO_CHECK=1 (testing): show the Test connection panel (Sessions page) with a sample result (nothing runs).
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_CHECK") is { Length: > 0 }) vm.Consoles.Check.Demo();
                 // XSTREAM_DEMO_PAGE=Mapping (testing): open on that page.
@@ -289,13 +355,15 @@ public partial class App : Application
                     DispatcherTimer.RunOnce(() =>
                     {
                         vm.SelectedNav = nav;
+                        // XSTREAM_DEMO_CLIPS=folder (testing): Clips reads sample captures made there; shown signed out too (no sign-in needed).
+                        if (page == "Clips" && Environment.GetEnvironmentVariable("XSTREAM_DEMO_CLIPS") is { Length: > 0 }) vm.DemoSignIn();
                         // XSTREAM_DEMO_SECTION=Sound (testing): on Settings, that tab.
-                        if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SECTION") is { Length: > 0 } section) { vm.IsSignedIn = true; vm.SettingsPage.ShowSectionCommand.Execute(section); }
+                        if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SECTION") is { Length: > 0 } section) { vm.DemoSignIn(); vm.SettingsPage.ShowSectionCommand.Execute(section); }
                         // XSTREAM_DEMO_SLOT=A (testing): on Mapping, open the second game and that button's picker (nothing is saved).
                         // Shown signed out too, like XSTREAM_DEMO_KEYS (a test data folder has no sign-in).
                         if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SLOT") is { Length: > 0 } slot && vm.Mapping.Games.Count > 1)
                         {
-                            vm.IsSignedIn = true;
+                            vm.DemoSignIn();
                             vm.Mapping.SelectGameCommand.Execute(vm.Mapping.Games[1]);
                             vm.Mapping.PickSlotCommand.Execute(vm.Mapping.Slots.FirstOrDefault(x => x.Label == slot));
                             // XSTREAM_DEMO_SCROLL=120 (testing): scroll the page down this far (a window can't be taller than the screen).
@@ -311,9 +379,24 @@ public partial class App : Application
                         // "controller": the controller view). Shown even when signed out (a test data folder has no sign-in; the page needs none).
                         if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_KEYS") is { Length: > 0 } key)
                         {
-                            vm.IsSignedIn = true;
+                            vm.DemoSignIn();
                             vm.Mapping.KeyboardView = key != "controller";
                             vm.Mapping.PickSlotCommand.Execute(vm.Mapping.KeySlots.FirstOrDefault(x => x.Label == key));
+                        }
+                        // XSTREAM_DEMO_STICKS=0.5,0.3 (testing): on Mapping, a pretend left stick there for the live preview (no controller
+                        // needed); with XSTREAM_DEMO_MACRO=1 the macro editor is open too. XSTREAM_DEMO_SCROLL scrolls down as for SLOT.
+                        if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_STICKS") is { Length: > 0 } sticks)
+                        {
+                            vm.DemoSignIn();
+                            if (vm.Mapping.Games.Count > 1 && Environment.GetEnvironmentVariable("XSTREAM_DEMO_GAMETILE") is "1") vm.Mapping.SelectGameCommand.Execute(vm.Mapping.Games[1]);
+                            vm.Mapping.DemoStick(sticks, Environment.GetEnvironmentVariable("XSTREAM_DEMO_MACRO") is "1");
+                            if (double.TryParse(Environment.GetEnvironmentVariable("XSTREAM_DEMO_SCROLL"), out double down))
+                                DispatcherTimer.RunOnce(() =>
+                                {
+                                    if (Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<MappingView>().FirstOrDefault() is { } mv
+                                        && Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(mv).OfType<ScrollViewer>().FirstOrDefault() is { } sv)
+                                        sv.Offset = new Vector(0, down);
+                                }, TimeSpan.FromSeconds(1));
                         }
                         // XSTREAM_DEMO_TAB=Achievements (testing): on Friends, that tab; XSTREAM_DEMO_GAME=N also opens the Nth game's list.
                         if (page == "Friends" && Environment.GetEnvironmentVariable("XSTREAM_DEMO_TAB") is { Length: > 0 } tab)
@@ -327,7 +410,7 @@ public partial class App : Application
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_PAGE") == "Play together")
                     DispatcherTimer.RunOnce(() =>
                     {
-                        vm.IsSignedIn = true;
+                        vm.DemoSignIn();
                         // XSTREAM_DEMO_TOGETHER=ready|host|guest (testing): a pretend stream on the page, made-up names, nothing sent.
                         // The Join box stays empty then (your own invite in it would only confuse).
                         if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_TOGETHER") is { Length: > 0 } together)
@@ -337,10 +420,50 @@ public partial class App : Application
                         }
                         else vm.Together.Demo();
                     }, TimeSpan.FromSeconds(2.2));
+                // XSTREAM_DEMO_PS=1|register|nohelper (testing): sample PlayStations in the Devices section and on Home (no network,
+                // nothing saved); "register" opens pairing for the unpaired one, "nohelper" shows the helper-missing notice.
+                // XSTREAM_DEMO_PS_PAGE=1 also shows the setup section as the page (for a screenshot until Devices hosts it).
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_PS") is { Length: > 0 } demoPs)
+                    DispatcherTimer.RunOnce(() =>
+                    {
+                        vm.DemoSignIn();
+                        vm.PlayStation.Demo(demoPs);
+                        if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_PS_PAGE") is { Length: > 0 })
+                        {
+                            window.DataTemplates.Add(new Avalonia.Controls.Templates.FuncDataTemplate<PlayStationSetupViewModel>(
+                                (_, _) => new ScrollViewer { Content = new PlayStationSetupView { Margin = new Thickness(36, 32, 36, 36), MaxWidth = 1100 } }));
+                            vm.CurrentPage = vm.PlayStation.Setup;
+                        }
+                    }, TimeSpan.FromSeconds(1.5));
+                // XSTREAM_DEMO_ACCOUNTS=1|expired|firstrun|signedout|signin (testing): sample account states, no network, nothing
+                // saved. 1 and expired: the Accounts page (expired: the Xbox sign-in has run out; XSTREAM_DEMO_PAGE=Home shows its
+                // card there). firstrun: the "Connect your stuff" step. signedout: Home with no Xbox account (PC and PS5 sample
+                // games, the connect card). signin: the phone sign-in dialog with a sample code (nothing is asked of Microsoft).
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_ACCOUNTS") is { Length: > 0 } demoAccounts)
+                    DispatcherTimer.RunOnce(() =>
+                    {
+                        vm.Accounts.Demo(demoAccounts);
+                        vm.IsSignedIn = demoAccounts is "1";
+                        if (demoAccounts is "signedout" or "signin" || Environment.GetEnvironmentVariable("XSTREAM_DEMO_PAGE") == "Home")
+                        {
+                            vm.SelectedNav = vm.Nav[0];
+                            vm.Home.Demo(null, xbox: demoAccounts is "1");
+                        }
+                        else if (demoAccounts is "1" or "expired") vm.OpenAccountsCommand.Execute(null);
+                        if (demoAccounts == "signin") _ = vm.PhoneSignIn.ConnectAsync(vm.Accounts.Xbox.Provider);
+                        _pad.FocusDefaultSoon();
+                    }, TimeSpan.FromSeconds(1.2));
                 // XSTREAM_DEMO_SHOT=file.png (testing): save the window as it looks after a few seconds, then quit.
+                // XSTREAM_DEMO_SCROLL=pixels (testing): scroll the page down that far first (e.g. to Mapping's DualSense card).
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SHOT") is { Length: > 0 } shot)
                     DispatcherTimer.RunOnce(() =>
                     {
+                        if (double.TryParse(Environment.GetEnvironmentVariable("XSTREAM_DEMO_SCROLL"), out double down))
+                        {
+                            foreach (var sv in window.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.Extent.Height > v.Viewport.Height + 1))
+                                sv.Offset = new Vector(sv.Offset.X, Math.Min(down, sv.Extent.Height - sv.Viewport.Height));
+                            window.UpdateLayout();
+                        }
                         double k = window.RenderScaling;
                         using var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(
                             new PixelSize((int)(window.Bounds.Width * k), (int)(window.Bounds.Height * k)), new Vector(96 * k, 96 * k));
@@ -351,7 +474,7 @@ public partial class App : Application
                 // XSTREAM_DEMO_SIZE=1400x1200 (testing): open the window at this size, so a screenshot shows a whole page.
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SIZE")?.Split('x') is [var dw, var dh] && double.TryParse(dw, out double ww) && double.TryParse(dh, out double wh))
                 { window.Width = ww; window.Height = wh; }
-                else if (settings.Current.LauncherFullscreen) window.WindowState = WindowState.FullScreen;
+                else if (Wanted() == WindowState.FullScreen) window.WindowState = WindowState.FullScreen;
                 UpdatePad();
                 _pad.FocusDefaultSoon();
                 if (vm.IsSignedIn) PrepareSoon(800);

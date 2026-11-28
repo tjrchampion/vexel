@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:c="using:XStream.App.Controls"
              x:Class="XStream.App.Views.MappingView"
              x:DataType="vm:MappingViewModel">
   <UserControl.Resources>
@@ -357,6 +358,172 @@
             </Grid>
           </StackPanel>
         </Border>
+
+        <!-- Sticks and triggers: deadzones, response curve, anti-deadzone; trigger deadzone and hair trigger. Live preview with a controller -->
+        <Border Classes="card" Padding="20,16" IsVisible="{Binding !KeyboardView}">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="h3" Text="Sticks and triggers" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding SticksSummary}" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding SticksDefaultsText}" IsVisible="{Binding EditingGame}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <ComboBox MinWidth="190" ItemsSource="{Binding ScopeNames}" SelectedIndex="{Binding SticksScopeIndex}" IsVisible="{Binding EditingGame}" />
+                <Button Classes="ghost" Command="{Binding ResetSticksCommand}" IsEnabled="{Binding SticksEditable}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource Icon.Refresh}" Width="13" Height="13" />
+                    <TextBlock Text="Standard" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="Auto,24,*">
+              <!-- Preview: the stick from above and the curve -->
+              <StackPanel Spacing="10" Width="324">
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding StickNames}" SelectedIndex="{Binding StickIndex}" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <c:StickPlot Width="156" Height="156" Shape="{Binding Shape}" RawX="{Binding RawX}" RawY="{Binding RawY}" Live="{Binding HasPad}" />
+                  <c:CurveGraph Width="156" Height="156" Shape="{Binding Shape}" RawX="{Binding RawX}" RawY="{Binding RawY}" Live="{Binding HasPad}" />
+                </StackPanel>
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding PreviewHint}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="6" IsEnabled="{Binding SticksEditable}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="setting" Text="Deadzone" ToolTip.Tip="Movement inside it is ignored (stops drift)." />
+                  <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding InnerText}" />
+                </Grid>
+                <Slider Minimum="0" Maximum="0.5" SmallChange="0.01" LargeChange="0.05" TickFrequency="0.01" IsSnapToTickEnabled="True" Value="{Binding Inner}" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="setting" Text="Full speed from" ToolTip.Tip="Outer deadzone: pushing this far already counts as all the way." />
+                  <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding OuterText}" />
+                </Grid>
+                <Slider Minimum="0.6" Maximum="1" SmallChange="0.01" LargeChange="0.05" TickFrequency="0.01" IsSnapToTickEnabled="True" Value="{Binding Outer}" />
+                <TextBlock Classes="setting" Text="Response curve" Margin="0,4,0,2" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding CurveNames}" SelectedIndex="{Binding CurveIndex}" />
+                <StackPanel Spacing="6" IsVisible="{Binding CurveCustom}" Margin="0,4,0,0">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="setting" Text="Power (above 1: finer near the centre)" />
+                    <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding ExponentText}" />
+                  </Grid>
+                  <Slider Minimum="0.3" Maximum="3" SmallChange="0.1" LargeChange="0.25" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding Exponent}" />
+                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+                  <TextBlock Classes="setting" Text="Anti-deadzone" ToolTip.Tip="Starts movement past the game's own deadzone, so small pushes register." />
+                  <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding AntiText}" />
+                </Grid>
+                <Slider Minimum="0" Maximum="0.5" SmallChange="0.01" LargeChange="0.05" TickFrequency="0.01" IsSnapToTickEnabled="True" Value="{Binding Anti}" />
+              </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="*,24,Auto,24,Auto" IsEnabled="{Binding SticksEditable}">
+              <StackPanel>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="setting" Text="Trigger deadzone" />
+                  <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding TriggerText}" />
+                </Grid>
+                <Slider Minimum="0" Maximum="0.5" SmallChange="0.01" LargeChange="0.05" TickFrequency="0.01" IsSnapToTickEnabled="True" Value="{Binding TriggerDeadzone}" />
+              </StackPanel>
+              <Grid Grid.Column="2" ColumnDefinitions="Auto,12,Auto" VerticalAlignment="Center">
+                <StackPanel Spacing="1">
+                  <TextBlock FontSize="13" Text="Hair trigger LT" />
+                  <TextBlock Classes="caption" Text="Any pull is a full pull" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="2" IsChecked="{Binding HairLeft}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+              <Grid Grid.Column="4" ColumnDefinitions="Auto,12,Auto" VerticalAlignment="Center">
+                <StackPanel Spacing="1">
+                  <TextBlock FontSize="13" Text="Hair trigger RT" />
+                  <TextBlock Classes="caption" Text="Any pull is a full pull" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="2" IsChecked="{Binding HairRight}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Macros: a trigger plays a short sequence of presses -->
+        <Border Classes="card" Padding="20,16" IsVisible="{Binding !KeyboardView}">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="h3" Text="Macros" />
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="One press plays a short sequence, like &quot;A, wait 50 ms, B&quot;. Press it again to stop. Up to 10 seconds; it waits while the stream menu is open." />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <ComboBox MinWidth="190" ItemsSource="{Binding ScopeNames}" SelectedIndex="{Binding MacrosScopeIndex}" IsVisible="{Binding EditingGame}" />
+                <Button Classes="ghost" Content="New macro" Command="{Binding NewMacroCommand}" IsEnabled="{Binding MacrosEditable}" />
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="muted" FontSize="13" Text="No macros yet." IsVisible="{Binding NoMacros}" />
+            <ItemsControl ItemsSource="{Binding Macros}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MacroItemViewModel">
+                  <Border Background="{StaticResource Surface2}" CornerRadius="10" Padding="12,8">
+                    <Grid ColumnDefinitions="Auto,12,*,12,Auto,8,Auto,4,Auto">
+                      <Border Classes="chip accent" VerticalAlignment="Center"><TextBlock Text="{Binding Trigger}" /></Border>
+                      <TextBlock Grid.Column="2" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Steps}" ToolTip.Tip="{Binding Steps}" />
+                      <TextBlock Grid.Column="4" Classes="caption mono" VerticalAlignment="Center" Text="{Binding Length}" />
+                      <Button Grid.Column="6" Classes="ghost" Padding="10,6" Content="Change" Command="{Binding EditCommand}" CommandParameter="{Binding}"
+                              IsEnabled="{Binding $parent[UserControl].((vm:MappingViewModel)DataContext).MacrosEditable}" />
+                      <Button Grid.Column="8" Classes="ghost" Padding="8" Command="{Binding DeleteCommand}" CommandParameter="{Binding}" ToolTip.Tip="Delete"
+                              IsEnabled="{Binding $parent[UserControl].((vm:MappingViewModel)DataContext).MacrosEditable}">
+                        <PathIcon Data="{StaticResource Icon.Close}" Width="11" Height="11" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <!-- Making or changing one -->
+            <Border IsVisible="{Binding Editing}" CornerRadius="12" BorderThickness="1" BorderBrush="{StaticResource Accent}" Padding="16">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="h3" Text="{Binding EditTitle}" />
+                <Grid ColumnDefinitions="*,12,*">
+                  <StackPanel>
+                    <TextBlock Classes="setting" Text="Starts with" />
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding MacroTriggerNames}" SelectedIndex="{Binding TriggerIndex}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" IsVisible="{Binding TriggerIsKey}">
+                    <TextBlock Classes="setting" Text="Key" />
+                    <TextBox Text="{Binding TriggerKey}" Watermark="G, F5, Space…" />
+                  </StackPanel>
+                </Grid>
+                <TextBlock Classes="label" Text="STEPS" />
+                <TextBox Text="{Binding StepsText}" TextWrapping="Wrap" Watermark="A, wait 50 ms, B" />
+                <ItemsControl ItemsSource="{Binding StepButtons}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Button Classes="ghost" Padding="10,5" MinWidth="40" FontSize="12" HorizontalContentAlignment="Center" Content="{Binding}"
+                              Command="{Binding $parent[UserControl].((vm:MappingViewModel)DataContext).AddStepCommand}" CommandParameter="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Classes="caption" Text="Add a wait:" VerticalAlignment="Center" Margin="0,0,4,0" />
+                  <ItemsControl ItemsSource="{Binding WaitSteps}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <Button Classes="ghost" Padding="10,5" FontSize="12" Content="{Binding StringFormat='{}{0} ms'}"
+                                Command="{Binding $parent[UserControl].((vm:MappingViewModel)DataContext).AddWaitCommand}" CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding StepsInfo}" />
+                <Grid ColumnDefinitions="Auto,8,Auto,*,Auto,8,Auto">
+                  <Button Classes="ghost" Content="{Binding RecordLabel}" Command="{Binding RecordCommand}" />
+                  <Button Grid.Column="2" Classes="ghost" Content="Clear" Command="{Binding ClearStepsCommand}" />
+                  <Button Grid.Column="4" Classes="ghost" Content="Cancel" Command="{Binding CancelMacroCommand}" />
+                  <Button Grid.Column="6" Classes="primary" Content="Save macro" Command="{Binding SaveMacroCommand}" IsEnabled="{Binding StepsOk}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
         </StackPanel>
 
         <!-- Right (keyboard & mouse): bind the chosen button, when it's on, mouse feel -->
@@ -527,6 +694,92 @@
                 <Slider Minimum="0.25" Maximum="4" SmallChange="0.25" LargeChange="0.5" TickFrequency="0.25" IsSnapToTickEnabled="True" Value="{Binding GyroSensitivity}" />
                 <TextBlock FontSize="13" Text="Gyro is on" Margin="0,4,0,0" />
                 <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding GyroHoldNames}" SelectedIndex="{Binding GyroHoldIndex}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- DualSense: adaptive triggers, trigger rumble, haptics, lightbar, touchpad mouse, mute button (every game) -->
+          <Border Classes="card" Padding="20">
+            <StackPanel Spacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="h3" Text="DualSense" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="Sony's controller features, for every game. Motion controls always go to a PlayStation; a DualShock 4 uses the lightbar and touchpad settings too." />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2" Margin="0,0,12,0">
+                  <TextBlock FontSize="13" FontWeight="SemiBold" Text="Adaptive triggers" />
+                  <TextBlock Classes="caption" TextWrapping="Wrap" Text="PlayStation games: the game's resistance and effects in L2 and R2." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding DsAdaptiveTriggers}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2" Margin="0,0,12,0">
+                  <TextBlock FontSize="13" FontWeight="SemiBold" Text="Trigger rumble" />
+                  <TextBlock Classes="caption" TextWrapping="Wrap" Text="Xbox and PC games: their trigger rumble as a vibration in L2 and R2." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding DsTriggerRumble}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2" Margin="0,0,12,0">
+                  <TextBlock FontSize="13" FontWeight="SemiBold" Text="Trigger resistance" />
+                  <TextBlock Classes="caption" TextWrapping="Wrap" Text="Xbox and PC games: a light resistance in the triggers." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding DsTriggerResistance}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2" Margin="0,0,12,0">
+                  <TextBlock FontSize="13" FontWeight="SemiBold" Text="Haptics" />
+                  <TextBlock Classes="caption" TextWrapping="Wrap" Text="PlayStation games: the game's own haptics on a USB cable. Vexel checks how each DualSense is connected; over Bluetooth it's rumble." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding DsHaptics}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+              <StackPanel>
+                <TextBlock Classes="setting" Text="Lightbar" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding DsLightbarNames}" SelectedIndex="{Binding DsLightbarIndex}" />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2" Margin="0,0,12,0">
+                  <TextBlock FontSize="13" FontWeight="SemiBold" Text="Touchpad as mouse" />
+                  <TextBlock Classes="caption" TextWrapping="Wrap" Text="PC streams: a finger moves the pointer, click to click, two fingers scroll or right-click." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding DsTouchpadMouse}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2" Margin="0,0,12,0">
+                  <TextBlock FontSize="13" FontWeight="SemiBold" Text="Mute button" />
+                  <TextBlock Classes="caption" TextWrapping="Wrap" Text="Turns the microphone on and off (its light shows when it's muted), using the DualSense's own mic unless you chose another." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding DsMicrophone}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- On-screen touch controls for touchscreens without a controller -->
+          <Border Classes="card" Padding="20">
+            <StackPanel Spacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="h3" Text="Touch controls" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="Sticks and buttons on the screen, for handhelds and tablets. Auto shows them once you touch the screen, while no controller is connected. Tap anywhere else for the stream menu." />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding EditingGame}">
+                <TextBlock Classes="setting" Text="For this game" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding GameTouchNames}" SelectedIndex="{Binding GameTouchIndex}" />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding !EditingGame}">
+                <TextBlock Classes="setting" Text="Show them" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding TouchNames}" SelectedIndex="{Binding TouchIndex}" />
+              </StackPanel>
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock FontSize="13" Text="Size" />
+                  <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding TouchSizeText}" />
+                </Grid>
+                <Slider Minimum="0.7" Maximum="1.4" SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding TouchSize}" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock FontSize="13" Text="Opacity" />
+                  <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding TouchOpacityText}" />
+                </Grid>
+                <Slider Minimum="0.15" Maximum="1" SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding TouchOpacity}" />
               </StackPanel>
             </StackPanel>
           </Border>

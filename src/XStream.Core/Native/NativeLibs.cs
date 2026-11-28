@@ -5,8 +5,8 @@ namespace XStream.Core.Native;
 
 /// <summary>
 /// Finds the native libraries XStream uses (SDL2 for controllers and the video window, FFmpeg for
-/// decoding) in the usual places on macOS (Homebrew), Windows (next to the app) and Linux.
-/// Override with XSTREAM_SDL2 (file) and XSTREAM_FFMPEG (folder).
+/// decoding) in the usual places on macOS (Homebrew), Windows (next to the app) and Linux (next to the app in the
+/// AppImage, then the system's own folders). Override with XSTREAM_SDL2 (file) and XSTREAM_FFMPEG (folder).
 /// </summary>
 public static class NativeLibs
 {
@@ -20,7 +20,7 @@ public static class NativeLibs
 
     private static readonly List<string> SearchDirs =
     [
-        AppContext.BaseDirectory, "/opt/homebrew/lib", "/usr/local/lib", "/usr/lib/x86_64-linux-gnu", "/usr/lib",
+        AppContext.BaseDirectory, "/opt/homebrew/lib", "/usr/local/lib", "/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib",
     ];
 
     /// <summary>
@@ -33,6 +33,9 @@ public static class NativeLibs
     }
 
     private static string[] Dirs() { lock (SearchDirs) return SearchDirs.ToArray(); }
+
+    /// <summary>The folders searched, first first (other bundled programs, like the PlayStation helper, are looked for there too).</summary>
+    public static IReadOnlyList<string> SearchDirectories => Dirs();
 
     /// <summary>True if the library can be found and loaded (for the launcher's system check).</summary>
     public static bool CanLoad(string name) => name switch
@@ -85,6 +88,7 @@ public static class NativeLibs
         var dirs = new List<string>();
         if (Environment.GetEnvironmentVariable("XSTREAM_FFMPEG") is { Length: > 0 } env) dirs.Add(env);
         dirs.AddRange(Dirs());
+        if (OperatingSystem.IsLinux()) EnsureLibva(dirs);
         dirs.Add("/opt/homebrew/opt/ffmpeg/lib");
         foreach (var d in dirs.Where(Directory.Exists))
         {
@@ -101,5 +105,31 @@ public static class NativeLibs
         foreach (var c in new[] { lib, "lib" + lib })
             if (NativeLibrary.TryLoad(c, out var h)) return h;
         return IntPtr.Zero;
+    }
+
+    [DllImport("libc.so.6", EntryPoint = "setenv")] private static extern int SetEnv(string name, string value, int overwrite);
+    private static int _libva;
+
+    /// <summary>
+    /// Linux: the AppImage's FFmpeg is built with VA-API (hardware decoding on the Steam Deck and other AMD / Intel
+    /// machines), so it needs libva. The system's own copy goes first: it matches the system's GPU drivers. A spare
+    /// copy ships in the "fallback" folder next to the AppImage's FFmpeg for systems without one, and is only loaded
+    /// then (decoding is in software there anyway, as there's no VA-API driver either). Loading it first means FFmpeg
+    /// uses it.
+    /// </summary>
+    private static void EnsureLibva(IEnumerable<string> ffmpegDirs)
+    {
+        if (Interlocked.Exchange(ref _libva, 1) == 1) return;
+        if (NativeLibrary.TryLoad("libva.so.2", out _)) return;
+        string? spare = ffmpegDirs.Select(d => Path.Combine(d, "fallback")).FirstOrDefault(d => File.Exists(Path.Combine(d, "libva.so.2")));
+        if (spare is null) return;
+        try
+        {
+            // The spare copy looks for GPU drivers where Ubuntu keeps them; point it at the other usual places too.
+            SetEnv("LIBVA_DRIVERS_PATH", "/usr/lib/dri:/usr/lib64/dri:/usr/lib/x86_64-linux-gnu/dri", 0);
+        }
+        catch { }
+        foreach (var n in new[] { "libva.so.2", "libva-drm.so.2" })
+            NativeLibrary.TryLoad(Path.Combine(spare, n), out _);
     }
 }

@@ -25,6 +25,24 @@ public sealed partial class CloudGameViewModel(CloudGame game, CloudLibrary libr
     public bool HasPoster => Poster is not null;
     private bool _loading;
 
+    // ---- Installed on one of your consoles: "On Living Room", and Play on console ----
+    /// <summary>The console it's installed on (the last used one if several), or empty.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasConsole), nameof(ConsoleText), nameof(PlayOnConsoleText))] public partial string ConsoleName { get; set; } = "";
+    public bool HasConsole => ConsoleName.Length > 0;
+    public string ConsoleText => HasConsole ? $"On {ConsoleName}" : "";
+    public string PlayOnConsoleText => HasConsole ? $"Play on {ConsoleName}" : "";
+    /// <summary>That console's id and the game as it's installed there (what "start this game" needs).</summary>
+    public string ConsoleServerId { get; private set; } = "";
+    public ConsoleGame? InstalledGame { get; private set; }
+    public IAsyncRelayCommand<CloudGameViewModel>? PlayOnConsoleCommand { get; init; }
+
+    public void SetInstalled((string Console, ConsoleGame Game)? on, string serverId)
+    {
+        InstalledGame = on?.Game;
+        ConsoleServerId = on is null ? "" : serverId;
+        ConsoleName = on?.Console ?? "";
+    }
+
     public async void LoadArt()
     {
         if (_loading || Poster is not null) return;
@@ -59,7 +77,7 @@ public sealed partial class CloudViewModel : ObservableObject
         _settings = settings;
         _library = new CloudLibrary(xbox);
         Stream = stream;
-        stream.RunningChanged += _ => StartStreamCommand.NotifyCanExecuteChanged();
+        stream.RunningChanged += _ => { StartStreamCommand.NotifyCanExecuteChanged(); PlayOnConsoleCommand.NotifyCanExecuteChanged(); };
         stream.StreamAgainRequested += id =>
         {
             if (!id.StartsWith(PlayerHost.CloudPrefix)) return;
@@ -73,6 +91,48 @@ public sealed partial class CloudViewModel : ObservableObject
 
     public StreamViewModel Stream { get; }
     public CloudLibrary Library => _library;
+    /// <summary>Every playable cloud game, for matching against the consoles' games (empty until loaded).</summary>
+    public CloudCatalogue Catalogue { get; private set; } = CloudCatalogue.Empty;
+    /// <summary>Cloud games this account played recently (cloud title ids), most recent first.</summary>
+    public IReadOnlyList<string> RecentTitleIds { get; private set; } = [];
+    /// <summary>The library was (re)loaded: the Consoles page marks which of its games are in the cloud.</summary>
+    public event Action? LibraryChanged;
+    private ConsolesViewModel? _consoles;
+    private bool _demo;
+
+    /// <summary>The Consoles page, to say which cloud games are installed on a console and start them there.</summary>
+    public void UseConsoles(ConsolesViewModel consoles)
+    {
+        _consoles = consoles;
+        consoles.InstalledChanged += MarkInstalled;
+        MarkInstalled();
+    }
+
+    /// <summary>"On Living Room" on cloud games that are installed on one of your consoles (as far as we've looked).</summary>
+    private void MarkInstalled()
+    {
+        if (_consoles is null) return;
+        var index = _consoles.InstalledGames();
+        foreach (var g in _all)
+        {
+            var on = index.Find(g.Game);
+            g.SetInstalled(on, on is { } hit ? _consoles.ServerIdOf(hit.Console) : "");
+        }
+    }
+
+    /// <summary>The tile for a cloud game (the Consoles page plays it through here).</summary>
+    public CloudGameViewModel? Tile(CloudGame g) => _byId.TryGetValue(g.TitleId, out var vm) ? vm : null;
+    private Dictionary<string, CloudGameViewModel> _byId = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Start the game on the console it's installed on, then stream it (as "Your games" does).</summary>
+    [RelayCommand(CanExecute = nameof(CanStream))]
+    private async Task PlayOnConsoleAsync(CloudGameViewModel? g)
+    {
+        if (g?.InstalledGame is not { } game || _consoles is null) return;
+        await _consoles.PlayOnConsoleAsync(g.ConsoleServerId, game);
+    }
+
+    [RelayCommand] private void PlayFeaturedOnConsole() { if (Featured is { } g && PlayOnConsoleCommand.CanExecute(g)) PlayOnConsoleCommand.Execute(g); }
     public ObservableCollection<CloudGameViewModel> Recent { get; } = [];
     public ObservableCollection<CloudGameViewModel> Games { get; } = [];
 
@@ -162,7 +222,7 @@ public sealed partial class CloudViewModel : ObservableObject
     [RelayCommand]
     public async Task RefreshAsync()
     {
-        if (IsLoading) return;
+        if (IsLoading || _demo) return;
         IsLoading = true;
         Error = "";
         try { Apply(await _library.RefreshAsync(_settings.Current)); }
@@ -202,8 +262,11 @@ public sealed partial class CloudViewModel : ObservableObject
     private void Apply(CloudLibrary.Snapshot snap)
     {
         var cmd = StartStreamCommand;
-        _all = snap.Games.Select(g => new CloudGameViewModel(g, _library, cmd)).ToList();
-        var byId = _all.ToDictionary(g => g.Game.TitleId, StringComparer.OrdinalIgnoreCase);
+        _all = snap.Games.Select(g => new CloudGameViewModel(g, _library, cmd) { PlayOnConsoleCommand = PlayOnConsoleCommand }).ToList();
+        var byId = _byId = _all.GroupBy(g => g.Game.TitleId, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
+        Catalogue = new CloudCatalogue(snap.Games);
+        RecentTitleIds = snap.RecentTitleIds;
+        MarkInstalled();
         Recent.Clear();
         foreach (var id in snap.RecentTitleIds) if (byId.TryGetValue(id, out var g)) Recent.Add(g);
         AccessText = snap.Offering == "xgpuweb"
@@ -222,6 +285,29 @@ public sealed partial class CloudViewModel : ObservableObject
         Featured = null;
         Feature(HeroItems.FirstOrDefault());
         RestartCarousel();
+        LibraryChanged?.Invoke();
+    }
+
+    /// <summary>XSTREAM_DEMO_GAMES (testing): a sample cloud library, no network; some of it matches the sample console games.</summary>
+    public void Demo()
+    {
+        _demo = true;
+        (string Name, string Publisher, string Genre)[] games =
+        [
+            ("Forza Horizon 5 Standard Edition", "Xbox Game Studios", "Racing & flying"), ("Halo Infinite", "Xbox Game Studios", "Shooter"),
+            ("Sea of Thieves", "Xbox Game Studios", "Action & adventure"), ("Grounded", "Xbox Game Studios", "Action & adventure"),
+            ("Hi-Fi Rush", "Bethesda", "Action & adventure"), ("Minecraft", "Mojang Studios", "Family & kids"),
+            ("Fortnite", "Epic Games", "Shooter"), ("Avowed", "Xbox Game Studios", "Role playing"),
+            ("Indiana Jones and the Great Circle", "Bethesda", "Action & adventure"), ("Diablo IV", "Blizzard Entertainment", "Role playing"),
+            ("South of Midnight", "Xbox Game Studios", "Action & adventure"), ("Clair Obscur: Expedition 33", "Kepler Interactive", "Role playing"),
+            ("Hades", "Supergiant Games", "Action & adventure"), ("Halo: The Master Chief Collection", "Xbox Game Studios", "Shooter"),
+            ("Stardew Valley", "ConcernedApe", "Simulation"), ("Starfield", "Bethesda", "Role playing"),
+        ];
+        var list = games.Select((g, i) => new CloudGame($"DEMOCLOUD{i}", $"9CLOUD{i:D6}", g.Name, g.Publisher, null, null, null,
+            Entitled: true, FreeToPlay: g.Name == "Fortnite", Genres: [g.Genre])).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        string Id(string name) => list.First(g => g.Name == name).TitleId;
+        string[] recent = ["Halo Infinite", "Avowed", "Fortnite", "Indiana Jones and the Great Circle", "Diablo IV", "South of Midnight"];
+        Apply(new CloudLibrary.Snapshot("xgpuweb", list, recent.Select(Id).ToList(), DateTimeOffset.UtcNow));
     }
 
     private void Filter()

@@ -1,0 +1,402 @@
+using System.Collections.ObjectModel;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using XStream.Core.Xbox;
+
+namespace XStream.App.ViewModels.Home;
+
+/// <summary>One game tile on Home: the game, its source badge, and its art (decoded once, kept while the tile is).</summary>
+public sealed partial class HomeTileViewModel : ObservableObject
+{
+    public HomeTileViewModel(HomeGame game, IAsyncRelayCommand<HomeTileViewModel> play)
+    {
+        Game = game;
+        PlayCommand = play;
+    }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Title), nameof(DeviceName), nameof(Ready), nameof(Status), nameof(HasStatus), nameof(SubText))]
+    public partial HomeGame Game { get; set; }
+
+    public IAsyncRelayCommand<HomeTileViewModel> PlayCommand { get; }
+    public string Key => Game.Key;
+    public string Title => Game.Title;
+    public string DeviceName => Game.DeviceName;
+    public bool Ready => Game.Ready;
+    public string? Status => Game.Status;
+    public bool HasStatus => !string.IsNullOrEmpty(Game.Status);
+    public GameSourceKind Source => Game.Source;
+    public string SourceLabel => HomeViewModel.Label(Game.Source);
+    public string SourceIcon => HomeViewModel.Icon(Game.Source);
+    public bool IsXbox => Game.Source == GameSourceKind.Xbox;
+    public bool IsCloud => Game.Source == GameSourceKind.XboxCloud;
+    public bool IsPc => Game.Source == GameSourceKind.Pc;
+    public bool IsPlayStation => Game.Source == GameSourceKind.PlayStation;
+    /// <summary>"Living Room", "Cloud", or the status when it can't start right now.</summary>
+    public string SubText => HasStatus && !Ready ? Status! : Game.Source == GameSourceKind.XboxCloud ? "Xbox Cloud Gaming" : Game.DeviceName;
+
+    /// <summary>Art for a tile: wide art fills it; tall box art sits in the middle over a dimmed copy of itself.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasArt))] public partial Bitmap? Art { get; set; }
+    [ObservableProperty] public partial bool ArtIsTall { get; set; }
+    public bool HasArt => Art is not null;
+    [ObservableProperty] public partial bool IsFeatured { get; set; }
+
+    private string? _loaded;
+
+    /// <summary>Loads (or reloads, when the source found better art) the tile's art.</summary>
+    public async void LoadArt()
+    {
+        string? path = Game.HeroPath ?? Game.ArtPath;
+        if (path is null || path == _loaded) return;
+        _loaded = path;
+        try
+        {
+            var bmp = await Task.Run(() => { using var f = File.OpenRead(path); return Bitmap.DecodeToWidth(f, 480); });
+            if (_loaded != path) { bmp.Dispose(); return; }
+            ArtIsTall = bmp.PixelSize.Height > bmp.PixelSize.Width;
+            Art = bmp;
+        }
+        catch { /* placeholder */ }
+    }
+}
+
+/// <summary>A row of tiles on Home: one per device (or the cloud).</summary>
+public sealed class HomeRowViewModel(string title, string icon, GameSourceKind kind)
+{
+    public string Title { get; } = title;
+    public string Icon { get; } = icon;
+    public GameSourceKind Kind { get; } = kind;
+    public ObservableCollection<HomeTileViewModel> Tiles { get; } = [];
+}
+
+/// <summary>A source filter chip ("All", "Xbox", "Cloud", "PC", "PlayStation").</summary>
+public sealed partial class HomeFilterViewModel(string title, GameSourceKind? kind) : ObservableObject
+{
+    public string Title { get; } = title;
+    public GameSourceKind? Kind { get; } = kind;
+    [ObservableProperty] public partial bool IsOn { get; set; }
+}
+
+/// <summary>
+/// Home: every game you can play, whichever device it's on (Xbox consoles, Xbox Cloud, PCs, PlayStations),
+/// artwork first. A big banner for what you played last, "Jump back in" across all of them, then a row per
+/// device. Setting devices up lives on the Devices page.
+/// </summary>
+public sealed partial class HomeViewModel : ObservableObject
+{
+    private const int JumpCount = 14, HeroCount = 5, RowCount = 60;
+    private readonly List<IHomeSource> _sources = [];
+    private readonly Dictionary<string, HomeTileViewModel> _tiles = [];
+    private readonly HomeHistory _history;
+    private readonly DispatcherTimer _heroTimer;
+    private bool _rebuildQueued;
+
+    public HomeViewModel(StreamViewModel stream, ConsolesViewModel consoles, HomeHistory? history = null)
+    {
+        Stream = stream;
+        Consoles = consoles;
+        _history = history ?? new HomeHistory();
+        consoles.Consoles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasDevices));
+        stream.RunningChanged += _ => PlayCommand.NotifyCanExecuteChanged();
+        // The banner moves on by itself every few seconds (not while the pointer or focus is on it).
+        _heroTimer = new DispatcherTimer(TimeSpan.FromSeconds(9), DispatcherPriority.Background, (_, _) => { if (!HoldHero) StepHero(+1); });
+        _heroTimer.Start();
+        Filters.Add(new HomeFilterViewModel("All", null) { IsOn = true });
+    }
+
+    public StreamViewModel Stream { get; }
+    public ConsolesViewModel Consoles { get; }
+
+    /// <summary>Open the Devices page (set up a console, PC or PlayStation).</summary>
+    public event Action? DevicesRequested;
+    /// <summary>Open the Cloud page (browse the whole cloud library).</summary>
+    public event Action? CloudRequested;
+
+    public void AddSource(IHomeSource source)
+    {
+        _sources.Add(source);
+        source.Changed += QueueRebuild;
+        QueueRebuild();
+    }
+
+    public ObservableCollection<HomeTileViewModel> HeroItems { get; } = [];
+    public ObservableCollection<HomeTileViewModel> JumpBackIn { get; } = [];
+    public ObservableCollection<HomeRowViewModel> Rows { get; } = [];
+    public ObservableCollection<HomeFilterViewModel> Filters { get; } = [];
+
+    public bool HasJumpBackIn => JumpBackIn.Count > 0;
+    public bool HasGames => _sources.Any(s => s.Games.Count > 0);
+    public bool HasDevices => Consoles.Consoles.Count > 0 || _sources.Any(s => s.Kind is GameSourceKind.Pc or GameSourceKind.PlayStation && s.Games.Count > 0);
+    /// <summary>Nothing to show yet: the "set up a device" welcome.</summary>
+    public bool IsEmpty => !HasGames && !Consoles.IsLoading;
+    public bool HasFilters => Filters.Count > 2;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNoMatches))] public partial bool Filtering { get; set; }
+    public bool HasNoMatches => Filtering && JumpBackIn.Count == 0 && Rows.Count == 0;
+
+    // ---- Banner ------------------------------------------------------------------------------------------------
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHero))] public partial HomeTileViewModel? Hero { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHeroArt))] public partial Bitmap? HeroArt { get; set; }
+    public bool HasHero => Hero is not null;
+    public bool HasHeroArt => HeroArt is not null;
+    public bool HasHeroChoice => HeroItems.Count > 1;
+    /// <summary>The pointer or focus is on the banner: it stays put.</summary>
+    public bool HoldHero { get; set; }
+    private int _heroVersion;
+
+    [RelayCommand] private void ShowHero(HomeTileViewModel? t) => Feature(t);
+    [RelayCommand] private void NextHero() => StepHero(+1);
+    [RelayCommand] private void PrevHero() => StepHero(-1);
+    [RelayCommand] private async Task PlayHero() { if (Hero is { } h && PlayCommand.CanExecute(h)) await PlayCommand.ExecuteAsync(h); }
+
+    private void StepHero(int d)
+    {
+        if (HeroItems.Count < 2) return;
+        int i = Hero is null ? 0 : HeroItems.IndexOf(Hero);
+        Feature(HeroItems[((i < 0 ? 0 : i) + d + HeroItems.Count) % HeroItems.Count]);
+    }
+
+    public async void Feature(HomeTileViewModel? t)
+    {
+        if (t == Hero && (t is null || HeroArt is not null)) return;
+        if (Hero is not null) Hero.IsFeatured = false;
+        Hero = t;
+        if (t is null) { HeroArt = null; return; }
+        t.IsFeatured = true;
+        int v = ++_heroVersion;
+        string? path = t.Game.HeroPath ?? t.Game.ArtPath;
+        if (path is null) { HeroArt = null; return; }
+        try
+        {
+            var bmp = await Task.Run(() => { using var f = File.OpenRead(path); return Bitmap.DecodeToWidth(f, 1600); });
+            if (v == _heroVersion) HeroArt = bmp; else bmp.Dispose();
+        }
+        catch { if (v == _heroVersion) HeroArt = null; }
+    }
+
+    // ---- Search and filter -------------------------------------------------------------------------------------
+
+    [ObservableProperty] public partial string Search { get; set; } = "";
+    partial void OnSearchChanged(string value) => QueueRebuild();
+    [RelayCommand] private void ClearSearch() => Search = "";
+
+    [RelayCommand]
+    private void SetFilter(HomeFilterViewModel? f)
+    {
+        if (f is null) return;
+        foreach (var x in Filters) x.IsOn = x == f;
+        QueueRebuild();
+    }
+
+    private GameSourceKind? Kind => Filters.FirstOrDefault(f => f.IsOn)?.Kind;
+
+    // ---- Playing ------------------------------------------------------------------------------------------------
+
+    [RelayCommand(CanExecute = nameof(CanPlay))]
+    private async Task Play(HomeTileViewModel? t)
+    {
+        if (t is null) return;
+        _history.Played(t.Key);
+        try { await t.Game.Play(); }
+        catch (Exception ex) { Console.Error.WriteLine($"Home: couldn't start {t.Title}: {ex.Message}"); }
+        QueueRebuild();
+    }
+
+    private bool CanPlay(HomeTileViewModel? t) => !Stream.IsRunning;
+
+    [RelayCommand] private void OpenDevices() => DevicesRequested?.Invoke();
+    [RelayCommand] private void OpenCloud() => CloudRequested?.Invoke();
+
+    // ---- Building -------------------------------------------------------------------------------------------------
+
+    private void QueueRebuild()
+    {
+        if (_rebuildQueued) return;
+        _rebuildQueued = true;
+        Dispatcher.UIThread.Post(() => { _rebuildQueued = false; Rebuild(); }, DispatcherPriority.Background);
+    }
+
+    /// <summary>When it was last played: started from Vexel, or what the source knows (Xbox title history).</summary>
+    private DateTimeOffset? When(HomeGame g)
+    {
+        var mine = _history.LastPlayed(g.Key);
+        return mine is null ? g.LastPlayed : g.LastPlayed is null || mine > g.LastPlayed ? mine : g.LastPlayed;
+    }
+
+    /// <summary>
+    /// "Jump back in": games started from Vexel first (newest first), then each source's own most recent in turn,
+    /// so a source that knows its dates (Xbox) doesn't crowd out the ones that don't (the cloud).
+    /// </summary>
+    public static IReadOnlyList<HomeGame> Order(IReadOnlyList<IReadOnlyList<HomeGame>> sources, Func<string, DateTimeOffset?> mine,
+        int count)
+    {
+        var picked = new List<HomeGame>();
+        var seen = new HashSet<string>();
+        foreach (var g in sources.SelectMany(s => s).Where(g => mine(g.Key) is not null).OrderByDescending(g => mine(g.Key)))
+            if (seen.Add(g.Key)) picked.Add(g);
+        var queues = sources.Select(s => new Queue<HomeGame>(s
+            .Select((g, i) => (g, i)).OrderBy(x => x.g.LastPlayed is null).ThenByDescending(x => x.g.LastPlayed).ThenBy(x => x.i)
+            .Select(x => x.g))).ToList();
+        while (picked.Count < count && queues.Any(q => q.Count > 0))
+            foreach (var q in queues)
+            {
+                while (q.Count > 0 && !seen.Add(q.Peek().Key)) q.Dequeue();
+                if (q.Count == 0) continue;
+                var g = q.Dequeue();
+                // Installed but never played isn't "jump back in".
+                if (g.LastPlayed is null && g.Source == GameSourceKind.Xbox) continue;
+                picked.Add(g);
+                if (picked.Count >= count) break;
+            }
+        return picked.Take(count).ToList();
+    }
+
+    private HomeTileViewModel Tile(HomeGame g)
+    {
+        if (!_tiles.TryGetValue(g.Key, out var t)) _tiles[g.Key] = t = new HomeTileViewModel(g, PlayCommand);
+        else if (!ReferenceEquals(t.Game, g)) t.Game = g;
+        t.LoadArt();
+        return t;
+    }
+
+    private void Rebuild()
+    {
+        var kind = Kind;
+        string q = Search.Trim();
+        Filtering = kind is not null || q.Length > 0;
+        bool Show(HomeGame g) => (kind is null || g.Source == kind) && GameLibrary.Matches(g.Title, q);
+
+        // Filter chips for the sources that have something.
+        foreach (var k in Enum.GetValues<GameSourceKind>())
+        {
+            bool has = _sources.Any(s => s.Kind == k && s.Games.Count > 0);
+            var chip = Filters.FirstOrDefault(f => f.Kind == k);
+            if (has && chip is null)
+            {
+                int at = Filters.Count(f => f.Kind is null || f.Kind < k);
+                Filters.Insert(at, new HomeFilterViewModel(Label(k), k));
+            }
+            else if (!has && chip is not null)
+            {
+                Filters.Remove(chip);
+                if (chip.IsOn) Filters[0].IsOn = true;
+            }
+        }
+
+        var lists = _sources.OrderBy(s => s.Kind).Select(s => (IReadOnlyList<HomeGame>)s.Games.Where(Show).ToList()).ToList();
+        var jump = Order(lists, _history.LastPlayed, JumpCount);
+        Sync(JumpBackIn, jump.Select(Tile).ToList());
+
+        var heroes = jump.Where(g => g.Ready).Take(HeroCount).Select(Tile).ToList();
+        Sync(HeroItems, heroes);
+        if (Hero is null || !HeroItems.Contains(Hero)) Feature(HeroItems.FirstOrDefault());
+        else if (HeroArt is null) Feature(Hero);
+
+        // A row per device: Xbox consoles, the cloud, each PC, each PlayStation (newest played first in each).
+        var rows = new List<HomeRowViewModel>();
+        static string RowTitle(HomeGame g) => g.Source switch
+        {
+            GameSourceKind.XboxCloud => "Xbox Cloud Gaming",
+            GameSourceKind.PlayStation => "PlayStation",
+            _ => "On " + g.DeviceName,
+        };
+        foreach (var group in _sources.OrderBy(s => s.Kind).SelectMany(s => s.Games).Where(Show).GroupBy(g => (g.Source, Title: RowTitle(g))))
+        {
+            var (rowKind, title) = group.Key;
+            var existing = Rows.FirstOrDefault(r => r.Kind == rowKind && r.Title == title) ?? new HomeRowViewModel(title, Icon(rowKind), rowKind);
+            var games = rowKind == GameSourceKind.PlayStation ? group.ToList()
+                : group.Select((g, i) => (g, i)).OrderByDescending(x => When(x.g) ?? DateTimeOffset.MinValue).ThenBy(x => x.i).Select(x => x.g).ToList();
+            // The same game twice on one device (two store products with one name): show it once.
+            var names = new HashSet<string>();
+            games = games.Where(g => names.Add(GameLibrary.NameKey(g.Title))).ToList();
+            Sync(existing.Tiles, games.Take(RowCount).Select(Tile).ToList());
+            if (existing.Tiles.Count > 0) rows.Add(existing);
+        }
+        Sync(Rows, rows);
+
+        OnPropertyChanged(nameof(HasJumpBackIn));
+        OnPropertyChanged(nameof(HasGames));
+        OnPropertyChanged(nameof(HasDevices));
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(HasFilters));
+        OnPropertyChanged(nameof(HasHeroChoice));
+        OnPropertyChanged(nameof(HasNoMatches));
+    }
+
+    /// <summary>Makes a collection match a list without clearing it (so the view keeps its scroll and focus).</summary>
+    private static void Sync<T>(ObservableCollection<T> target, IReadOnlyList<T> want)
+    {
+        for (int i = 0; i < want.Count; i++)
+        {
+            int at = target.IndexOf(want[i]);
+            if (at == i) continue;
+            if (at > i) target.Move(at, i);
+            else target.Insert(i, want[i]);
+        }
+        while (target.Count > want.Count) target.RemoveAt(target.Count - 1);
+    }
+
+    public static string Label(GameSourceKind k) => k switch
+    {
+        GameSourceKind.Xbox => "Xbox",
+        GameSourceKind.XboxCloud => "Cloud",
+        GameSourceKind.Pc => "PC",
+        GameSourceKind.PlayStation => "PlayStation",
+        _ => "",
+    };
+
+    public static string Icon(GameSourceKind k) => k switch
+    {
+        GameSourceKind.XboxCloud => "Icon.Cloud",
+        GameSourceKind.Pc => "Icon.Pc",
+        GameSourceKind.PlayStation => "Icon.PlayStation",
+        _ => "Icon.Console",
+    };
+
+    // ---- Demo ----------------------------------------------------------------------------------------------------
+
+    /// <summary>XSTREAM_DEMO_HOME=1 (testing): sample games from every kind of source, with no network. Without
+    /// <paramref name="xbox"/> (XSTREAM_DEMO_ACCOUNTS=signedout): only the PC and PlayStation, as with no Microsoft account.</summary>
+    public void Demo(string? artDir = null, bool xbox = true)
+    {
+        var art = artDir is not null && Directory.Exists(artDir)
+            ? Directory.GetFiles(artDir, "*.jpg").Concat(Directory.GetFiles(artDir, "*.png")).OrderBy(f => f).ToArray() : [];
+        int n = 0;
+        string? A() => art.Length == 0 ? null : art[n++ % art.Length];
+        var now = DateTimeOffset.Now;
+        HomeGame G(string key, string title, GameSourceKind k, string dev, double? hoursAgo, bool ready = true, string? status = null)
+            => new(key, title, k, dev, hoursAgo is { } h ? now.AddHours(-h) : null, A(), null, ready, status, () => Task.CompletedTask);
+        if (xbox) AddSource(new FixedSource(GameSourceKind.Xbox,
+        [
+            G("xbox:1:a", "Forza Horizon 5", GameSourceKind.Xbox, "Living Room", 3),
+            G("xbox:1:b", "Halo Infinite", GameSourceKind.Xbox, "Living Room", 30),
+            G("xbox:1:c", "Starfield", GameSourceKind.Xbox, "Living Room", 80),
+            G("xbox:1:d", "Sea of Thieves", GameSourceKind.Xbox, "Living Room", 200),
+            G("xbox:1:e", "Minecraft", GameSourceKind.Xbox, "Living Room", null),
+        ]));
+        if (xbox) AddSource(new FixedSource(GameSourceKind.XboxCloud,
+        [
+            G("cloud:a", "Hellblade II", GameSourceKind.XboxCloud, "Cloud", null),
+            G("cloud:b", "Grounded", GameSourceKind.XboxCloud, "Cloud", null),
+            G("cloud:c", "Hi-Fi Rush", GameSourceKind.XboxCloud, "Cloud", null),
+        ]));
+        AddSource(new FixedSource(GameSourceKind.Pc,
+        [
+            G("pc:1:a", "Cyberpunk 2077", GameSourceKind.Pc, "Gaming PC", 12),
+            G("pc:1:b", "Baldur's Gate 3", GameSourceKind.Pc, "Gaming PC", 50),
+            G("pc:1:c", "Desktop", GameSourceKind.Pc, "Gaming PC", null),
+        ]));
+        AddSource(new FixedSource(GameSourceKind.PlayStation,
+        [
+            G("ps:1", "Astro Bot", GameSourceKind.PlayStation, "PS5", 6, status: "In rest mode – will wake"),
+        ]));
+    }
+
+    private sealed class FixedSource(GameSourceKind kind, IReadOnlyList<HomeGame> games) : IHomeSource
+    {
+        public GameSourceKind Kind => kind;
+        public IReadOnlyList<HomeGame> Games => games;
+        public event Action? Changed { add { } remove { } }
+    }
+}

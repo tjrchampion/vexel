@@ -1,9 +1,10 @@
+using XStream.Core.Accounts;
 using XStream.Core.Config;
 using XStream.Core.Xbox;
 
 namespace XStream.App.Services;
 
-/// <summary>Sign-in and console list for the launcher.</summary>
+/// <summary>The Microsoft account (see <see cref="Account"/>) and everything the launcher asks Xbox for.</summary>
 public sealed class XboxService : IDisposable
 {
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
@@ -14,18 +15,30 @@ public sealed class XboxService : IDisposable
     {
         _auth = new XboxAuth(_http);
         _store = new TokenStore(_auth);
+        Account = new XboxAccount(_store, _auth);
+        // A new sign-in (or none): the clients made with the old one go.
+        Account.Changed += () => { _controlled = null; _social = null; _messaging = null; };
     }
 
+    /// <summary>Connect, Reconnect, Disconnect, and whether it's Connected or Expired (the Accounts page).</summary>
+    public XboxAccount Account { get; }
+
+    /// <summary>Connected and not expired: the Xbox parts of Vexel can talk to Xbox.</summary>
     public bool SignedIn => _store.SignedIn;
 
-    public Task<DeviceCodePrompt> StartSignInAsync(CancellationToken ct) => _auth.StartDeviceCodeAsync(ct);
+    /// <summary>
+    /// The service turned the sign-in down (401/403) although it hadn't expired as far as we knew: drop the service
+    /// tokens so the next call fetches new ones. True if a retry is worth it; false once it's clear the sign-in is gone.
+    /// </summary>
+    public bool RetryAfterRefused(XboxApiException ex)
+    {
+        if (ex is SignInExpiredException) return false;
+        _store.DropServiceTokens();
+        return _store.SignedIn;
+    }
 
-    /// <summary>Waits until the code is approved on the phone, then saves the account tokens.</summary>
-    public async Task WaitForApprovalAsync(DeviceCodePrompt prompt, CancellationToken ct) =>
-        _store.Save(await _auth.PollDeviceCodeAsync(prompt, ct));
-
-    /// <summary>Exchanges the account tokens for a streaming token (also checks the account can stream).</summary>
-    public Task FinishSignInAsync(CancellationToken ct) => _store.GetFreshAsync(ct);
+    /// <summary>A retry was refused too: say Reconnect (the tokens are dropped, the gamertag kept).</summary>
+    public void MarkExpired() => _store.MarkExpired();
 
     public async Task<IReadOnlyList<XboxConsole>> GetConsolesAsync(AppSettings settings, CancellationToken ct = default)
     {
@@ -80,6 +93,10 @@ public sealed class XboxService : IDisposable
     public XboxSocial Social => _social ??= new XboxSocial(_http, ct => _store.GetWebTokenAsync(ct));
     private XboxSocial? _social;
 
+    /// <summary>Xbox messages (inbox, conversations, replies). Same sign-in as <see cref="Social"/>.</summary>
+    public XboxMessaging Messaging => _messaging ??= new XboxMessaging(_http, ct => _store.GetWebTokenAsync(ct));
+    private XboxMessaging? _messaging;
+
     // ---- Console remote control (power, launching games) -----------------------------------------------
     private XboxConsoleControl? _control;
     private IReadOnlyList<ControlledConsole>? _controlled;
@@ -104,10 +121,45 @@ public sealed class XboxService : IDisposable
     public async Task LaunchAsync(string serverId, string name, string productId, CancellationToken ct = default) =>
         await Control.LaunchAsync(await ControlIdAsync(serverId, name, ct), productId, ct);
 
+    /// <summary>
+    /// "Your games" for a console: what's installed on it that can be started, recently played first, with art
+    /// from the title history. Installed games the history doesn't have get their art looked up one by one
+    /// (a few at a time; art is a nice-to-have, so a lookup that fails just leaves the tile plain).
+    /// </summary>
+    public async Task<IReadOnlyList<ConsoleGame>> GetConsoleGamesAsync(string serverId, string name, AppSettings settings, CancellationToken ct = default)
+    {
+        var installed = await Control.GetInstalledAsync(await ControlIdAsync(serverId, name, ct), ct);
+        IReadOnlyList<LibraryGame> recent = [];
+        try
+        {
+            var (authz, xuid) = await _store.GetWebTokenAsync(ct);
+            recent = await XboxLibrary.GetRecentAsync(_http, authz, xuid, settings.Locale, max: 60, ct: ct);
+        }
+        catch (Exception ex) when (ex is XboxApiException or HttpRequestException) { /* no history: names from the console */ }
+        var games = ConsoleGames.Merge(installed, recent).ToList();
+
+        using var gate = new SemaphoreSlim(4);
+        await Task.WhenAll(games.Select((g, i) => (g, i)).Where(x => x.g.HeroUrl is null && x.g.TitleId.Length > 0).Take(40).Select(async x =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                if (await GetTitleAsync(x.g.TitleId, settings, ct) is { } t) lock (games) games[x.i] = x.g with { HeroUrl = t.HeroUrl };
+            }
+            catch (Exception ex) when (ex is XboxApiException or HttpRequestException or TaskCanceledException) { }
+            finally { gate.Release(); }
+        }));
+        return games;
+    }
+
+    /// <summary>Wakes the console if need be and starts a game on it (see <see cref="XboxConsoleControl.StartGameAsync"/>).</summary>
+    public async Task StartGameAsync(string serverId, string name, string productId, CancellationToken ct = default) =>
+        await Control.StartGameAsync(await ControlIdAsync(serverId, name, ct), productId, null, ct);
+
     /// <summary>Downloads a URL's bytes (game art).</summary>
     public Task<byte[]> DownloadAsync(string url, CancellationToken ct) => _http.GetByteArrayAsync(url, ct);
 
-    public void SignOut() { _controlled = null; _social = null; _store.SignOut(); }
+    public void SignOut() { _controlled = null; _social = null; _messaging = null; Account.Disconnect(); }
 
     public void Dispose() => _http.Dispose();
 }

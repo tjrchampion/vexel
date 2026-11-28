@@ -122,6 +122,15 @@
           </StackPanel>
         </Border>
 
+        <!-- "Your games": the game couldn't be started (the stream goes on to the console's Home) -->
+        <Border IsVisible="{Binding HasGameProblem}" Background="#33F5B841" BorderBrush="#80F5B841" BorderThickness="1"
+                CornerRadius="10" Padding="14,10" Margin="0,22,0,0" HorizontalAlignment="Left" MaxWidth="900">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <PathIcon Data="{StaticResource Icon.Alert}" Width="16" Height="16" Foreground="{StaticResource Warn}" />
+            <TextBlock Text="{Binding GameProblem}" FontSize="14" Foreground="#F2FFFFFF" VerticalAlignment="Center" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
         <!-- No controller: say so before the game starts -->
         <Border IsVisible="{Binding NoController}" Background="#33F5B841" BorderBrush="#80F5B841" BorderThickness="1"
                 CornerRadius="10" Padding="14,10" Margin="0,22,0,0" HorizontalAlignment="Left">

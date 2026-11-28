@@ -18,6 +18,43 @@ public sealed partial class TogetherPlayerRow(int slot) : ObservableObject
     [ObservableProperty] public partial string Detail { get; set; } = "";
     /// <summary>The guest's connection is struggling (loss over 2% or ping over 120 ms).</summary>
     [ObservableProperty] public partial bool Poor { get; set; }
+
+    // ---- Voice chat ----
+    /// <summary>Voice chat is on: the row shows its speaking light, and a guest's row its Mute and volume.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowVoiceControls))] public partial bool HasVoice { get; set; }
+    public bool ShowVoiceControls => HasVoice && !IsHost;
+    /// <summary>Talking right now (the light next to the name).</summary>
+    [ObservableProperty] public partial bool Talking { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MuteLabel))] public partial bool VoiceMuted { get; set; }
+    public string MuteLabel => VoiceMuted ? "Unmute" : "Mute";
+    /// <summary>Their volume for you, percent (the slider).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VolumeText))] public partial int VoiceVolume { get; set; } = 100;
+    public string VolumeText => $"{VoiceVolume}%";
+
+    /// <summary>Set by the page: send a mute or volume change to the stream.</summary>
+    public Action<int, bool>? MuteChanged { get; set; }
+    public Action<int, int>? VolumeChanged { get; set; }
+    // The status comes back every second: while the slider's being dragged it mustn't be pulled back to the old value.
+    private bool _fromStatus;
+    private DateTime _volumeTouched = DateTime.MinValue;
+    public bool VolumeRecentlyTouched => DateTime.UtcNow - _volumeTouched < TimeSpan.FromSeconds(1.5);
+
+    /// <summary>The stream's values (not sent back to it).</summary>
+    public void FromStatus(bool muted, int volume, bool keepVolume)
+    {
+        _fromStatus = true;
+        try { VoiceMuted = muted; if (!keepVolume) VoiceVolume = volume; }
+        finally { _fromStatus = false; }
+    }
+
+    partial void OnVoiceVolumeChanged(int value)
+    {
+        if (_fromStatus) return;
+        _volumeTouched = DateTime.UtcNow;
+        VolumeChanged?.Invoke(Slot, value);
+    }
+
+    [RelayCommand] private void ToggleMute() => MuteChanged?.Invoke(Slot, !VoiceMuted);
 }
 
 /// <summary>
@@ -38,6 +75,8 @@ public sealed partial class TogetherViewModel : ObservableObject
         _xbox = xbox;
         Stream = stream;
         Name = settings.Current.TogetherName is { Length: > 0 } n ? n : Environment.UserName;
+        VoiceOn = settings.Current.TogetherVoice;
+        VoiceVolume = settings.Current.VoiceVolume;
         stream.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(StreamViewModel.Together) or nameof(StreamViewModel.IsRunning) or nameof(StreamViewModel.IsGuest)
@@ -45,12 +84,33 @@ public sealed partial class TogetherViewModel : ObservableObject
             {
                 UpdatePlayers();
                 foreach (var n in (string[])[nameof(SharingText), nameof(SharingInvite), nameof(HasInvite), nameof(ShowShareCard), nameof(ShowGuestCard),
-                             nameof(NoStream), nameof(ShareNote), nameof(HasShareNote), nameof(ShareNoteIsProblem), nameof(CapText), nameof(CanJoin)])
+                             nameof(NoStream), nameof(ShareNote), nameof(HasShareNote), nameof(ShareNoteIsProblem), nameof(CapText), nameof(CanJoin),
+                             nameof(GuestTalkingText), nameof(HasGuestTalking)])
                     OnPropertyChanged(n);
                 if (!Stream.IsSharing) { ReplyText = ""; ReplyError = ""; }
             }
         };
     }
+
+    // ---- Voice chat -----------------------------------------------------------------------------------------
+    /// <summary>Voice chat with friends (saved; the running stream picks it up from the settings file).</summary>
+    [ObservableProperty] public partial bool VoiceOn { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VoiceVolumeText))] public partial int VoiceVolume { get; set; }
+    public string VoiceVolumeText => $"{VoiceVolume}%";
+    partial void OnVoiceOnChanged(bool value) => _settings.Update(s => s with { TogetherVoice = value });
+    partial void OnVoiceVolumeChanged(int value) => _settings.Update(s => s with { VoiceVolume = Math.Clamp(value, 0, 100) });
+
+    /// <summary>Guest: who's talking now ("Alex is talking", "Alex and Jordan are talking"), empty when nobody is.</summary>
+    public string GuestTalkingText
+    {
+        get
+        {
+            if (Stream.Together is not { Role: "guest", People: { } people }) return "";
+            var names = people.Where(p => p.Talking).Select(p => p.Name).ToList();
+            return names.Count switch { 0 => "", 1 => $"{names[0]} is talking", _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1] + " are talking" };
+        }
+    }
+    public bool HasGuestTalking => GuestTalkingText.Length > 0;
 
     // ---- Your stream (host) ----------------------------------------------------------------------------------
     /// <summary>The "Your stream" card: everywhere except while watching a friend's stream.</summary>
@@ -86,13 +146,13 @@ public sealed partial class TogetherViewModel : ObservableObject
         var t = Stream.Together!;
         // Older status (no People): names only, slots in order.
         var people = t.People ?? t.Guests.Select((n, i) => new TogetherPlayer { Slot = i + 1, Name = n }).ToArray();
-        var want = new List<(int slot, string name, string detail, bool poor)> { (0, "You", "", false) };
+        var want = new List<(int slot, string name, string detail, bool poor, TogetherPlayer? voice)> { (0, "You", "", false, null) };
         foreach (var p in people.OrderBy(p => p.Slot))
         {
             var bits = new List<string>();
             if (double.IsFinite(p.PingMs)) bits.Add($"{p.PingMs:F0} ms ping");
             if (t.People is not null) bits.Add($"{p.LossPct:F1}% loss");
-            want.Add((p.Slot, p.Name, string.Join("  ·  ", bits), p.LossPct > 2 || p.PingMs > 120));
+            want.Add((p.Slot, p.Name, string.Join("  ·  ", bits), p.LossPct > 2 || p.PingMs > 120, p));
         }
         for (int i = Players.Count - 1; i >= 0; i--)
             if (!want.Any(w => w.slot == Players[i].Slot)) Players.RemoveAt(i);
@@ -100,8 +160,15 @@ public sealed partial class TogetherViewModel : ObservableObject
         {
             var w = want[i];
             var row = Players.FirstOrDefault(r => r.Slot == w.slot);
-            if (row is null) { row = new TogetherPlayerRow(w.slot); Players.Insert(Math.Min(i, Players.Count), row); }
+            if (row is null)
+            {
+                row = new TogetherPlayerRow(w.slot) { MuteChanged = Stream.MuteGuest, VolumeChanged = Stream.SetGuestVolume };
+                Players.Insert(Math.Min(i, Players.Count), row);
+            }
             row.Name = w.name; row.Detail = w.detail; row.Poor = w.poor;
+            row.HasVoice = t.Voice;
+            row.Talking = t.Voice && (w.slot == 0 ? t.YouTalking : w.voice?.Talking == true);
+            if (w.voice is { } v) row.FromStatus(v.VoiceMuted, v.VoiceVolume, keepVolume: row.VolumeRecentlyTouched);
         }
     }
 

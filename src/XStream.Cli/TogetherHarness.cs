@@ -14,21 +14,24 @@ using XStream.Player;
 /// Play together without a console, for testing on one machine or a LAN:
 ///   xstream together-host [file.h264] [--loss 5] [--name Alex] [--panel] [--tone] [--windowed] [--headless]
 ///                         [--no-upnp] [--no-stun] [--invite-file path] [--seconds N] [--screenshot file.png;secs]
-///                         [--stdin [--wait]]
+///                         [--stdin [--wait]] [--voice-tone [--voice-hz 330]]
 ///   xstream together-join &lt;invite | @file&gt; [--loss 5] [--name Sam] [--windowed] [--headless] [--fake-input]
-///                         [--seconds N] [--screenshot file.png;secs] [--menu] [--no-stun]
+///                         [--seconds N] [--screenshot file.png;secs] [--menu] [--no-stun] [--voice-tone [--voice-hz 520]]
 /// The host streams the built-in test pattern (or an .h264 file) through a real TogetherHost and prints each guest's
 /// controller; the guest is the real guest player. --loss drops that share of the datagrams the side sends (host) or
 /// receives (guest), to prove the resend and keyframe recovery. --stdin takes the launcher's Play together commands on
 /// stdin ("together share", "together remove 1"...) and prints each status as the launcher would get it; --wait doesn't
 /// start sharing until "together share".
+/// --voice-tone sends a tone as that side's voice chat (a second on, a second off) instead of the microphone, through the
+/// real voice path: each side hears the other's tone at its voice volume and prints what was sent, received and who's
+/// talking. Different pitches by default (host 330 Hz, guest 520 Hz), so on one machine you can tell them apart.
 /// </summary>
 static class TogetherHarness
 {
     static string? Opt(string[] a, string name) { int i = Array.IndexOf(a, name); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
     static double Num(string[] a, string name, double dflt) =>
         double.TryParse(Opt(a, name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : dflt;
-    static readonly string[] ValueOpts = ["--loss", "--name", "--invite-file", "--seconds", "--screenshot", "--size", "--reply-file"];
+    static readonly string[] ValueOpts = ["--loss", "--name", "--invite-file", "--seconds", "--screenshot", "--size", "--reply-file", "--voice-hz"];
     static string? Positional(string[] a) =>
         a.Skip(1).Where((x, k) => !x.StartsWith("--") && !ValueOpts.Contains(a[k])).FirstOrDefault();
 
@@ -86,7 +89,8 @@ static class TogetherHarness
         var share = new TogetherShare(settings, name, overlay, () => pump, () => wantKey = true,
             k => { capKbps = k; Console.WriteLine(k is { } c ? $"Console bitrate cap: {c / 1000:F1} Mbps" : "Console bitrate cap: off"); },
             m => Console.WriteLine(m),
-            o => o with { SimulatedLossPct = loss, Loopback = true, PortMapping = !args.Contains("--no-upnp"), Stun = !args.Contains("--no-stun") });
+            o => o with { SimulatedLossPct = loss, Loopback = true, PortMapping = !args.Contains("--no-upnp"), Stun = !args.Contains("--no-stun") })
+        { VoicePlayback = !headless };
         if (headless) { share.ClipboardSet = _ => false; share.ClipboardGet = () => ""; }
         // Rumble test: a guest pressing A gets a short buzz back (the console's rumble for their slot).
         var aDown = new bool[4];
@@ -127,6 +131,10 @@ static class TogetherHarness
         // A quiet tone as the game's sound (--tone), Opus like the console's, 20 ms a packet.
         OpusEncoder? opus = args.Contains("--tone") ? new OpusEncoder(48000, 2, OpusApplication.OPUS_APPLICATION_AUDIO) { Bitrate = 64000 } : null;
         var pcm = new short[960 * 2]; var opusBuf = new byte[1500]; long sample = 0; ushort audioSeq = 0; double nextAudio = Now();
+        // --voice-tone: the host's "microphone" is a tone (a second on, a second off), sent as voice chat to every guest.
+        var voiceEnc = args.Contains("--voice-tone") ? new XStream.Core.Audio.VoiceEncoder() : null;
+        double voiceHz = Num(args, "--voice-hz", 330);
+        var voicePcm = new short[XStream.Core.Audio.VoiceEncoder.FrameSamples]; long voiceSample = 0; double nextVoice = Now();
 
         var quit = new ManualResetEventSlim();
         using var _games = XStream.Core.Native.WindowsStreaming.GameThread(); // the "console": keep 60 fps when not in front
@@ -177,6 +185,16 @@ static class TogetherHarness
                 share.OnAudio(opusBuf[..n], audioSeq++);
                 nextAudio += 20;
             }
+            if (voiceEnc is not null && Now() >= nextVoice)
+            {
+                nextVoice += 20;
+                if (Now() - nextVoice > 200) nextVoice = Now();
+                if ((long)(Now() / 1000) % 2 == 0)
+                {
+                    XStream.Core.Audio.VoiceEncoder.Tone(voicePcm, ref voiceSample, voiceHz, 0.3);
+                    share.OnMicFrame(voiceEnc.Encode(voicePcm), XStream.Core.Audio.VoiceEncoder.Peak(voicePcm));
+                }
+            }
             share.OnMainThread(); // headless too: the --stdin commands run here
             if (window is not null) { window.PumpOnce(1); overlay?.Apply(window); }
             // Headless: macOS stretches a short sleep to many ms in a process with no window while another app is in
@@ -190,6 +208,15 @@ static class TogetherHarness
                 if (h is not null && h.Guests.Count > 0)
                     Console.WriteLine($"{Now() / 1000,7:F1}s  sent {h.FramesSent} frames, {h.FragmentsSent} pieces, resent {h.FragmentsResent}, keyframes asked {h.KeyframesAsked}, cap {(capKbps / 1000)?.ToString("F1") ?? "-"} Mbps  |  " +
                         string.Join("  ", h.Guests.Select(g => $"{g.PlayerName} {g.Name}: ping {g.PingMs:F1} ms, loss {g.LossPct:F1}%, {g.Kbps / 1000:F1} Mbps")));
+                if (h is not null && share.Voice is { } v && (v.Sent + v.Received > 0))
+                {
+                    var talking = h.Guests.Where(g => v.IsTalking(g.Slot)).Select(g => g.Name).ToList();
+                    var buffers = h.Guests.Select(g => (g, b: v.Mixer.Buffer(g.Slot))).Where(x => x.b is not null)
+                        .Select(x => $"{x.g.Name}: {x.b!.Decoded} played, {x.b.Recovered} rebuilt (FEC), {x.b.Concealed} concealed, {x.b.Late} late");
+                    Console.WriteLine($"{Now() / 1000,7:F1}s  voice: sent {v.Sent} (to guests {h.VoiceSent}), received {h.VoiceReceived}" +
+                        (talking.Count > 0 ? ", talking: " + string.Join(", ", talking) : "") + (v.SelfTalking ? ", you're talking" : "") +
+                        (buffers.Any() ? "  |  " + string.Join("  ", buffers) : ""));
+                }
             }
         }
         share.Dispose();
@@ -239,6 +266,7 @@ static class TogetherHarness
                 Console.WriteLine($"ping {s.RttMs,5:F1} ms  loss {s.LossPct,4:F1}%  {s.Kbps / 1000,5:F1} Mbps  frames {s.FramesDelivered}  resent pieces {s.Recovered}/{s.Missed} missed  " +
                                   $"dropped frames {s.FramesDropped}  keyframes asked {s.KeyframeRequests}  host->guest p50 {s.HostToGuestP50Ms:F2} ms p99 {s.HostToGuestP99Ms:F1} ms");
         };
+        guest.VoiceStats += Console.WriteLine;
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; guest.Stop(); };
         if (seconds > 0) _ = Task.Delay(TimeSpan.FromSeconds(seconds)).ContinueWith(_ => guest.Stop());
         if (Opt(args, "--screenshot") is { } shot) Environment.SetEnvironmentVariable("XSTREAM_SCREENSHOT", shot);
@@ -248,6 +276,7 @@ static class TogetherHarness
             Fullscreen = false, StartHidden = false, Headless = args.Contains("--headless"),
             SimulatedLossPct = Num(args, "--loss", 0), Stun = !args.Contains("--no-stun"), FakeInput = args.Contains("--fake-input"),
             OpenMenuAfterSeconds = args.Contains("--menu") ? 2.5 : 0,
+            VoiceToneHz = args.Contains("--voice-tone") ? Num(args, "--voice-hz", 520) : 0,
         });
         Console.WriteLine($"Summary: {last.FramesDelivered} frames, {last.Recovered} pieces recovered by resend of {last.Missed} missed, {last.FramesDropped} frames dropped, " +
                           $"{last.KeyframeRequests} keyframe requests; host->guest p50 {last.HostToGuestP50Ms:F2} ms, p99 {last.HostToGuestP99Ms:F1} ms");

@@ -58,6 +58,8 @@ public sealed partial class ConsoleItemViewModel : ObservableObject
 
     /// <summary>A stream to this console is starting or running (the card's button gives way to a status).</summary>
     [ObservableProperty] public partial bool IsStreaming { get; set; }
+    /// <summary>Its games are the ones shown under "Your games" (its chip there is highlighted).</summary>
+    [ObservableProperty] public partial bool IsGamesTarget { get; set; }
     /// <summary>The picture is up (vs still connecting).</summary>
     [ObservableProperty] public partial bool IsLive { get; set; }
     /// <summary>Shown in the "Now playing" header instead (live or just ended): its card steps aside, no duplicate.</summary>
@@ -97,28 +99,51 @@ public sealed partial class ConsoleItemViewModel : ObservableObject
     }
 }
 
-/// <summary>A recently played game on the Consoles page: art and name; choosing it starts it on the console and streams.</summary>
+/// <summary>
+/// A game on the Consoles page's "Your games" row: art and name; choosing it starts it on the console and streams.
+/// A game that isn't installed but is in the cloud (<see cref="IsInstalled"/> false) streams from the cloud instead.
+/// </summary>
 public sealed partial class RecentGameViewModel : ObservableObject
 {
-    public RecentGameViewModel(GameArt art, IAsyncRelayCommand<RecentGameViewModel> play)
+    public RecentGameViewModel(string name, string titleId, string productId, string consoleName, IAsyncRelayCommand<RecentGameViewModel> play,
+        bool installed = true)
     {
-        Name = art.Name; TitleId = art.TitleId; ProductId = art.ProductId; PlayCommand = play;
-        _ = Load(art.Path);
+        Name = name; TitleId = titleId; ProductId = productId; PlayCommand = play; IsInstalled = installed;
+        ShortcutOptions = installed ? LaunchArgs.ForGame(consoleName, productId) : $"--cloud {titleId}";
+        // A colour of its own for the tile until (or unless) there's art: the same game always gets the same one.
+        int hue = (int)((uint)StringComparer.OrdinalIgnoreCase.GetHashCode(productId) % 360);
+        Tint = new Avalonia.Media.SolidColorBrush(Avalonia.Media.HslColor.ToRgb(hue, 0.45, 0.28));
     }
 
     public string Name { get; }
     public string TitleId { get; }
-    public string? ProductId { get; }
+    public string ProductId { get; }
+    /// <summary>Launch options that go straight into this game (Steam, Playnite, a desktop shortcut).</summary>
+    public string ShortcutOptions { get; }
+    public Avalonia.Media.IBrush Tint { get; }
     public IAsyncRelayCommand<RecentGameViewModel> PlayCommand { get; }
-    [ObservableProperty] public partial Avalonia.Media.Imaging.Bitmap? Art { get; set; }
+    /// <summary>On the console (vs a recently played game that's only in the cloud).</summary>
+    public bool IsInstalled { get; }
+    /// <summary>The same game in the cloud library, if it's there: a cloud badge and "Play in the cloud".</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCloud), nameof(ShowCloudButton))] public partial CloudGameViewModel? Cloud { get; set; }
+    public bool HasCloud => Cloud is not null;
+    /// <summary>Installed and in the cloud: the tile has a small cloud button of its own.</summary>
+    public bool ShowCloudButton => IsInstalled && Cloud is not null;
+    public IRelayCommand<RecentGameViewModel>? PlayInCloudCommand { get; init; }
+    /// <summary>The art file, once there is one (the connecting screen opens on it).</summary>
+    public string? ArtPath { get; private set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasArt))] public partial Avalonia.Media.Imaging.Bitmap? Art { get; set; }
+    public bool HasArt => Art is not null;
 
-    private async Task Load(string path)
+    public async Task LoadAsync(string? path)
     {
+        if (path is null || path == ArtPath) return;
+        ArtPath = path;
         try
         {
             Art = await Task.Run(() => { using var f = File.OpenRead(path); return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 400); });
         }
-        catch { /* no art: the tile shows the name */ }
+        catch { /* no art: the tile shows its colour and name */ }
     }
 }
 
@@ -136,8 +161,8 @@ public sealed partial class ConsolesViewModel : ObservableObject
         _art = art;
         Stream = stream;
         Check = new ConnectionCheckViewModel(settings);
-        Check.RunningChanged += _ => { StartStreamCommand.NotifyCanExecuteChanged(); PlayGameCommand.NotifyCanExecuteChanged(); CheckConnectionCommand.NotifyCanExecuteChanged(); };
-        art.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { ShowGames(); ShowRecent(); NotifyController(); });
+        Check.RunningChanged += _ => { StartStreamCommand.NotifyCanExecuteChanged(); PlayGameCommand.NotifyCanExecuteChanged(); PlayInCloudCommand.NotifyCanExecuteChanged(); CheckConnectionCommand.NotifyCanExecuteChanged(); };
+        art.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { ShowGames(); NotifyController(); });
         settings.Changed += _ => NotifyController();
         // While streaming a console, keep "what's running" current (the header's game and its controller layout).
         _presence = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(30), Avalonia.Threading.DispatcherPriority.Background,
@@ -148,8 +173,8 @@ public sealed partial class ConsolesViewModel : ObservableObject
             var c = Consoles.FirstOrDefault(c => c.ServerId == id);
             if (c is not null && StartStreamCommand.CanExecute(c)) StartStreamCommand.Execute(c);
         };
-        stream.RunningChanged += _ => { SyncCards(); StartStreamCommand.NotifyCanExecuteChanged(); PlayGameCommand.NotifyCanExecuteChanged(); CheckConnectionCommand.NotifyCanExecuteChanged(); };
-        Consoles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRecentGames));
+        stream.RunningChanged += _ => { SyncCards(); StartStreamCommand.NotifyCanExecuteChanged(); PlayGameCommand.NotifyCanExecuteChanged(); PlayInCloudCommand.NotifyCanExecuteChanged(); CheckConnectionCommand.NotifyCanExecuteChanged(); };
+        Consoles.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(ShowYourGames)); OnPropertyChanged(nameof(HasConsoleChoice)); };
         stream.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(StreamViewModel.IsStreaming) or nameof(StreamViewModel.ServerId) or nameof(StreamViewModel.HasHero)) SyncCards();
@@ -208,18 +233,25 @@ public sealed partial class ConsolesViewModel : ObservableObject
     public bool HasError => Error.Length > 0;
     public bool IsEmpty => Loaded && !IsLoading && !HasError && Consoles.Count == 0;
 
-    /// <summary>Raised when the service says the sign-in is no longer valid.</summary>
+    /// <summary>Raised when the service says the sign-in is no longer valid (the account now says Reconnect).</summary>
     public event Action? SignInExpired;
+
+    /// <summary>Scroll to a section of the page: "pc" or "ps" (the Accounts page's shortcuts).</summary>
+    public event Action<string>? SectionRequested;
+    public void ShowSection(string section) => SectionRequested?.Invoke(section);
 
     [RelayCommand]
     public async Task RefreshAsync()
     {
-        if (IsLoading) return;
+        if (IsLoading || !_xbox.SignedIn) return;
         IsLoading = true;
         Error = "";
         try
         {
-            var list = await _xbox.GetConsolesAsync(_settings.Current);
+            IReadOnlyList<XboxConsole> list;
+            try { list = await _xbox.GetConsolesAsync(_settings.Current); }
+            // Turned down although it hadn't run out: new service tokens, once, before saying Reconnect.
+            catch (XboxApiException ex) when (ex.Status is 401 or 403 && _xbox.RetryAfterRefused(ex)) { list = await _xbox.GetConsolesAsync(_settings.Current); }
             Consoles.Clear();
             var last = _settings.Current.LastServerId;
             foreach (var c in list.OrderByDescending(c => c.ServerId == last).ThenBy(c => c.DeviceName))
@@ -232,12 +264,15 @@ public sealed partial class ConsolesViewModel : ObservableObject
             LastRefreshed = $"Updated {DateTime.Now:HH:mm}";
             Loaded = true;
             ShowGames();
-            _installedOn = null; // look again: games may have been installed or removed
-            ShowRecent();
+            _gamesFor.Clear(); // look again: games may have been installed or removed
+            _tiles.Clear();
+            if (_cloud is { Loaded: false, IsLoading: false } cloud) _ = cloud.RefreshAsync(); // its games show here too
+            ShowYourGamesFor(Consoles.FirstOrDefault(x => x.ServerId == GamesConsole?.ServerId) ?? PlayTarget());
             _ = _art.RefreshNowPlayingAsync(_settings.Current);
         }
         catch (XboxApiException ex) when (ex.Status is 401 or 403)
         {
+            _xbox.MarkExpired();
             SignInExpired?.Invoke();
         }
         catch (Exception ex)
@@ -263,6 +298,13 @@ public sealed partial class ConsolesViewModel : ObservableObject
         if (Notice == text) Notice = "";
     }
 
+    /// <summary>A result line from elsewhere (e.g. "Added to Steam. Restart Steam to see it.").</summary>
+    public void Say(string text) => ShowNotice(text, 9000);
+
+    /// <summary>After "Copy shortcut options" on a game tile.</summary>
+    public void ShowShortcutCopied(string game) =>
+        ShowNotice($"Copied the launch options for {game}. Add Vexel to Steam or Playnite and paste them into its launch options.", 9000);
+
     [RelayCommand]
     private async Task TurnOffAsync(ConsoleItemViewModel? c)
     {
@@ -285,72 +327,312 @@ public sealed partial class ConsolesViewModel : ObservableObject
         if (!Stream.IsRunning) await RefreshAsync();
     }
 
-    /// <summary>Recently played console games (with store ids): pick one to start it on the console and stream.</summary>
-    public ObservableCollection<RecentGameViewModel> RecentGames { get; } = [];
-    public bool HasRecentGames => RecentGames.Count > 0 && Consoles.Count > 0;
+    // ---- Your games: start a game installed on the console, then stream it ----------------------------------
+    /// <summary>The tiles under "Your games" for <see cref="GamesConsole"/> (the first few, or all of them).</summary>
+    public ObservableCollection<RecentGameViewModel> Games { get; } = [];
+    /// <summary>The console whose games are shown (the last used one to begin with; the chips switch it).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(GamesTitle))] public partial ConsoleItemViewModel? GamesConsole { get; set; }
+    public string GamesTitle => GamesConsole is { } c && HasConsoleChoice ? $"Your games on {c.Name}" : "Your games";
+    public bool ShowYourGames => Loaded && Consoles.Count > 0;
+    public bool HasConsoleChoice => Consoles.Count > 1;
+    partial void OnLoadedChanged(bool value) => OnPropertyChanged(nameof(ShowYourGames));
 
-    // What's installed on the console games start on (product and title ids); null until looked up.
-    private HashSet<string>? _installed;
-    private string? _installedOn;
+    /// <summary>"Looking for games…", or why there are none (remote features off, nothing installed).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGamesStatus))] public partial string GamesStatus { get; set; } = "";
+    public bool HasGamesStatus => GamesStatus.Length > 0;
+    [ObservableProperty] public partial bool IsGamesLoading { get; set; }
+    /// <summary>"Show all 37 games" when there are more than fit in a row or two.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMoreGames))] public partial string MoreGamesText { get; set; } = "";
+    public bool HasMoreGames => MoreGamesText.Length > 0;
+    private const int FirstGames = 12;
+    private bool _allGames;
 
-    private void ShowRecent()
+    // Each console's list once fetched (a refresh clears it), and which fetch is current.
+    private readonly Dictionary<string, IReadOnlyList<ConsoleGame>> _gamesFor = [];
+    private int _gamesAsk;
+
+    // ---- One library: cloud games alongside the console's, a filter (All / On console / Cloud) and search ----
+    private CloudViewModel? _cloud;
+    // What FillGames last showed, so the filter and search can redo it; tiles are kept so art isn't loaded twice.
+    private ConsoleItemViewModel? _shownConsole;
+    private IReadOnlyList<ConsoleGame> _shownGames = [];
+    private readonly Dictionary<string, RecentGameViewModel> _tiles = [];
+
+    /// <summary>Recently played games that aren't on the console but are in the cloud (or, searching, cloud matches).</summary>
+    public ObservableCollection<RecentGameViewModel> CloudGames { get; } = [];
+    public bool HasCloudGames => CloudGames.Count > 0;
+    [ObservableProperty] public partial string CloudGamesTitle { get; set; } = "";
+    /// <summary>The cloud library is loaded: the filter row has something to filter.</summary>
+    public bool HasCloudLibrary => _cloud?.Catalogue.Count > 0;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FilterAll), nameof(FilterConsole), nameof(FilterCloud))] public partial LibraryFilter Filter { get; set; }
+    public bool FilterAll => Filter == LibraryFilter.All;
+    public bool FilterConsole => Filter == LibraryFilter.Console;
+    public bool FilterCloud => Filter == LibraryFilter.Cloud;
+    partial void OnFilterChanged(LibraryFilter value) => RebuildLibrary();
+    [RelayCommand] private void SetFilter(string mode) => Filter = Enum.TryParse<LibraryFilter>(mode, out var f) ? f : LibraryFilter.All;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsSearching))] public partial string Search { get; set; } = "";
+    public bool IsSearching => Search.Trim().Length > 0;
+    partial void OnSearchChanged(string value) => RebuildLibrary();
+    [RelayCommand] private void ClearSearch() => Search = "";
+    /// <summary>"No games match…" when the filter or search leaves nothing.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLibraryNote))] public partial string LibraryNote { get; set; } = "";
+    public bool HasLibraryNote => LibraryNote.Length > 0;
+
+    /// <summary>A console's games list was fetched: the Cloud page marks which of its games are installed.</summary>
+    public event Action? InstalledChanged;
+
+    /// <summary>The cloud library (Cloud page): its games appear here too, and here's installed games appear there.</summary>
+    public void UseCloud(CloudViewModel cloud)
     {
-        var target = PlayTarget();
-        if (target is not null && target.ServerId != _installedOn) { _installedOn = target.ServerId; _installed = null; _ = LoadInstalledAsync(target); }
-        // Only installed games: launching one that isn't just opens its Store page.
-        var items = _installed is null ? [] : _art.Items
-            .Where(a => !string.IsNullOrEmpty(a.ProductId) && (_installed.Contains(a.ProductId!) || _installed.Contains(a.TitleId)))
-            .Take(8).ToList();
-        if (items.Select(i => i.TitleId).SequenceEqual(RecentGames.Select(r => r.TitleId))) return;
-        RecentGames.Clear();
-        foreach (var a in items) RecentGames.Add(new RecentGameViewModel(a, PlayGameCommand));
-        OnPropertyChanged(nameof(HasRecentGames));
+        _cloud = cloud;
+        cloud.LibraryChanged += () => { OnPropertyChanged(nameof(HasCloudLibrary)); RebuildLibrary(); };
+        cloud.UseConsoles(this);
+        OnPropertyChanged(nameof(HasCloudLibrary));
     }
 
-    private async Task LoadInstalledAsync(ConsoleItemViewModel c)
+    /// <summary>Every console's installed games we know of, last used console first.</summary>
+    public InstalledIndex InstalledGames() =>
+        new(Consoles.Where(c => _gamesFor.ContainsKey(c.ServerId)).Select(c => (c.Name, _gamesFor[c.ServerId])));
+
+    /// <summary>Every console's installed games we know of (Home), last used console first; raises <see cref="InstalledChanged"/>.</summary>
+    public IEnumerable<(ConsoleItemViewModel Console, ConsoleGame Game)> KnownGames() =>
+        Consoles.Where(c => _gamesFor.ContainsKey(c.ServerId)).SelectMany(c => _gamesFor[c.ServerId].Select(g => (c, g)));
+
+    /// <summary>A game tile's art on disk (Home): the recently played art if we have it, else downloaded once.</summary>
+    public Task<string?> ArtFor(ConsoleGame g) => _art.TileArtAsync(g);
+
+    public string ServerIdOf(string consoleName) => Consoles.FirstOrDefault(c => c.Name == consoleName)?.ServerId ?? "";
+
+    /// <summary>From the Cloud page: start a game on the console it's installed on, and stream it.</summary>
+    public async Task PlayOnConsoleAsync(string serverId, ConsoleGame game)
+    {
+        if (Consoles.FirstOrDefault(c => c.ServerId == serverId) is not { } c) return;
+        string? art = null;
+        try { art = await _art.TileArtAsync(game); } catch { /* the connecting screen has other art */ }
+        await PlayOnAsync(c, game.ProductId, game.TitleId, game.Name, art);
+    }
+
+    private void SetGames(string serverId, IReadOnlyList<ConsoleGame> games)
+    {
+        _gamesFor[serverId] = games;
+        InstalledChanged?.Invoke();
+    }
+
+    /// <summary>Recently played: console title history first, then cloud history.</summary>
+    private IReadOnlyList<PlayedGame> RecentPlays() =>
+        [.. _art.Items.Select(i => new PlayedGame(i.TitleId, i.ProductId, i.Name)),
+         .. (_cloud?.RecentTitleIds ?? []).Select(id => new PlayedGame(id, null, ""))];
+
+    /// <summary>Fills "Your games" and the cloud row from the console's list, the cloud library, the filter and search.</summary>
+    private void RebuildLibrary()
+    {
+        var c = _shownConsole;
+        var cloud = _cloud?.Catalogue ?? CloudCatalogue.Empty;
+        var view = GameLibrary.Build(c is null ? [] : _shownGames, RecentPlays(), cloud, Filter, Search, maxCloudOnly: IsSearching ? 24 : 12);
+        var installed = _allGames || view.Searching ? view.Installed : view.Installed.Take(FirstGames).ToList();
+        MoreGamesText = installed.Count < view.Installed.Count ? $"Show all {view.Installed.Count} games" : "";
+
+        Games.Clear();
+        if (c is not null)
+            foreach (var e in installed)
+            {
+                var tile = TileFor(c, e.Game);
+                tile.Cloud = e.Cloud is null ? null : _cloud?.Tile(e.Cloud);
+                Games.Add(tile);
+            }
+
+        CloudGames.Clear();
+        foreach (var g in view.CloudOnly)
+            if (_cloud?.Tile(g) is { } vm) CloudGames.Add(CloudTileFor(vm));
+        CloudGamesTitle = view.Searching ? "In the cloud" : "Not installed? Play it in the cloud now";
+        OnPropertyChanged(nameof(HasCloudGames));
+
+        string q = Search.Trim();
+        LibraryNote = c is null || _shownGames.Count == 0 || Games.Count > 0 || CloudGames.Count > 0 ? ""
+            : q.Length > 0 ? $"No games match \u201c{q}\u201d."
+            : Filter == LibraryFilter.Cloud ? $"None of the games on {c.Name} are in the cloud library."
+            : "";
+    }
+
+    private RecentGameViewModel TileFor(ConsoleItemViewModel c, ConsoleGame g)
+    {
+        string key = c.ServerId + "|" + g.ProductId;
+        if (_tiles.TryGetValue(key, out var tile)) return tile;
+        tile = new RecentGameViewModel(g.Name, g.TitleId, g.ProductId, c.Name, PlayGameCommand) { PlayInCloudCommand = PlayInCloudCommand };
+        _tiles[key] = tile;
+        _ = LoadTileArtAsync(tile, g);
+        return tile;
+    }
+
+    private RecentGameViewModel CloudTileFor(CloudGameViewModel g)
+    {
+        string key = "cloud|" + g.Game.TitleId;
+        if (_tiles.TryGetValue(key, out var tile)) return tile;
+        tile = new RecentGameViewModel(g.Name, g.Game.TitleId, g.Game.ProductId, "", PlayGameCommand, installed: false)
+            { PlayInCloudCommand = PlayInCloudCommand, Cloud = g };
+        _tiles[key] = tile;
+        _ = LoadCloudArtAsync(tile, g.Game);
+        return tile;
+    }
+
+    /// <summary>Art for a cloud-only tile: what the art cache already has for it (played on a console once), else the cloud's wide art.</summary>
+    private async Task LoadCloudArtAsync(RecentGameViewModel tile, CloudGame g)
     {
         try
         {
-            var apps = await _xbox.Control.GetInstalledAsync(await _xbox.ControlIdAsync(c.ServerId, c.Name));
-            _installed = apps.SelectMany(a => new[] { a.ProductId, a.TitleId }).Where(x => x.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var have = _art.Items.FirstOrDefault(i => string.Equals(i.ProductId, g.ProductId, StringComparison.OrdinalIgnoreCase));
+            await tile.LoadAsync(have?.Path ?? (_cloud is null ? null : await _cloud.Library.ArtAsync(g, hero: true)));
         }
-        catch { _installedOn = null; return; } // remote features off: no row
-        Avalonia.Threading.Dispatcher.UIThread.Post(ShowRecent);
+        catch { /* plain tile */ }
+    }
+
+    /// <summary>Stream the cloud version of a game (the same as choosing it on the Cloud page).</summary>
+    [RelayCommand(CanExecute = nameof(CanPlayGame))]
+    private void PlayInCloud(RecentGameViewModel? game)
+    {
+        if (game?.Cloud is { } g && g.StreamCommand.CanExecute(g)) g.StreamCommand.Execute(g);
+    }
+
+    [RelayCommand]
+    private void ShowGamesOn(ConsoleItemViewModel? c)
+    {
+        if (c is null || c == GamesConsole) return;
+        _allGames = false;
+        ShowYourGamesFor(c);
+    }
+
+    [RelayCommand]
+    private void ShowAllGames()
+    {
+        _allGames = true;
+        if (GamesConsole is { } c && _gamesFor.TryGetValue(c.ServerId, out var list)) FillGames(c, list);
+    }
+
+    private async void ShowYourGamesFor(ConsoleItemViewModel? c)
+    {
+        foreach (var x in Consoles) x.IsGamesTarget = x == c;
+        GamesConsole = c;
+        if (c is null) { _shownConsole = null; _shownGames = []; RebuildLibrary(); GamesStatus = ""; MoreGamesText = ""; return; }
+        if (_gamesFor.TryGetValue(c.ServerId, out var known)) { GamesStatus = known.Count == 0 ? $"No games installed on {c.Name}." : ""; FillGames(c, known); return; }
+
+        int ask = ++_gamesAsk;
+        _shownConsole = c; _shownGames = []; RebuildLibrary(); MoreGamesText = "";
+        IsGamesLoading = true;
+        GamesStatus = $"Looking for games on {c.Name}…";
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            var games = await _xbox.GetConsoleGamesAsync(c.ServerId, c.Name, _settings.Current, cts.Token);
+            if (ask != _gamesAsk) return;
+            SetGames(c.ServerId, games);
+            GamesStatus = games.Count == 0 ? $"No games installed on {c.Name}." : "";
+            FillGames(c, games);
+        }
+        catch (Exception ex)
+        {
+            if (ask != _gamesAsk) return;
+            GamesStatus = ex is ConsoleCommandException { Code: "RemoteManagementDisabled" } || (ex is XboxApiException { Status: 404 } && ex is not ConsoleCommandException)
+                ? $"To start games from here, turn on remote features on {c.Name}: Settings › Devices & connections › Remote features."
+                : $"Couldn't see the games on {c.Name}: {Plain(ex)}";
+        }
+        finally { if (ask == _gamesAsk) IsGamesLoading = false; }
+    }
+
+    private void FillGames(ConsoleItemViewModel c, IReadOnlyList<ConsoleGame> games)
+    {
+        _shownConsole = c;
+        _shownGames = games;
+        RebuildLibrary();
+    }
+
+    private async Task LoadTileArtAsync(RecentGameViewModel tile, ConsoleGame g)
+    {
+        try { await tile.LoadAsync(await _art.TileArtAsync(g)); } catch { /* plain tile */ }
+    }
+
+    /// <summary>XSTREAM_DEMO_GAMES=1|remote-off|starting|cloud|search:text (testing): sample consoles and games, no network; nothing is started.</summary>
+    public void DemoGames(string mode)
+    {
+        Consoles.Clear();
+        Consoles.Add(new ConsoleItemViewModel(new XboxConsole("Living Room", "F4000ABC0001", "ConnectedStandby", "XboxSeriesX", false, false), true, StartStreamCommand));
+        Consoles.Add(new ConsoleItemViewModel(new XboxConsole("Bedroom", "F4000ABC0002", "On", "XboxSeriesS", false, false), false, StartStreamCommand));
+        Loaded = true;
+        OnPropertyChanged(nameof(ShowYourGames)); OnPropertyChanged(nameof(HasConsoleChoice)); OnPropertyChanged(nameof(GamesTitle));
+        var c = Consoles[0];
+        foreach (var x in Consoles) x.IsGamesTarget = x == c;
+        GamesConsole = c;
+        OnPropertyChanged(nameof(GamesTitle));
+        if (mode == "remote-off")
+        {
+            GamesStatus = $"To start games from here, turn on remote features on {c.Name}: Settings › Devices & connections › Remote features.";
+            return;
+        }
+        string[] names = ["Forza Horizon 5", "Halo Infinite", "Starfield", "Sea of Thieves", "Minecraft", "Microsoft Flight Simulator",
+            "Gears 5", "Hi-Fi Rush", "Grounded", "Ori and the Will of the Wisps", "Pentiment", "Psychonauts 2", "Age of Empires II", "Halo MCC"];
+        var games = names.Select((n, i) => new ConsoleGame((1000 + i).ToString(), $"9DEMO{i:D7}", n, null, null)).ToList();
+        // A sample cloud library too: some of these games are in it, and some recently played ones aren't installed.
+        _cloud?.Demo();
+        SetGames(c.ServerId, games);
+        // "cloud": the Cloud filter; "search:halo": that search.
+        if (mode == "cloud") Filter = LibraryFilter.Cloud;
+        if (mode.StartsWith("search:")) Search = mode["search:".Length..];
+        FillGames(c, games);
+        if (mode == "starting") Stream.Demo("starting", c.ServerId, c.Name);
     }
 
     private ConsoleItemViewModel? PlayTarget() =>
         Consoles.FirstOrDefault(x => x.IsLastUsed && x.CanWake) ?? Consoles.FirstOrDefault(x => x.CanWake) ?? Consoles.FirstOrDefault();
 
-    /// <summary>Start the game on the last used console (waking it), then stream it.</summary>
+    /// <summary>Start the game on the console whose games are shown (waking it), then stream it.</summary>
     [RelayCommand(CanExecute = nameof(CanPlayGame))]
     private async Task PlayGameAsync(RecentGameViewModel? game)
     {
-        var c = PlayTarget();
-        if (game?.ProductId is null || c is null || Stream.IsRunning) return;
-        await PlayOnAsync(c, game.ProductId, game.TitleId, game.Name);
+        if (game is { IsInstalled: false }) { PlayInCloud(game); return; }
+        var c = GamesConsole ?? PlayTarget();
+        if (game is null || c is null || Stream.IsRunning) return;
+        await PlayOnAsync(c, game.ProductId, game.TitleId, game.Name, game.ArtPath);
     }
 
     private bool CanPlayGame(RecentGameViewModel? game) => !Stream.IsRunning && !Check.IsRunning;
 
-    /// <summary>Launch by store id, then stream (the stream wakes the console if needed; the game opens as it connects).</summary>
-    public async Task PlayOnAsync(ConsoleItemViewModel c, string productId, string titleId, string name)
+    /// <summary>
+    /// Starts the stream straight away (its connecting screen says "Starting the game on…" and wakes the console)
+    /// and, alongside it, wakes the console through remote control, waits for it, and starts the game. If the game
+    /// can't be started the stream carries on to the console's Home, and the connecting screen and a notice say why.
+    /// </summary>
+    public async Task PlayOnAsync(ConsoleItemViewModel c, string productId, string titleId, string name, string? artPath = null)
     {
+        if (Stream.IsRunning) return;
+        _settings.Update(s => s with { LastServerId = c.ServerId });
+        var art = _art.StartingWith(titleId);
+        if (artPath is not null && art.FirstOrDefault()?.Path != artPath) art = [new GameArt(name, artPath, titleId), .. art.Where(a => a.Path != artPath)];
+        Stream.Art = art;
+        Stream.Start(c, _settings.Current.Profile, name);
+        if (!Stream.IsRunning) return;
+
+        // Stop trying if the stream is cancelled while the console wakes: a game nobody's watching shouldn't start.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        void Stopped(bool running) { if (!running) cts.Cancel(); }
+        Stream.RunningChanged += Stopped;
         try
         {
-            if (!c.IsOn)
-            {
-                // Asleep: wake it first, so the launch has somewhere to go.
-                try { await _xbox.Control.WakeAsync(await _xbox.ControlIdAsync(c.ServerId, c.Name)); } catch { /* the stream wakes it too */ }
-                await Task.Delay(5000);
-            }
-            await _xbox.LaunchAsync(c.ServerId, c.Name, productId);
-            ShowNotice($"Starting {name} on {c.Name}…");
+            await _xbox.StartGameAsync(c.ServerId, c.Name, productId, cts.Token);
         }
-        catch (Exception ex) { ShowNotice($"Couldn't start {name}: {PlayerSession.Friendly(ex)}. Streaming the console instead.", 9000); }
-        _settings.Update(s => s with { LastServerId = c.ServerId });
-        Stream.Art = _art.StartingWith(titleId);
-        if (!Stream.IsRunning) Stream.Start(c, _settings.Current.Profile);
+        catch (OperationCanceledException) when (!Stream.IsRunning) { }
+        catch (Exception ex)
+        {
+            string why = $"Couldn't start {name}: {Plain(ex)}";
+            if (Stream.IsRunning && Stream.ServerId == c.ServerId) Stream.GameProblem = why + " Streaming the console's Home instead.";
+            ShowNotice(why, 12000);
+        }
+        finally { Stream.RunningChanged -= Stopped; }
     }
+
+    /// <summary>Remote-control errors are already plain; everything else goes through the stream's wording.</summary>
+    private static string Plain(Exception ex) =>
+        (ex is ConsoleCommandException ? ex.Message : PlayerSession.Friendly(ex)).TrimEnd('.') + ".";
 
     /// <summary>
     /// Card art: the game running now goes on the console that's on (presence is per account, so with several
@@ -434,8 +716,10 @@ public sealed partial class ConsolesViewModel : ObservableObject
         if (Find(a.Console) is not { } c) return a.Console is null ? "No consoles on this account" : $"No console called \"{a.Console}\"";
         if (a.GameProductId is { } product)
         {
+            // Its name and art from the list we already have, if any (else "your game"; the console still starts it).
+            var listed = _gamesFor.TryGetValue(c.ServerId, out var gs) ? gs.FirstOrDefault(g => g.ProductId.Equals(product, StringComparison.OrdinalIgnoreCase)) : null;
             var known = _art.Items.FirstOrDefault(i => string.Equals(i.ProductId, product, StringComparison.OrdinalIgnoreCase));
-            await PlayOnAsync(c, product, known?.TitleId ?? "", known?.Name ?? "the game");
+            await PlayOnAsync(c, product, listed?.TitleId ?? known?.TitleId ?? "", listed?.Name ?? known?.Name ?? "your game", known?.Path);
         }
         else if (StartStreamCommand.CanExecute(c)) StartStreamCommand.Execute(c);
         return null;

@@ -1,0 +1,154 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XStream.App.ViewModels"
+             x:Class="XStream.App.Views.PcSetupView"
+             x:DataType="vm:PcSetupViewModel">
+  <!-- PC setup: a section of the Devices page (no page title of its own; the host page scrolls). -->
+  <UserControl.Styles>
+    <Style Selector="TextBlock.pin">
+      <Setter Property="FontSize" Value="54" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="LetterSpacing" Value="14" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" /><Setter Property="FontFamily" Value="Menlo, Consolas, monospace" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="16">
+    <!-- Section heading -->
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="h2" Text="Gaming PCs" />
+        <TextBlock Classes="caption" TextWrapping="Wrap"
+                   Text="PCs running Sunshine. Pair once with a PIN; their games then show up on Home." />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <Button Classes="ghost" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsSearching}" ToolTip.Tip="Look for PCs on this network">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Data="{StaticResource Icon.Refresh}" />
+            <TextBlock Text="Search" />
+          </StackPanel>
+        </Button>
+        <Button Classes="primary" Command="{Binding ShowAddCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Data="{StaticResource Icon.Pc}" />
+            <TextBlock Text="Add PC" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Add by address -->
+    <Border Classes="card" IsVisible="{Binding IsAdding}" Padding="18">
+      <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto">
+        <TextBlock Grid.ColumnSpan="3" Classes="caption" Margin="0,0,0,10" TextWrapping="Wrap"
+                   Text="The PC's IP address or name, as Sunshine shows it (for example 192.168.1.20). It must be on, with Sunshine running." />
+        <TextBox Grid.Row="1" Text="{Binding NewAddress}" Watermark="192.168.1.20" />
+        <Button Grid.Row="1" Grid.Column="1" Classes="primary" Content="Add" Margin="10,0,0,0" Command="{Binding AddCommand}" IsDefault="True" />
+        <Button Grid.Row="1" Grid.Column="2" Classes="ghost" Content="Cancel" Margin="8,0,0,0" Command="{Binding CancelAddCommand}" />
+      </Grid>
+    </Border>
+
+    <!-- Pairing: the PIN to type into Sunshine's web page -->
+    <Border Classes="card" IsVisible="{Binding IsPairing}" BorderBrush="#803DDC97" Padding="26">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Spacing="2" VerticalAlignment="Center" Margin="0,0,30,0">
+          <TextBlock Classes="label" Text="PIN" />
+          <TextBlock Classes="pin" Text="{Binding Pin}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+          <TextBlock Classes="h2"><Run Text="Pair with " /><Run Text="{Binding PairingName}" /></TextBlock>
+          <TextBlock Classes="muted" TextWrapping="Wrap"
+                     Text="On the PC, open Sunshine's web page (https://localhost:47990), go to PIN, and type this number. Give the device a name you'll recognise." />
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+            <Ellipse Classes="dot good pulse" VerticalAlignment="Center" />
+            <TextBlock Classes="caption" Text="{Binding PairingStep}" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+        <Button Grid.Column="2" Classes="ghost" Content="Cancel" VerticalAlignment="Center" Command="{Binding CancelPairCommand}" />
+      </Grid>
+    </Border>
+
+    <Border Classes="banner good" IsVisible="{Binding HasNotice}">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <PathIcon Data="{StaticResource Icon.Pc}" Foreground="{StaticResource Accent}" Width="15" Height="15" />
+        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+    <Border Classes="banner bad" IsVisible="{Binding HasError}">
+      <Grid ColumnDefinitions="Auto,*">
+        <PathIcon Data="{StaticResource Icon.Alert}" Foreground="{StaticResource Bad}" Width="16" Height="16" Margin="0,0,10,0" />
+        <TextBlock Grid.Column="1" Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <StackPanel Spacing="10" IsVisible="{Binding IsSearching}">
+      <ProgressBar IsIndeterminate="True" HorizontalAlignment="Stretch" Height="3" MinHeight="3" />
+      <TextBlock Classes="caption" Text="Looking for PCs on this network…" />
+    </StackPanel>
+
+    <!-- None yet -->
+    <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="28">
+      <StackPanel Spacing="10" HorizontalAlignment="Center" MaxWidth="520">
+        <Border Width="56" Height="56" CornerRadius="16" Background="{StaticResource Surface2}" HorizontalAlignment="Center">
+          <PathIcon Data="{StaticResource Icon.Pc}" Width="24" Height="24" Foreground="{StaticResource Muted}" />
+        </Border>
+        <TextBlock FontSize="15" FontWeight="SemiBold" Text="No PCs found yet" HorizontalAlignment="Center" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center"
+                   Text="Install Sunshine on your gaming PC (free, from lizardbyte.dev) and start it. PCs on this network show up here by themselves; otherwise use Add PC with its address." />
+      </StackPanel>
+    </Border>
+
+    <!-- PC cards -->
+    <ItemsControl ItemsSource="{Binding Hosts}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><WrapPanel ItemSpacing="16" LineSpacing="16" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:PcHostViewModel">
+          <Border Classes="card" Width="300" Padding="20">
+            <StackPanel Spacing="14">
+              <Grid ColumnDefinitions="Auto,*">
+                <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource Surface2}" Margin="0,0,14,0">
+                  <PathIcon Data="{StaticResource Icon.Pc}" Width="22" Height="22" Foreground="{StaticResource Muted}" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="h2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="caption" Text="{Binding Address}" />
+                </StackPanel>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Ellipse Classes="dot" VerticalAlignment="Center" Classes.on="{Binding IsOnline}" Classes.sleep="{Binding !IsOnline}" />
+                <TextBlock FontSize="13" Text="{Binding StatusText}" TextWrapping="Wrap" Width="240" />
+              </StackPanel>
+              <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding !IsPaired}"
+                      IsEnabled="{Binding IsOnline}"
+                      Command="{Binding $parent[ItemsControl].((vm:PcSetupViewModel)DataContext).PairCommand}" CommandParameter="{Binding}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <PathIcon Data="{StaticResource Icon.Together}" />
+                  <TextBlock Text="Pair" />
+                </StackPanel>
+              </Button>
+              <Button Classes="danger" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding CanQuit}"
+                      Command="{Binding $parent[ItemsControl].((vm:PcSetupViewModel)DataContext).QuitCommand}" CommandParameter="{Binding}"
+                      ToolTip.Tip="Close the running app on the PC">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <PathIcon Data="{StaticResource Icon.Power}" />
+                  <TextBlock Text="{Binding QuitText}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Button>
+              <Grid ColumnDefinitions="*,8,*">
+                <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding IsPaired}"
+                        Command="{Binding $parent[ItemsControl].((vm:PcSetupViewModel)DataContext).UnpairCommand}" CommandParameter="{Binding}"
+                        ToolTip.Tip="Forget the pairing on both sides">
+                  <TextBlock Text="Unpair" FontSize="13" />
+                </Button>
+                <Button Grid.Column="2" Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Command="{Binding $parent[ItemsControl].((vm:PcSetupViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}"
+                        ToolTip.Tip="Remove this PC from Vexel">
+                  <TextBlock Text="Remove" FontSize="13" />
+                </Button>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

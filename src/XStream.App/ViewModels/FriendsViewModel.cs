@@ -181,7 +181,8 @@ public sealed partial class FriendsViewModel : ObservableObject
 
     public async Task RefreshAsync(bool force)
     {
-        if (IsFriendsTab) await LoadFriendsAsync(force);
+        if (IsMessagesTab) await LoadMessagesAsync(force);
+        else if (IsFriendsTab) await LoadFriendsAsync(force);
         else if (SelectedGame is { } g) await LoadAchievementsAsync(g, force);
         else await LoadGamesAsync(force);
     }
@@ -190,6 +191,7 @@ public sealed partial class FriendsViewModel : ObservableObject
     public bool Back()
     {
         if (ShowGame) { CloseGame(); return true; }
+        if (ShowConversation) { CloseConversation(); return true; }
         return false;
     }
 
@@ -313,6 +315,7 @@ public sealed partial class FriendsViewModel : ObservableObject
         _achievements.Clear();
         _pictures.Clear();
         FriendsLoaded = GamesLoaded = false;
+        ForgetMessages();
         Tab = "Friends";
     }
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Finishes a release the GitHub workflow drafted: downloads the Vexel.exe it built (signed by SignPath when
-# that's set up), signs latest.json for it with your release key (and latest-mac.json for Vexel-mac.zip),
+# that's set up), signs latest.json for it with your release key (and latest-mac.json for Vexel-mac.zip,
+# latest-linux.json for Vexel-x86_64.AppImage),
 # uploads them, and publishes the release.
 # Only then does the auto-updater offer it.
 #   scripts/finish-release.sh v0.3.0
@@ -34,6 +35,15 @@ if gh release download "$TAG" --repo "$REPO" --pattern Vexel-mac.zip --dir "$WOR
   MANIFESTS+=("$WORK/latest-mac.json")
 else
   echo "Note: no Vexel-mac.zip on the $TAG draft (the mac job failed?): Macs won't be offered this version."
+fi
+
+# The Linux AppImage (from the workflow's linux job): latest-linux.json.
+if gh release download "$TAG" --repo "$REPO" --pattern Vexel-x86_64.AppImage --dir "$WORK" 2>/dev/null; then
+  LINUX_URL="https://github.com/$REPO/releases/download/$TAG/Vexel-x86_64.AppImage"
+  XSTREAM_RELEASE_NOTES="${XSTREAM_RELEASE_NOTES:-}" scripts/make-manifest.sh "$WORK/Vexel-x86_64.AppImage" "$VERSION" "$LINUX_URL" "$WORK/latest-linux.json"
+  MANIFESTS+=("$WORK/latest-linux.json")
+else
+  echo "Note: no Vexel-x86_64.AppImage on the $TAG draft (the linux job failed?): Linux won't be offered this version."
 fi
 
 echo "Uploading the update manifests and publishing $TAG..."

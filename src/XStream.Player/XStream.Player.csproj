@@ -6,6 +6,8 @@
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="2.88.9" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="2.88.9" />
+    <!-- Linux and the Steam Deck (libSkiaSharp.so; needs the system's fontconfig, which every desktop has). -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="2.88.9" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../XStream.Core/XStream.Core.csproj" />

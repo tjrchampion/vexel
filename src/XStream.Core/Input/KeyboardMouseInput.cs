@@ -124,6 +124,9 @@ public sealed class KeyboardMouseInput : IWindowInput
     /// <summary>Raised once (window thread) the first time keyboard and mouse are ready: tell the player to click.</summary>
     public event Action? Hint;
 
+    /// <summary>Whether a key (a <see cref="KeyNames"/> code) is held in the stream window now, whatever the mode (macro triggers). Any thread.</summary>
+    public bool IsKeyDown(int code) => (uint)code < KeyNames.CodeCount && Volatile.Read(ref _down[code]);
+
     /// <summary>The mouse is captured and keys drive the controller.</summary>
     public bool Captured => _captured;
 

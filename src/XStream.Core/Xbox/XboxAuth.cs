@@ -10,7 +10,13 @@ public sealed record XboxTokens(
     string MsaAccessToken, string MsaRefreshToken, DateTimeOffset MsaExpires,
     string? GsToken = null, string? StreamHost = null, DateTimeOffset GsExpires = default,
     // Xbox Cloud Gaming: the same login with offering xgpuweb (Game Pass) or xgpuwebf2p (free-to-play only).
-    string? CloudToken = null, string? CloudHost = null, DateTimeOffset CloudExpires = default, string? CloudOffering = null);
+    string? CloudToken = null, string? CloudHost = null, DateTimeOffset CloudExpires = default, string? CloudOffering = null)
+{
+    /// <summary>The account's gamertag, once known (the Accounts page and the sidebar show it).</summary>
+    public string? Gamertag { get; init; }
+    /// <summary>Microsoft said no to the saved sign-in (password changed, signed out everywhere, unused for months): Reconnect.</summary>
+    public bool Expired { get; init; }
+}
 
 /// <summary>
 /// Microsoft account -> Xbox Live -> streaming token chain, the same public flow Greenlight
@@ -23,39 +29,41 @@ public sealed class XboxAuth(HttpClient http)
     public const string ClientId = "1f907974-e22b-4810-a9de-d9647380c97e";
     private const string Scope = "xboxlive.signin openid profile offline_access";
 
+    /// <summary>The device-code flow's endpoints (see <see cref="Accounts.DeviceFlow"/>).</summary>
+    public static readonly Accounts.DeviceFlowEndpoints Endpoints = new(
+        "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
+        "https://login.microsoftonline.com/consumers/oauth2/v2.0/token", ClientId, Scope);
+
     public async Task<DeviceCodePrompt> StartDeviceCodeAsync(CancellationToken ct = default)
     {
-        var res = await http.PostAsync("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
-            Form(("client_id", ClientId), ("scope", Scope)), ct);
-        var j = await ReadJson(res, ct);
-        return new DeviceCodePrompt(j["user_code"]!.GetValue<string>(), j["verification_uri"]!.GetValue<string>(),
-            j["device_code"]!.GetValue<string>(), j["interval"]?.GetValue<int>() ?? 5, j["expires_in"]?.GetValue<int>() ?? 900);
+        var a = await new Accounts.DeviceFlow(http, Endpoints).StartAsync(ct);
+        return new DeviceCodePrompt(a.UserCode, a.VerificationUri, a.DeviceCode, a.IntervalSec, (int)Math.Max(1, (a.Expires - DateTimeOffset.UtcNow).TotalSeconds));
     }
 
+    /// <summary>Waits for the code to be approved (the phone sign-in): the account tokens.</summary>
     public async Task<XboxTokens> PollDeviceCodeAsync(DeviceCodePrompt prompt, CancellationToken ct = default)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(prompt.ExpiresInSec);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(prompt.IntervalSec), ct);
-            var res = await http.PostAsync("https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
-                Form(("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("client_id", ClientId),
-                     ("device_code", prompt.DeviceCode)), ct);
-            if (res.IsSuccessStatusCode) return MsaFrom(await ReadJson(res, ct));
-            var err = await ReadJson(res, ct, throwOnError: false);
-            var code = err["error"]?.GetValue<string>();
-            if (code is "authorization_pending") continue;
-            if (code is "slow_down") { await Task.Delay(5_000, ct); continue; }
-            throw new XboxApiException($"Sign-in failed: {code}", (int)res.StatusCode);
-        }
-        throw new TimeoutException("Sign-in code expired");
+        var auth = new Accounts.DeviceAuthorization(prompt.UserCode, prompt.VerificationUri, null, prompt.DeviceCode, prompt.IntervalSec,
+            DateTimeOffset.UtcNow.AddSeconds(prompt.ExpiresInSec));
+        return MsaFrom(await new Accounts.DeviceFlow(http, Endpoints).PollAsync(auth, ct));
     }
 
+    /// <summary>
+    /// A new account token from the refresh token. Microsoft saying the sign-in itself is no longer good (invalid_grant,
+    /// interaction_required) is a <see cref="SignInExpiredException"/>; a network problem is just an error.
+    /// </summary>
     public async Task<XboxTokens> RefreshAsync(XboxTokens t, CancellationToken ct = default)
     {
         var res = await http.PostAsync("https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
             Form(("client_id", ClientId), ("grant_type", "refresh_token"), ("refresh_token", t.MsaRefreshToken), ("scope", Scope)), ct);
-        return MsaFrom(await ReadJson(res, ct));
+        if (!res.IsSuccessStatusCode)
+        {
+            var err = await ReadJson(res, ct, throwOnError: false);
+            if (err["error"]?.GetValue<string>() is "invalid_grant" or "interaction_required" or "consent_required")
+                throw new SignInExpiredException("Your Xbox sign-in has expired. Reconnect your Microsoft account.");
+            throw new XboxApiException($"Couldn't refresh the Xbox sign-in: HTTP {(int)res.StatusCode}", (int)res.StatusCode);
+        }
+        return MsaFrom(await ReadJson(res, ct)) with { Gamertag = t.Gamertag };
     }
 
     /// <summary>
@@ -163,7 +171,10 @@ public sealed class XboxAuth(HttpClient http)
     }
 }
 
-public sealed class XboxApiException(string message, int status) : Exception(message)
+public class XboxApiException(string message, int status) : Exception(message)
 {
     public int Status { get; } = status;
 }
+
+/// <summary>The saved Microsoft sign-in is no longer accepted: the account shows "Expired · Reconnect" (nothing else signs out).</summary>
+public sealed class SignInExpiredException(string message) : XboxApiException(message, 401);

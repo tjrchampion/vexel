@@ -55,9 +55,20 @@ public sealed class XboxSocial(HttpClient http, Func<CancellationToken, Task<(st
     /// </summary>
     public async Task<IReadOnlyList<Achievement>> GetAchievementsAsync(string titleId, string locale, bool unlockedOnly = false,
         CancellationToken ct = default) =>
-        ParseAchievements(await GetAsync(xuid =>
+        ParseAchievements(await GetAchievementsJsonAsync(titleId, locale, unlockedOnly, ct));
+
+    /// <summary>A game's whole list with the game's name as the service gives it (the stream menu's Achievements panel).</summary>
+    public async Task<(string? Game, IReadOnlyList<Achievement> List)> GetGameAchievementsAsync(string titleId, string locale,
+        CancellationToken ct = default)
+    {
+        var j = await GetAchievementsJsonAsync(titleId, locale, false, ct);
+        return (ParseTitleName(j), ParseAchievements(j));
+    }
+
+    private Task<JsonNode> GetAchievementsJsonAsync(string titleId, string locale, bool unlockedOnly, CancellationToken ct) =>
+        GetAsync(xuid =>
             $"https://achievements.xboxlive.com/users/xuid({xuid})/achievements?titleId={Uri.EscapeDataString(titleId)}&maxItems=1000"
-            + (unlockedOnly ? "&unlockedOnly=true" : ""), "2", locale, ct));
+            + (unlockedOnly ? "&unlockedOnly=true" : ""), "2", locale, ct);
 
     /// <summary>What this account is running right now on any device (for cloud streams: the game's Xbox title id).</summary>
     public async Task<string?> GetNowPlayingAnyDeviceAsync(CancellationToken ct = default) =>
@@ -169,9 +180,10 @@ public sealed class XboxSocial(HttpClient http, Func<CancellationToken, Task<(st
             string? icon = (x["mediaAssets"] as JsonArray ?? []).Where(m => Str(m?["type"]) is "Icon").Select(m => Str(m!["url"])).FirstOrDefault();
             // Progress toward a locked one ("80 / 100"), when it has a single counted requirement.
             int? cur = null, target = null;
+            // Not started yet: the service sends no current at all (null), which is 0 of the target.
             if (!unlocked && x["progression"]?["requirements"] is JsonArray { Count: 1 } req
-                && int.TryParse(Str(req[0]?["current"]), out var c) && int.TryParse(Str(req[0]?["target"]), out var tg) && tg > 1)
-                (cur, target) = (Math.Clamp(c, 0, tg), tg);
+                && int.TryParse(Str(req[0]?["target"]), out var tg) && tg > 1)
+                (cur, target) = (int.TryParse(Str(req[0]?["current"]), out var c) ? Math.Clamp(c, 0, tg) : 0, tg);
             list.Add(new Achievement(Str(x["id"]) ?? "", Str(x["name"]) ?? "", Str(x["description"]) ?? "",
                 Str(x["lockedDescription"]) ?? Str(x["description"]) ?? "", score, unlocked, unlocked ? at : null, Https(icon),
                 x["isSecret"]?.GetValue<bool>() == true, cur, target));
@@ -182,6 +194,10 @@ public sealed class XboxSocial(HttpClient http, Func<CancellationToken, Task<(st
             .ThenBy(a => a.Gamerscore)
             .ToList();
     }
+
+    /// <summary>The game's name from an achievements reply (each achievement names its title), or null.</summary>
+    public static string? ParseTitleName(JsonNode j) =>
+        (j["achievements"] as JsonArray ?? []).Select(x => Str((x?["titleAssociations"] as JsonArray)?.FirstOrDefault()?["name"])).FirstOrDefault(n => n is not null);
 
     /// <summary>The title running on any of the account's devices (console first), skipping Home and background apps.</summary>
     public static string? ParsePresenceAnyDevice(JsonNode j)

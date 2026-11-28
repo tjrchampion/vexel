@@ -21,9 +21,11 @@ Vexel streams your Xbox console over your home network. It's built for playing w
 
 ## Features
 
-- **Play together:** a friend at another house joins your stream. They see the picture, hear the game, and their controller becomes Player 2 on your console, like Steam Remote Play Together. They need Vexel, not Game Pass or an Xbox. [How it works](#play-together)
+- **Play together:** a friend at another house joins your stream. They see the picture, hear the game, and their controller becomes Player 2 on your console, like Steam Remote Play Together. Talk to each other with built-in voice chat. They need Vexel, not Game Pass or an Xbox. [How it works](#play-together)
 - **Your console and the cloud:** stream your own Xbox, or play **Xbox Cloud Gaming** games with Game Pass Ultimate, no console needed. Both get the same player, menu and controls.
 - **Controller-first:** full screen on handhelds, D-pad navigation everywhere, and controller and connection status at a glance.
+- **Couch mode:** a full-screen layout for the TV with big rows and big text, made for a controller. It opens by itself from Steam Big Picture and the Steam Deck's Game Mode. [More](#couch-mode)
+- **Add to Steam:** one button puts Vexel in your Steam library, with artwork. Consoles and games can have their own tiles that go straight into a stream.
 - **Your games, front and centre:** each console card shows the game running on it (or your last played game), and the connecting screen fills the display with art from your library.
 - **In-game stream menu:** hold <kbd>View</kbd> + <kbd>Menu</kbd> (or tap the screen) to change bitrate, picture, clarity, volume, rumble and microphone without leaving the game. It has four tabs (**Game**, **Picture**, **Sound & controls** and **Stream**) switched with <kbd>LB</kbd> / <kbd>RB</kbd> (<kbd>Tab</kbd> or <kbd>Q</kbd> / <kbd>E</kbd> on a keyboard), with **Disconnect** along the bottom.
 - **Stable streaming:**
@@ -50,18 +52,32 @@ Vexel streams your Xbox console over your home network. It's built for playing w
 - **Stats on screen:** F3 (or the stream menu) shows a one-line readout; press again for a detailed panel with where the delay goes, the network, the picture, the controller and the last minute as a graph.
 - **Play from anywhere:** at home or away. Vexel finds a direct path to your console over the internet, and shows which route it's using.
 - **Type on the console:** type with a keyboard, or the touch keyboard on a handheld, and the text goes straight into the console's text box (search, sign-ins, messages), updating as you type.
-- **Console control:** turn your Xbox off or restart it from its card, or end a stream with "End and turn off Xbox". Pick a recent game under **Jump back in** to start it on the console and stream it as it opens.
+- **Console control:** turn your Xbox off or restart it from its card, or end a stream with "End and turn off Xbox".
+- **Start a game from Vexel:** **Your games** on the Consoles page lists the games installed on your console, the ones you played last first. Pick one and Vexel wakes the console, starts the game and opens the stream as it loads. With more than one console, choose whose games to show. Needs remote features on the console. Right-click a game to copy a shortcut that goes straight into it.
+- **One library, console and cloud:** games under **Your games** that are also in the cloud get a **Cloud** button, so you can stream them without waking the console. Recently played games that aren't installed show below, ready to play in the cloud. Filter by **All**, **On console** or **Cloud**, and search both at once. On the Cloud page, games installed on one of your consoles say so ("On Living Room") with **Play on console**.
 - **Picks up after sleep:** put a handheld to sleep mid-game and the stream reconnects by itself when it wakes, once Wi-Fi is back.
 - **Instant replay:** keep the last 30 seconds and save them as an MP4 clip (F10, or the stream menu). Off by default.
+- **Clips:** the **Clips** page shows your screenshots, clips and achievement clips, newest first and grouped by game, with All / Screenshots / Clips / Achievements filters. Open one to see it full size or play a clip, trim a clip into a shorter copy (no re-encoding, so it's instant), or show, copy, rename or delete it. Works with a controller ([screenshot](docs/screenshots/clips-page.png)).
+- **Go live:** broadcast your stream to **Twitch**, **YouTube** or any RTMP(S) server from the stream menu (**Stream** tab), with a small LIVE badge while you're on air. The console's own video goes out as it is, without re-encoding, so it adds no lag and almost no work for your device; game sound goes too. It reconnects by itself if the connection drops. [How it works](#go-live)
 - **Keyboard and mouse:** play without a controller. WASD and the mouse drive the sticks, clicks are the triggers, and every key can be changed on the Mapping page. On by default when no controller is connected; click the picture to start. Mouse sensitivity changes live from the stream menu.
   - **Real keyboard and mouse (experimental):** for games and apps that support them (Edge, Flight Simulator, Halo…), keys and the mouse reach the console as a real keyboard and mouse. Tap Esc for the game; hold Esc for Vexel's menu.
 - **Your controller, your layout:** the **Mapping** page shows your games with their art and a picture of the controller: click a button to change what it does. Give each game its own layout and Vexel switches to it by itself when that game starts, even mid-stream. Elite / DualSense Edge back paddles, and gyro aiming on a DualSense, DualShock 4 or Switch Pro controller. Make any button (triggers too) **turbo** (presses repeatedly while held, 2 to 20 times a second) or **toggle** (tap to hold, tap again to let go); keys get it too when you play with keyboard and mouse. Each game can also have its own keyboard and mouse (real keyboard and mouse for Edge, Flight Simulator or Halo, controller emulation everywhere else), mouse speed and picture (Enhance, Clarity), switched with the game.
 
   <img src="docs/screenshots/mapping-turbo.png" width="860" alt="The Mapping page: a game with turbo and toggle buttons tagged on the controller, the Normal / Turbo / Toggle choice, and its own keyboard, mouse and picture settings" />
+  - **Sticks and triggers:** set each stick's deadzone, where full speed starts, its response curve (Linear, Smooth, Aggressive or your own) and an anti-deadzone to get past the game's own deadzone; a trigger deadzone and hair trigger (any pull is a full pull). Connect a controller and the Mapping page shows your stick and what the console gets, live.
+  - **Macros:** one press plays a short sequence ("A, wait 50 ms, B"), started by a back paddle, a button combo or a key. Type it, build it from buttons, or record it from your controller. Press again to stop; up to 10 seconds; it waits while the stream menu is open.
+  - Sticks, macros and touch controls can be set per game too, or left as "Same as all games".
+
+  <img src="docs/screenshots/mapping-sticks.png" width="860" alt="The Mapping page: stick deadzones and response curve with a live preview of the stick, hair trigger, and a list of macros with one being made" />
+- **Touch controls:** on a touchscreen handheld or tablet with no controller, two sticks, A B X Y, bumpers, triggers, the D-pad and View / Xbox / Menu appear over the stream when you touch the screen (or always, or never). Set their size and opacity on the Mapping page; tap anywhere else for the stream menu.
+
+  <img src="docs/screenshots/touch-controls.png" width="860" alt="On-screen touch controls over the stream: left stick pushed up and right, A and RT pressed" />
 - **Launch shortcuts:** add Vexel to Steam, Armoury Crate or Playnite with `--stream` and go straight into a stream (see [Shortcuts](#shortcuts)).
 - **Party chat and Discord:** your mic goes to the console, so Xbox party chat works, and so does Discord voice moved to the Xbox (Discord app: join a voice channel, then Transfer to Xbox). F9 or a controller button (a back paddle suits it) mutes, or is held to talk with push to talk. The stream menu mutes the mic while open, and a small icon shows when you're muted or talking. Pick the microphone and test its level in Settings. **Party & Discord chat…** in the stream menu opens the console's guide.
 - **Friends and achievements:** the **Friends** page shows who's online and what they're playing, and your games' achievements and gamerscore. Unlocks pop up while you stream.
+  - **Achievements in the stream menu:** **Achievements** on the Game tab shows the game you're playing: your gamerscore, how much is done, and every achievement with its icon, gamerscore, and when you unlocked it or how far along you are (34 / 50). The closest to unlocking come first; hide the ones you've already got. Secret ones keep their description hidden until you unlock them. The menu also shows what's next ("Next: Road Trip · 34/50") ([screenshot](docs/screenshots/achievements-panel.png)).
   - **Achievement clips:** when you unlock an achievement, Vexel saves a 25-second clip of the moment (20 seconds before, 5 after) to Videos › Vexel, named after the achievement. On by default for console streams; turn it off in Settings.
+- **Messages without leaving the game:** when a friend sends you an Xbox message, it pops up in a corner for a few seconds ("Sam: you on tonight?"). **Messages…** in the stream menu lists your conversations; open one to read it and reply with a quick reply (**On my way**, **5 minutes**…) or type your own. Game invites show there too, with **Accept on the console** (it opens the guide, where the invite is). Choose alerts from everyone, favourites only or nobody in Settings; the **Friends** page has a **Messages** tab, and the sidebar shows how many are unread ([screenshot](docs/screenshots/messages-panel.png)).
 - **Game audio, rumble and screenshots.**
 - **Made for the ROG Ally:**
   - runs the 120 Hz panel at the stream's 60 Hz
@@ -99,13 +115,13 @@ Vexel streams your Xbox console over your home network. It's built for playing w
   1. On the console, go to **Settings → Devices & connections → Remote features**.
   2. Turn on **Enable remote features**.
   3. Under **Power mode**, choose **Sleep**, so Vexel can wake the console.
-- **A Windows 10 or 11 PC or handheld** (x64), or **a Mac with Apple Silicon** (macOS 13 or later).
+- **A Windows 10 or 11 PC or handheld** (x64), **a Mac with Apple Silicon** (macOS 13 or later), or **a Linux PC or Steam Deck** (x64).
 - **A good home network.** The console on Ethernet and this device on 5 or 6 GHz Wi-Fi works best.
 
 ### Install (Windows)
 
-1. Download **Vexel.exe** from the [latest release](../../releases/latest).
-2. Run it. It's a single file with nothing to install. The first launch unpacks its video libraries, which takes a few seconds, behind a progress window.
+1. Download **Vexel-Setup.exe** from the [latest release](../../releases/latest) and run it. It installs Vexel for you only, so there's no admin prompt, adds it to the Start menu (and the desktop, if you tick the box), and you can remove it from **Settings › Apps** like any other app. Rather not install anything? Download **Vexel.exe** instead: it's the whole app in one file and runs from anywhere.
+2. Open Vexel. The first launch unpacks its video libraries, which takes a few seconds, behind a progress window.
 3. Sign in with your Microsoft account. Vexel shows a short code that you approve on your phone or computer, so your password never goes through Vexel.
 4. Pick your console and press **Stream**.
 
@@ -117,11 +133,41 @@ From then on, Vexel updates itself: new versions download in the background and 
 
 ### Install (Mac)
 
-1. Download **Vexel-mac.zip** from the [latest release](../../releases/latest) and open it.
-2. Drag **Vexel** to Applications.
+1. Download **Vexel.dmg** from the [latest release](../../releases/latest) and open it.
+2. Drag **Vexel** onto the **Applications** shortcut next to it.
 3. The first time, right-click Vexel and choose **Open**, then **Open** again. Vexel isn't notarized by Apple (that needs a paid Apple developer account), so macOS asks once.
 
 From then on Vexel updates itself, like the Windows version: new versions download in the background, are checked against Vexel's signature, and install when you restart. Updates don't bring the macOS prompt back.
+
+### Install (Linux / Steam Deck)
+
+1. Download **Vexel-x86_64.AppImage** from the [latest release](../../releases/latest). On a Steam Deck, do this in **Desktop Mode** (press the Steam button, then **Power → Switch to Desktop**).
+2. Put it somewhere you'll keep it, for example a folder called `Applications` in your home folder. Vexel updates the file in place, so it needs to be in a folder you own.
+3. Make it executable: right-click it, choose **Properties → Permissions** and tick **Is executable**. Or in a terminal: `chmod +x Vexel-x86_64.AppImage`.
+4. Double-click it to open Vexel, sign in with your Microsoft account (you approve a short code on your phone), and pick your console.
+
+Everything Vexel needs is inside the AppImage. It runs on SteamOS 3.5 or later and on current Linux distributions (Ubuntu 22.04, Fedora 38 and newer, and others). From then on, Vexel updates itself like the Windows and Mac versions.
+
+> If double-clicking does nothing on a desktop Linux, your system may need FUSE to run AppImages (Ubuntu: `sudo apt install libfuse2t64`, or `libfuse2` on 22.04). SteamOS already has it. Or run it with `--appimage-extract-and-run`.
+
+**Add to Steam as a non-Steam game** (to play from Game Mode on the Deck):
+
+The quick way: in Vexel, open **Settings → Launcher** and choose **Add to Steam**, then restart Steam. Vexel adds itself, with artwork, for every Steam account on the computer. Or by hand:
+
+1. In Desktop Mode, open **Steam**.
+2. Choose **Games → Add a Non-Steam Game to My Library…**, then **Browse…**.
+3. Change the file type to **All Files**, find **Vexel-x86_64.AppImage**, and choose **Open**, then **Add Selected Programs**.
+4. Optional: right-click Vexel in your library, choose **Properties**, and add `--stream` under **Launch options** to go straight into your last console (see [Shortcuts](#shortcuts)). You can set the artwork there too.
+5. Go back to Game Mode (the **Return to Gaming Mode** icon on the desktop). Vexel is in your library under **Non-Steam**.
+
+**Game Mode notes:**
+
+- **Controls:** Steam presents the Deck's controls to Vexel as an Xbox controller, so the default controller layout is the right one. The Steam and **…** buttons stay Steam's; use **View + Menu** for the stream menu and the stream menu's **Xbox button** for the console's guide.
+- **Typing:** **Type on the console** in the stream menu opens Steam's on-screen keyboard. **Steam + X** opens it too.
+- **Screen:** the launcher and the stream fill the screen. The Deck's screen is 1280 × 800, so **Quality → Fastest** (720p) in Settings looks the same there, with less delay and far less data. The 16:9 picture gets thin bars top and bottom; choose **Fill** in the stream menu to cover the screen instead.
+- **Performance overlay:** Steam's performance overlay (the **…** button → battery icon) works over Vexel. Leave the frame limit off: Vexel paces itself to the console's 60 frames a second.
+- **Sign-in and settings:** both are kept in `~/.xstream`, the same for Desktop Mode and Game Mode.
+- Screenshots and clips are saved in **Pictures › Vexel** and **Videos › Vexel** in your home folder.
 
 ### Cloud gaming (no console needed)
 
@@ -131,6 +177,16 @@ Open **Cloud** in the sidebar to play Xbox Cloud Gaming games from Microsoft's s
 - **How it works:** recently played games come first, then your whole library, with search. Pick a game and Vexel finds a server.
 - **Queues:** at busy times there may be a queue, and the connecting screen shows the estimated wait.
 - **Picture:** cloud streams run at up to 1080p. A Series X at home can send 1440p.
+
+### Gaming PCs (Sunshine)
+
+Vexel can also stream a gaming PC running [Sunshine](https://github.com/LizardByte/Sunshine), the free GameStream host, with its own client code. It's new and hasn't been tried against a real Sunshine yet (see [docs/PC-STREAMING.md](docs/PC-STREAMING.md)).
+
+- **Set up:** install and start Sunshine on the PC. In Vexel's PC setup, PCs on your network show up by themselves, or use **Add PC** with the PC's address. Choose **Pair**, then type the 4-digit PIN Vexel shows into Sunshine's web page (PIN tab). You only pair once.
+- **Play:** the PC's apps (Desktop, Steam Big Picture, the games you added in Sunshine) appear on Home with their box art. Pick one to stream it. Leaving the stream keeps the app running on the PC; **Quit** in PC setup closes it.
+- **Controls:** your controllers become controllers on the PC, with rumble. Click the picture to use your keyboard and mouse on the PC; hold Esc for the stream menu.
+- **Picture:** H.264 at 1080p60 (720p with the 720p setting), at your bitrate setting. Lost video and audio packets are rebuilt from the PC's error-correction data.
+- **Command line:** `xstream pc list | pair <address> | apps <address> | stream <address> <app> | quit <address>`. `xstream pc fake-host` runs a pretend PC to try it all without one.
 
 ### Playing away from home
 
@@ -172,23 +228,66 @@ A friend at another house can join the game you're streaming. They see your pict
 
 The panel shows who's in, with their ping and loss, a **Remove** button for each friend, and **Stop sharing**. You get a message when a friend joins or leaves.
 
-**From the main window too:** while you stream, the **Play together** page has a **Your stream** card that does the same as the panel: the invite with **Copy invite**, the players with **Remove**, a box for a friend's reply code, and **Stop sharing**. It's handy on a Mac or PC where Vexel's window stays in view. The page and the stream menu stay in step, whichever you use, and the sidebar shows how many of you are playing.
+**From the main window too:** while you stream, the **Play together** page has a **Your stream** card that does the same as the panel: the invite with **Copy invite**, the players with **Remove** (and **Mute** and a volume for each friend's voice), **Voice chat** and **Voice volume**, a box for a friend's reply code, and **Stop sharing**. It's handy on a Mac or PC where Vexel's window stays in view. The page and the stream menu stay in step, whichever you use, and the sidebar shows how many of you are playing.
 
 **Join a friend:** open **Play together** in Vexel's sidebar, paste the invite, check your name and press **Join**. You don't need to sign in: on the sign-in screen, choose **Join a friend's stream**. Your controller works with your own button layout, rumble comes through, and your own stream menu has volume, stats, full screen and **Leave**.
+
+**Voice chat:** while friends are in, you can talk to each other (up to four of you). It's on by default and uses the same microphone as party chat: **F9** or your controller's mic button mutes you, or hold them if you choose push to talk. Turn it off, or change **Voice volume** (friends' voices, separate from the game's), on the stream menu's **Sound & controls** tab or the **Play together** page. Your microphone only goes to the console as well if **Microphone (chat)** is on; a friend's only ever goes to you and the other friends. In the Play together panel (and on the page) a speaker lights up next to whoever's talking, and each friend has **Mute** and a volume, just for you. Over the game, a small card shows who's talking. A friend gets the same: the setting in their stream menu, mute with F9 or the mic button, and who's talking over the game. On a Mac, the first time, macOS asks to allow the microphone.
 
 **What your friend needs:** Vexel on a Windows PC or a Mac, and a controller (or keyboard and mouse). Not Game Pass, not an Xbox, not even an Xbox account.
 
 **Your upload carries their picture.** While you play together, the console's picture is capped at about **15 Mbps** for both of you (most home uploads can't carry a full-quality stream per friend). If a friend keeps losing packets, Vexel lowers it further, down to 5 Mbps, and raises it again when things are clean. It goes back to normal when the last friend leaves. Two settings in `settings.json` change this: `TogetherMaxMbps` (default 15), and `TogetherGuestXboxButton` (default off: a friend's Xbox button is ignored, so they can't open the guide over your game).
 
-**How it connects (no server):** the invite carries the addresses you might be reached at: your local network address (a friend on the same Wi-Fi), your public address (from the same public STUN servers as above) and, where your router allows it, a port it opens for Vexel (UPnP or NAT-PMP, closed again when you stop). Your friend's Vexel tries them all at once and uses the first that answers. Everything is encrypted (AES-256-GCM with a key that's only in the invite, new each time you share), and nothing passes through anyone else's servers.
+**How it connects (no server):** the invite carries the addresses you might be reached at: your local network address (a friend on the same Wi-Fi), your public address (from the same public STUN servers as above) and, where your router allows it, a port it opens for Vexel (UPnP or NAT-PMP, closed again when you stop). Your friend's Vexel tries them all at once and uses the first that answers. Everything is encrypted (AES-256-GCM with a key that's only in the invite, new each time you share), and nothing passes through anyone else's servers. Voice goes the same way: each friend's voice comes to you (Opus, about 32 kbps, with error correction for lost packets) and your Vexel passes it on to the others unchanged, ahead of the picture, so a busy upload doesn't hold up someone talking.
 
 **If it can't connect straight away:** some routers only let a connection in once both sides have tried. After a few seconds your friend's Vexel shows a **reply code** (starting `VXR1-`) and copies it. They send it to you; in the Play together panel (or on the Play together page) choose **Paste reply code**. Both sides then connect at the same moment, which gets through most home routers. If that still fails (both routers are the strictest kind, or a workplace network), a VPN such as Tailscale between you and your friend works.
 
 | Your Play together panel | Your friend's window |
 | --- | --- |
-| <img src="docs/screenshots/together-host-panel.png" alt="The Play together panel in the stream menu: the invite code, the players (Player 2 is Sam, with ping, loss and a Remove button), and Paste reply code, Copy invite and Stop sharing" /> | <img src="docs/screenshots/together-guest.png" alt="The friend's stream menu while playing together: whose stream it is, that they're Player 2, live stats, volume, stats, full screen and Leave" /> |
+| <img src="docs/screenshots/together-host-panel.png" alt="The Play together panel in the stream menu: the invite code, the players (Sam talking, Jordan muted, each with ping, loss, Mute, Volume and Remove; your own Mute mic), and Paste reply code, Copy invite and Stop sharing" /> | <img src="docs/screenshots/together-guest.png" alt="The friend's stream menu while playing together: whose stream it is, that they're Player 2, live stats, volume, stats, full screen and Leave" /> |
 | **The Play together page** | **When the routers need a reply code** |
-| <img src="docs/screenshots/together-page.png" alt="Vexel's Play together page while sharing: the invite with Copy invite, the players (Player 1 you, Player 2 Sam with ping, loss and Remove), a box for a reply code, Stop sharing, and below it the Join a friend box" /> | <img src="docs/screenshots/together-reply-code.png" alt="The friend's window asking them to send a reply code back to the host" /> |
+| <img src="docs/screenshots/together-page.png" alt="Vexel's Play together page while sharing: the invite with Copy invite, the players (Player 1 you, Sam talking and Jordan muted, each with Mute, a volume slider and Remove), Voice chat with Voice volume, a box for a reply code, Stop sharing, and below it the Join a friend box" /> | <img src="docs/screenshots/together-reply-code.png" alt="The friend's window asking them to send a reply code back to the host" /> |
+
+### PlayStation (PS5 and PS4)
+
+<p align="center">
+  <img src="docs/screenshots/playstation-setup.png" width="860" alt="PlayStation setup on the Devices page: the Pair with Den PS5 panel with three steps and a PIN box, and three consoles on the network (Living room PS5 on and paired, Bedroom PS4 in rest mode with Wake, Den PS5 not paired with Register)" />
+</p>
+
+**Devices → PlayStation** finds the PS5s and PS4s on your home network, shows whether each is on or in rest mode, pairs Vexel with one and wakes it. Each paired console is then a tile on **Home** (showing the game it's running, when it says), and Play wakes it if needed and streams it with the same window, menu and controller handling as an Xbox stream (your controller becomes a DualSense: <kbd>View</kbd> presses the touchpad, <kbd>View</kbd> + <kbd>LB</kbd> is Create).
+
+- **Pairing needs your PSN account ID** (a long number tied to your account, not your Online ID) and the 8-digit PIN the console shows under **Settings → System → Remote Play → Link Device** (PS5) or **Settings → Remote Play Connection Settings → Add Device** (PS4). Vexel doesn't sign in to PSN; the ID and the pairing are kept in `~/.xstream/playstation.json`.
+- **Pairing, wake and streaming go through vexel-ps**, a separate AGPL-3.0 program based on [chiaki-ng](https://github.com/streetpea/chiaki-ng) that comes with Vexel ([helpers/vexel-ps](helpers/vexel-ps/README.md)). Vexel starts it and talks to it over a pipe; Vexel itself stays MIT. Without it, Vexel still finds consoles and says the PlayStation helper isn't installed. Not yet tried on a real console. [docs/PLAYSTATION.md](docs/PLAYSTATION.md) explains how it fits together.
+- From the command line: `xstream ps discover | register <ip> | wake <ip> | stream <ip> | standby <ip>`, and `xstream ps stream --fake` runs the whole flow against a pretend console.
+
+PlayStation, PS4 and PS5 are trademarks of Sony Interactive Entertainment. Vexel isn't made, endorsed or supported by Sony.
+
+### Couch mode
+
+<p align="center">
+  <img src="docs/screenshots/couch-mode.png" width="860" alt="Couch mode: big rows for Consoles (each with its power state) and Your games, with the focused game tile enlarged and outlined, and A Select, B Back, X Options, Y Refresh and Menu along the bottom" />
+</p>
+
+A layout for playing from the sofa: your consoles with their power state, the games installed on them, your cloud games and the friends who are online, in big rows you can read from across the room. Move with the D-pad or stick, <kbd>A</kbd> to stream or play, <kbd>X</kbd> for more (turn off, restart, Add to Steam), <kbd>Y</kbd> to refresh, <kbd>LB</kbd> / <kbd>RB</kbd> to jump between rows and <kbd>Menu</kbd> for Settings or to quit.
+
+- Turn it on in **Settings → Launcher → Couch mode**, or start Vexel with `--couch`.
+- It comes on by itself when Steam Big Picture or the Steam Deck's Game Mode starts Vexel (turn off **Couch mode from Steam** if you'd rather it didn't).
+- To leave, press <kbd>B</kbd> and choose **Exit couch mode**, or use the menu.
+
+Streams start exactly as they do from the usual layout.
+
+### Go live
+
+Broadcast what you're playing to Twitch, YouTube or your own RTMP server, straight from Vexel. No OBS, no capture card.
+
+1. **Settings → Go live:** choose **Twitch**, **YouTube** or **Custom RTMP server** (an `rtmp://` or `rtmps://` address), and paste your **stream key** (Twitch: Creator Dashboard › Settings › Stream; YouTube: Studio › Go live › Stream). The key is kept in its own file in `~/.xstream`, readable only by you, never in `settings.json` or a diagnostics export, and never written to a log.
+2. In a stream, open the stream menu, go to the **Stream** tab and choose **Go live**. The item shows how it's going: *Connecting…*, *Live 12:34 · 5.9 Mbps*, *Reconnecting…*, or what went wrong in plain words (for example, a wrong stream key). A **LIVE** badge sits in the top-right corner while you're on air. Choose **Stop live** to end it.
+
+**How it works:** Vexel already receives the console's H.264 video and Opus game sound, so it sends the same video on (repackaged as FLV over RTMP, encrypted with RTMPS for Twitch and YouTube) instead of encoding it again. That's why it costs almost nothing and adds no input lag. The sound is converted to AAC, which every site accepts, with the encoder built into macOS or, on Windows, the one in Vexel's FFmpeg (LGPL). Video and sound keep in step on the stream's own timestamps. Vexel asks the console for a fresh keyframe every 2 seconds while live, as Twitch and YouTube require, so viewers can join at any moment. If the connection drops, Vexel reconnects by itself and carries on.
+
+**Bitrate:** because the video isn't re-encoded, the only way to fit a site's limit is to ask the console for less. With **Cap the bitrate while live** on (the default), Vexel lowers the console's bitrate while you're live: to 6 Mbps for Twitch (its recommended maximum) and up to 51 Mbps for YouTube, or the value you choose. You see the same lower bitrate in your own picture while live; it goes back up when you stop. If you turn the cap off and your stream is above the site's limit, Vexel warns you when you go live.
+
+**Good to know:** your microphone isn't included (only the game's sound). Your upload carries the broadcast, so a 6 Mbps stream needs a bit more than 6 Mbps of upload. Play together and Go live work at the same time; the lower of the two caps applies.
 
 ### Controls
 
@@ -224,7 +323,9 @@ Add Vexel as a game in Steam ("Add a non-Steam game"), Armoury Crate or Playnite
 | `--game 9NKX70BBCDRN --stream "Living Room"` | Starts that game (its Microsoft Store id) on the console, then streams it |
 | `--cloud FORTNITE` | Plays that Xbox Cloud Gaming title |
 
-**Settings → Launcher → Shortcuts** shows the app's path and copies the options for you.
+**Settings → Launcher → Shortcuts** shows the app's path and copies the options for you. For a game, right-click it under **Your games** on the Consoles page and choose **Copy shortcut options**.
+
+Or let Vexel do it: **Settings → Launcher → Add to Steam** adds Vexel itself, and right-clicking a console or a game on the Consoles page (or <kbd>X</kbd> in couch mode) gives **Add to Steam** for a tile that goes straight into it. Each gets its own artwork. Restart Steam to see them. Vexel keeps a copy of Steam's list as `shortcuts.vdf.bak` before changing it, and never adds the same shortcut twice.
 
 ### Tips for the smoothest stream
 
@@ -253,6 +354,10 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), plus SDL2 and
   ```
   brew install ffmpeg sdl2 opus
   ```
+- **Linux (Debian/Ubuntu):**
+  ```
+  sudo apt install libsdl2-2.0-0 ffmpeg libopus0
+  ```
 - **Windows:** put `SDL2.dll` and the FFmpeg shared DLLs (`avcodec-*.dll`, `avutil-*.dll`, `swresample-*.dll`) next to the app, or set `XSTREAM_FFMPEG` to their folder. Optionally add `opus.dll` (`./scripts/build-opus-windows.sh` builds it).
 
 ```bash
@@ -263,7 +368,11 @@ dotnet run --project tests/XStream.Tests
 
 **Mac release build:** `./scripts/publish-macos.sh` makes `dist/Vexel-mac.zip` with Vexel.app (self-contained, with SDL2 and libopus inside; video is decoded by macOS).
 
+**Linux release build:** `./scripts/publish-linux.sh` makes `dist/Vexel-x86_64.AppImage` (self-contained, with SDL2, a minimal LGPL FFmpeg with VA-API hardware decoding and libopus inside). Run it on Ubuntu 22.04, the oldest system it should run on, for example in Docker from any machine: `docker run --rm -v "$PWD":/w -w /w ubuntu:22.04 scripts/publish-linux.sh --deps` (add `--platform linux/amd64` on an Apple Silicon Mac).
+
 **Windows release build:** `./scripts/publish-windows.sh` makes `dist/Vexel.exe`, a single self-contained file. It runs on macOS, Linux or Git Bash. Run `./scripts/build-ffmpeg-windows.sh` first (it needs MinGW-w64 and nasm) for a minimal LGPL FFmpeg; that brings the exe down to about 30 MB. Run `./scripts/build-opus-windows.sh` too, for libopus. The full release process (GitHub build, code signing and signed update manifests) is in [docs/RELEASING.md](docs/RELEASING.md). The code-signing policy is in [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+
+**PlayStation helper:** `./scripts/build-ps-helper.sh [mac|linux|win]` builds vexel-ps into `.cache/ps-helper/<rid>/`, where the three publish scripts pick it up (the release workflow builds it for all three). See [helpers/vexel-ps](helpers/vexel-ps/README.md).
 
 **Command-line client:** useful for testing without the UI:
 
@@ -284,6 +393,8 @@ dotnet run --project src/XStream.Cli -- together-host --panel                   
 dotnet run --project src/XStream.Cli -- together-join VX1-...                   # in a second terminal: join it
 dotnet run --project src/XStream.Cli -- together-host --loss 5 --invite-file /tmp/inv   # drop 5% of what's sent
 dotnet run --project src/XStream.Cli -- together-join @/tmp/inv --fake-input            # stats every second: resends, keyframes, delay
+dotnet run --project src/XStream.Cli -- together-host --voice-tone                       # voice chat: a tone as each side's voice
+dotnet run --project src/XStream.Cli -- together-join @/tmp/inv --voice-tone             # (330 Hz host, 520 Hz guest; --voice-hz to change)
 ```
 
 Other options: `--headless` (no window), `--no-upnp` and `--no-stun` (local addresses only), `--hide-addresses` on the host with `--reply-file <file>` on both, to test the reply-code fallback on one machine.
@@ -298,7 +409,8 @@ Other options: `--headless` (no window), `--no-upnp` and `--no-stun` (local addr
 The code still uses its original working name, XStream, for projects and namespaces. The app itself is Vexel.
 
 ```
-src/XStream.Core     Play together protocol (Together/: encrypted UDP, frame recovery, invites, NAT traversal),
+src/XStream.Core     PlayStation Remote Play (PlayStation/: discovery, the vexel-ps helper client and protocol, a pretend helper),
+                     Play together protocol (Together/: encrypted UDP, frame recovery, invites, NAT traversal),
                      Stability engine, Xbox sign-in and streaming API, video (FFmpeg decode, SDL2 window,
                      Direct3D 11 renderer), audio (Opus out, microphone in), controller input, update checks
 src/XStream.WebRtc   WebRTC connection to the console (SIPSorcery), with the stability engine in the receive path
@@ -361,8 +473,11 @@ Bug reports and pull requests are welcome. Please attach the diagnostics zip (**
   - [libopus](https://opus-codec.org/) (BSD-3-Clause; `scripts/build-opus-windows.sh` builds the shipped DLL from the official release)
   - [Concentus](https://github.com/lostromb/concentus) (BSD-3-Clause)
   - [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) (MIT)
+- PlayStation streaming uses **vexel-ps**, a separate AGPL-3.0 program based on [chiaki-ng](https://github.com/streetpea/chiaki-ng) (AGPL-3.0 with an OpenSSL exception). Source: [helpers/vexel-ps](helpers/vexel-ps/README.md) and chiaki-ng at the commit pinned there.
 - Xbox is a trademark of Microsoft Corporation. ROG Ally is a trademark of ASUSTeK Computer Inc.
 
 ## License
 
 Vexel is released under the [MIT License](LICENSE). The libraries it uses keep their own licenses (see [Credits](#credits)). FFmpeg is LGPL 2.1, dynamically linked, and can be rebuilt from source with `scripts/build-ffmpeg-windows.sh`.
+
+PlayStation streaming uses vexel-ps, a separate program that ships alongside Vexel under the [GNU AGPL 3.0 with the OpenSSL exception](helpers/vexel-ps/LICENSE), because it's based on chiaki-ng. Vexel only starts it and exchanges messages with it over a pipe ([docs/PS-HELPER-PROTOCOL.md](docs/PS-HELPER-PROTOCOL.md)); none of its code is in Vexel's. Its source is in [helpers/vexel-ps](helpers/vexel-ps/README.md), built with `scripts/build-ps-helper.sh` against chiaki-ng at the pinned commit.

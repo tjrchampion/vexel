@@ -82,14 +82,16 @@ public sealed partial class MappingViewModel
         g.HasSettings = GameHasOverrides = now is { HasOverrides: true };
     }
 
-    /// <summary>This game's keyboard, mouse and picture back to "Same as all games" (its layout stays).</summary>
+    /// <summary>This game's keyboard, mouse, picture, sticks, macros and touch controls back to "Same as all games" (its layout stays).</summary>
     [RelayCommand]
     private void ResetGame()
     {
-        if (Selected is not { IsDefault: false }) return;
+        if (Selected is not { IsDefault: false } g) return;
         _loadingGame = true;
         try { GameKbmIndex = GameMouseIndex = GameInvertIndex = GameEnhanceIndex = GameClarityIndex = 0; }
         finally { _loadingGame = false; }
         SaveGame();
+        SaveGameExtra(g, p => p with { StickTuning = null, Macros = null, TouchControls = null });
+        LoadExtras();
     }
 }

@@ -171,6 +171,14 @@
           <Separator />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Message alerts" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Shows new Xbox messages over the game for a few seconds while you stream (checked about every 30 seconds). Read and reply from Messages in the stream menu." />
+            </StackPanel>
+            <ComboBox Grid.Column="1" MinWidth="250" VerticalAlignment="Center" ItemsSource="{Binding MessageAlertModes}" SelectedIndex="{Binding MessageAlertsIndex}" />
+          </Grid>
+          <Separator />
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Enhance" />
               <TextBlock Classes="caption" TextWrapping="Wrap"
                          Text="When the stream is smaller than your screen (720p on a 1080p display, 1440p on 4K), enlarge it edge-aware, in the style of AMD FSR 1, so text and edges stay sharp instead of soft. Costs well under a millisecond." />
@@ -357,6 +365,59 @@
         </StackPanel>
       </Border>
 
+      <!-- Go live: broadcast the stream (Stream tab of the stream menu) -->
+      <Border Classes="card">
+        <StackPanel>
+          <TextBlock Classes="h2" Text="Go live" Margin="0,0,0,6" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,0,0,6"
+                     Text="Broadcast your stream to Twitch, YouTube or your own RTMP server: Go live is on the Stream tab of the stream menu. Game sound goes too; your microphone doesn't." />
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <TextBlock FontWeight="SemiBold" Text="Service" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" MinWidth="250" VerticalAlignment="Center" ItemsSource="{Binding LiveServiceNames}" SelectedIndex="{Binding LiveServiceIndex}" />
+          </Grid>
+          <StackPanel Classes="row" Spacing="6" IsVisible="{Binding LiveIsCustom}">
+            <TextBlock FontWeight="SemiBold" Text="Server address" />
+            <TextBox Classes="mono" Watermark="rtmp://example.com/live" Text="{Binding LiveUrl}" />
+          </StackPanel>
+          <!-- The site's account is connected: its key is fetched, nothing to paste -->
+          <Grid Classes="row" ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding LiveKeyFromAccount}">
+            <PathIcon Data="{StaticResource Icon.Key}" Width="16" Height="16" Foreground="{StaticResource Accent}" Margin="0,0,12,0" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock FontWeight="SemiBold" Text="{Binding LiveAccountText}" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Fetched when you connected, and again each time Vexel starts. Disconnect it in Accounts to paste a key instead." />
+            </StackPanel>
+            <Button Grid.Column="2" Classes="ghost" Content="Fetch again" Command="{Binding FetchLiveKeyCommand}" VerticalAlignment="Center" />
+          </Grid>
+          <StackPanel Classes="row" Spacing="6" IsVisible="{Binding ShowPasteKey}">
+            <TextBlock FontWeight="SemiBold" Text="Stream key" />
+            <TextBox Classes="mono" PasswordChar="•" Watermark="Paste your stream key" Text="{Binding LiveKey}" />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding LiveKeyHint}" />
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0" IsVisible="{Binding CanConnectLive}">
+              <TextBlock Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding LiveConnectCaption}" />
+              <Button Grid.Column="1" Classes="ghost" Command="{Binding ConnectLiveCommand}" Margin="12,0,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <PathIcon Data="{StaticResource Icon.Phone}" />
+                  <TextBlock Text="{Binding LiveConnectText}" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </StackPanel>
+          <Separator />
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Cap the bitrate while live" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding LiveCapCaption}" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding LiveCapBitrate}" />
+          </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" IsEnabled="{Binding LiveCapBitrate}">
+            <TextBlock FontWeight="SemiBold" Text="Bitrate while live" />
+            <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding LiveCapText}" />
+            <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="2" Maximum="60" SmallChange="1" LargeChange="5" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding LiveMaxMbpsValue}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       </StackPanel>
 
       <StackPanel Spacing="22" IsVisible="{Binding IsLauncher}">
@@ -374,6 +435,30 @@
           <Separator />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Couch mode" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="A full-screen layout for the TV: big rows and big text, made for a controller. Leave it from its menu or by pressing B." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding CouchMode}" />
+          </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Couch mode from Steam" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Open in couch mode when Steam Big Picture or a Steam Deck's Game Mode starts Vexel. Vexel --couch always does." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding CouchModeFromSteam}" />
+          </Grid>
+          <Separator />
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Add Vexel to Steam" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Puts Vexel in your Steam library, with artwork, for every Steam account on this computer. To add a console or a game, right-click it on the Consoles page." />
+              <TextBlock Classes="caption" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding SteamStatus}" IsVisible="{Binding HasSteamStatus}" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="ghost" VerticalAlignment="Center" Content="Add to Steam" Command="{Binding AddToSteamCommand}" />
+          </Grid>
+          <Separator />
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Connect on launch" />
               <TextBlock Classes="caption" TextWrapping="Wrap" Text="Go straight into your last console when Vexel opens. Press B on the connecting screen to stay in the launcher." />
             </StackPanel>
@@ -383,7 +468,7 @@
           <Grid Classes="row" RowDefinitions="Auto,Auto,Auto">
             <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Shortcuts (Steam, Armoury Crate, Playnite)" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Add Vexel as a game in your launcher with these launch options to go straight into a stream. --stream uses your last console; --stream &quot;Name&quot; picks one; --game PRODUCTID starts a game on it first; --cloud TITLEID plays a cloud game." />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Add Vexel as a game in your launcher with these launch options to go straight into a stream. --stream uses your last console; --stream &quot;Name&quot; picks one; --game PRODUCTID starts a game on it first (right-click a game on the Consoles page to copy its options); --cloud TITLEID plays a cloud game." />
             </StackPanel>
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
               <TextBox Classes="mono" IsReadOnly="True" Text="{Binding ShortcutTarget, Mode=OneWay}" />
@@ -515,7 +600,7 @@
           <StackPanel Spacing="3">
             <TextBlock Classes="h2" Text="Data and account" />
             <TextBlock Classes="caption">
-              <Run Text="Sign-in, settings and session logs are kept in " /><Run Text="{Binding DataFolder}" FontFamily="Menlo, Consolas, monospace" />
+              <Run Text="Settings and session logs are kept in " /><Run Text="{Binding DataFolder}" FontFamily="Menlo, Consolas, monospace" />
             </TextBlock>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="10">
@@ -532,10 +617,10 @@
               </StackPanel>
             </Button>
             <Button Classes="ghost" Content="Reset settings" Command="{Binding ResetDefaultsCommand}" />
-            <Button Classes="danger" Command="{Binding SignOutCommand}">
+            <Button Classes="ghost" Command="{Binding OpenAccountsCommand}" ToolTip.Tip="Connect or disconnect Microsoft / Xbox, Twitch and YouTube">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource Icon.Logout}" />
-                <TextBlock Text="Sign out" />
+                <PathIcon Data="{StaticResource Icon.Account}" />
+                <TextBlock Text="Accounts" />
               </StackPanel>
             </Button>
           </StackPanel>

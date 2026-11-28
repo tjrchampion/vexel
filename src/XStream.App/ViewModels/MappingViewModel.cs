@@ -123,6 +123,7 @@ public sealed partial class MappingViewModel : ObservableObject
                        new TargetChoice(nameof(ButtonMode.Turbo), "Turbo", ChooseModeCommand),
                        new TargetChoice(nameof(ButtonMode.Toggle), "Toggle", ChooseModeCommand)];
         InitKeyboard();
+        InitDualSense();
         ModeSlots = [.. Slots.Where(s => !s.IsPaddle), LT, RT];
         art.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshGames);
         store.Changed += _ => { if (!_saving) { RefreshGames(); LoadSelected(); LoadKeyboard(); } };
@@ -385,6 +386,7 @@ public sealed partial class MappingViewModel : ObservableObject
             foreach (var slot in ModeSlots) slot.Mode = modes.Get(slot.Source);
             TurboRate = Math.Clamp(c.TurboRate ?? ButtonModes.DefaultRate, ButtonModes.MinRate, ButtonModes.MaxRate);
             LoadGame();
+            LoadExtras();
             MarkCurrent();
         }
         finally { _loading = false; }

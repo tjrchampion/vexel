@@ -13,8 +13,8 @@ namespace XStream.App.Services;
 /// exe in place: the running file is renamed (Windows allows that), the new one takes its name, it's started, and
 /// this copy exits. The old file is deleted on the next launch. Never touches a running stream.
 ///
-/// The single-file Windows build and the Mac app (Vexel.app, from latest-mac.json) update themselves; a dev build
-/// (dotnet run) just reports what's available.
+/// The single-file Windows build, the Mac app (Vexel.app, from latest-mac.json) and the Linux AppImage
+/// (Vexel-x86_64.AppImage, from latest-linux.json) update themselves; a dev build (dotnet run) just reports what's available.
 /// </summary>
 public sealed class Updater(SettingsStore settings)
 {
@@ -25,14 +25,26 @@ public sealed class Updater(SettingsStore settings)
     public const string DefaultFeed = "https://github.com/tjrchampion/xstream/releases/latest/download/latest.json";
     /// <summary>The Mac app's feed (latest-mac.json, for Vexel-mac.zip; signed with the same key).</summary>
     public const string DefaultMacFeed = "https://github.com/tjrchampion/xstream/releases/latest/download/latest-mac.json";
+    /// <summary>The Linux AppImage's feed (latest-linux.json, for Vexel-x86_64.AppImage; signed with the same key).</summary>
+    public const string DefaultLinuxFeed = "https://github.com/tjrchampion/xstream/releases/latest/download/latest-linux.json";
 
     /// <summary>The Mac app bundle this process runs from (…/Vexel.app), or null (Windows, dev builds).</summary>
     public static string? MacBundle =>
         OperatingSystem.IsMacOS() && Environment.ProcessPath is { } p && p.Contains(".app/Contents/MacOS/", StringComparison.Ordinal)
             ? p[..(p.IndexOf(".app/Contents/MacOS/", StringComparison.Ordinal) + 4)] : null;
 
-    /// <summary>What a release file is called here: Vexel.exe on Windows, Vexel-mac.zip on the Mac.</summary>
-    private static string Ext => MacBundle is not null ? ".zip" : ".exe";
+    /// <summary>
+    /// The AppImage file this process runs from (Linux, Steam Deck), or null. The AppImage's runtime says where it is
+    /// in $APPIMAGE; the running program itself is inside a temporary mount of that file.
+    /// </summary>
+    public static string? AppImage =>
+        OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } f && File.Exists(f) ? f : null;
+
+    /// <summary>What a release file is called here: Vexel.exe on Windows, Vexel-mac.zip on the Mac, Vexel-x86_64.AppImage on Linux.</summary>
+    private static string Ext => MacBundle is not null ? ".zip" : AppImage is not null ? ".AppImage" : ".exe";
+
+    /// <summary>For messages: which kind of build this is.</summary>
+    private static string Kind => MacBundle is not null ? "Mac" : AppImage is not null ? "Linux" : "Windows";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -48,7 +60,8 @@ public sealed class Updater(SettingsStore settings)
     /// <summary>Raised (on a background thread) when Ready or Status changes.</summary>
     public event Action? Changed;
 
-    public string Feed => settings.Current.UpdateFeedUrl is { Length: > 0 } u ? u : MacBundle is not null ? DefaultMacFeed : DefaultFeed;
+    public string Feed => settings.Current.UpdateFeedUrl is { Length: > 0 } u ? u
+        : MacBundle is not null ? DefaultMacFeed : AppImage is not null ? DefaultLinuxFeed : DefaultFeed;
     public bool Configured => Feed.Length > 0;
 
     /// <summary>
@@ -60,7 +73,8 @@ public sealed class Updater(SettingsStore settings)
         (OperatingSystem.IsWindows() && Environment.ProcessPath is { } p
          && p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
          && string.IsNullOrEmpty(Assembly.GetEntryAssembly()?.Location)) // single-file publish (not dotnet run)
-        || MacBundle is not null;                                        // Vexel.app (replaced as a whole bundle)
+        || MacBundle is not null                                         // Vexel.app (replaced as a whole bundle)
+        || AppImage is not null;                                         // Vexel-x86_64.AppImage (one file)
 
     /// <summary>A verified update is downloaded and this build can install it.</summary>
     public bool CanInstall => Ready is not null && CanSelfUpdate;
@@ -78,6 +92,7 @@ public sealed class Updater(SettingsStore settings)
         {
             if (Environment.ProcessPath is { } self && File.Exists(self + ".old")) File.Delete(self + ".old");
             if (MacBundle is { } app && Directory.Exists(app + ".old")) Directory.Delete(app + ".old", recursive: true);
+            if (AppImage is { } image && File.Exists(image + ".new")) File.Delete(image + ".new");
             if (Directory.Exists(Path.Combine(UpdatesDir, "unpack"))) Directory.Delete(Path.Combine(UpdatesDir, "unpack"), recursive: true);
         }
         catch { /* still locked by a closing process: next time */ }
@@ -140,7 +155,7 @@ public sealed class Updater(SettingsStore settings)
             { SetStatus("Ignored an update with an insecure download link."); return; }
 
             if (!url.AbsolutePath.EndsWith(Ext, StringComparison.OrdinalIgnoreCase))
-            { SetStatus($"Ignored an update that isn't a {(Ext == ".zip" ? "Mac" : "Windows")} build."); return; }
+            { SetStatus($"Ignored an update that isn't a {Kind} build."); return; }
             string file = Path.Combine(UpdatesDir, $"Vexel-{manifest.Version}{Ext}");
             if (!manifest.Matches(file))
             {
@@ -191,7 +206,9 @@ public sealed class Updater(SettingsStore settings)
         if (!Ready.Matches(_readyFile)) { SetStatus("The update file changed on disk; downloading it again."); Ready = null; Changed?.Invoke(); return false; }
         Log($"Installing {Ready.Version} (asked to)");
         if (Install(_readyFile, out var error)) return true;
-        SetStatus($"Couldn't install the update ({error}). If Vexel is in Program Files, move it to a folder you own.");
+        SetStatus(AppImage is not null
+            ? $"Couldn't install the update ({error}). Move the Vexel AppImage to a folder you own, like your home folder."
+            : $"Couldn't install the update ({error}). If Vexel is in Program Files, move it to a folder you own.");
         return false;
     }
 
@@ -200,6 +217,7 @@ public sealed class Updater(SettingsStore settings)
     {
         error = null;
         if (MacBundle is { } bundle) return InstallMac(newExe, bundle, out error);
+        if (AppImage is { } image && OperatingSystem.IsLinux()) return InstallAppImage(newExe, image, out error);
         if (Environment.ProcessPath is not { } self) { error = "unknown exe path"; return false; }
         string old = self + ".old";
         try
@@ -245,6 +263,35 @@ public sealed class Updater(SettingsStore settings)
             return true;
         }
         catch (Exception ex) { error = ex.Message + (ex is UnauthorizedAccessException or IOException ? " (is Vexel in a folder you can write to?)" : ""); return false; }
+    }
+
+    /// <summary>
+    /// Linux: copy the new AppImage (already verified) next to the running one, make it runnable, and rename it over
+    /// the old file in one step. The running copy keeps working (it has its file open), and a Steam shortcut to the
+    /// AppImage opens the new version from then on. Then start it.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    private static bool InstallAppImage(string newImage, string image, out string? error)
+    {
+        error = null;
+        string next = image + ".new";
+        try
+        {
+            File.Copy(newImage, next, overwrite: true);
+            File.SetUnixFileMode(next, File.GetUnixFileMode(image) | UnixFileMode.UserExecute | UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.Move(next, image, overwrite: true); // rename(2): atomic, never leaves the user without the app
+            SingleInstance.Stop(); // the new version must not hand itself over to this one
+            string dir = Environment.GetEnvironmentVariable("OWD") is { Length: > 0 } owd && Directory.Exists(owd) ? owd
+                : Path.GetDirectoryName(image)!;
+            Process.Start(new ProcessStartInfo(image) { UseShellExecute = false, WorkingDirectory = dir });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            try { File.Delete(next); } catch { }
+            error = ex.Message + (ex is UnauthorizedAccessException or IOException ? " (is the AppImage in a folder you can write to?)" : "");
+            return false;
+        }
     }
 
     private void SetStatus(string s)

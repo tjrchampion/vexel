@@ -107,7 +107,7 @@ public readonly record struct DisplayStats(double Fps, double ArrivalToPresentP5
 /// the main thread (required on macOS). Uses Direct3D 11 on Windows (so AMD Fluid Motion Frames can be
 /// switched on in AMD Software for the Ally X if wanted), Metal on macOS.
 /// </summary>
-public sealed unsafe class VideoWindow : IDisposable
+public sealed unsafe partial class VideoWindow : IDisposable
 {
     private const string Lib = "SDL2";
     private const uint InitVideo = 0x20;
@@ -121,6 +121,9 @@ public sealed unsafe class VideoWindow : IDisposable
     private const uint EventMouseMotion = 0x400, EventMouseButtonUp = 0x402;
     private const uint PixelFormatAbgr8888 = 0x16762004; // R,G,B,A bytes in memory on little-endian
     private const int WindowPosCentered = 0x2FFF0000;
+
+    /// <summary>Runs once SDL's video is up (the app then exists on macOS): the launcher sets the Dock icon here.</summary>
+    public static Action? AfterVideoInit { get; set; }
 
     [DllImport(Lib)] private static extern int SDL_InitSubSystem(uint flags);
     [DllImport(Lib)] private static extern void SDL_QuitSubSystem(uint flags);
@@ -271,6 +274,7 @@ public sealed unsafe class VideoWindow : IDisposable
         SDL_SetHint("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1");
         SDL_SetHint("SDL_RENDER_SCALE_QUALITY", "1");
         if (SDL_InitSubSystem(InitVideo) != 0) throw new InvalidOperationException("SDL video init failed: " + Err());
+        AfterVideoInit?.Invoke();
         // The console sends HD video in BT.709 colour. SDL's default converts YUV with SD (BT.601) maths, which
         // shifts reds and greens; Automatic picks BT.709 for anything taller than 576 lines.
         SDL_SetYUVConversionMode(3);
@@ -353,6 +357,7 @@ public sealed unsafe class VideoWindow : IDisposable
         while (SDL_PollEvent(ev) != 0)
         {
             uint type = *(uint*)ev;
+            if (TouchEvent(type, ev)) continue; // on-screen touch controls (VideoWindow.Touch.cs)
             if (input?.OnEvent(new ReadOnlySpan<byte>(ev, 64)) == true) continue;
             if (type == EventQuit) QuitRequested = true;
             else if (type == EventKeyDown)
@@ -616,6 +621,32 @@ public sealed unsafe class VideoWindow : IDisposable
     [DllImport(Lib)] private static extern void SDL_SetWindowPosition(IntPtr w, int x, int y);
     [DllImport(Lib)] private static extern int SDL_GetWindowDisplayIndex(IntPtr w);
     [DllImport(Lib)] private static extern int SDL_GetDisplayUsableBounds(int index, out Rect r);
+    [DllImport(Lib)] private static extern int SDL_GetDesktopDisplayMode(int index, out SdlDisplayMode mode);
+    [DllImport(Lib)] private static extern void SDL_Metal_GetDrawableSize(IntPtr w, out int width, out int height);
+    [StructLayout(LayoutKind.Sequential)] private struct SdlDisplayMode { public uint Format; public int W, H, RefreshRate; public IntPtr Data; }
+
+    /// <summary>
+    /// The screen the window is on, in real pixels (a Retina Mac's full panel, not its points), and its refresh rate;
+    /// null if SDL can't say. A PC stream asks for exactly this, so the picture is sharp on any display.
+    /// </summary>
+    public (int Width, int Height, int Hz)? DisplayPixels()
+    {
+        try
+        {
+            int display = Math.Max(0, SDL_GetWindowDisplayIndex(_win));
+            if (SDL_GetDesktopDisplayMode(display, out var m) != 0 || m.W <= 0 || m.H <= 0) return null;
+            double k = 1;
+            if (OperatingSystem.IsMacOS())
+            {
+                // macOS reports the mode in points: scale by the window's pixels-per-point.
+                SDL_GetWindowSize(_win, out int ww, out _);
+                try { SDL_Metal_GetDrawableSize(_win, out int dw, out _); if (ww > 0 && dw > 0) k = Math.Clamp(dw / (double)ww, 1, 3); }
+                catch (EntryPointNotFoundException) { }
+            }
+            return ((int)Math.Round(m.W * k), (int)Math.Round(m.H * k), m.RefreshRate);
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return null; }
+    }
     [DllImport(Lib)] private static extern uint SDL_GetGlobalMouseState(out int x, out int y);
     [DllImport(Lib)] private static extern uint SDL_GetWindowFlags(IntPtr w);
     [DllImport(Lib)] private static extern int SDL_GetDisplayDPI(int index, out float ddpi, out float hdpi, out float vdpi);

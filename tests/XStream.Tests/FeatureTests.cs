@@ -66,7 +66,7 @@ static class FeatureTests
                            {"name":"Kodi 18.5","oneStoreProductId":null,"titleId":null}]}
                 """)!);
             Eq(2, apps.Count);
-            Eq(("9PJVJ4WF031H", "893395429", "Rust Console Edition X|S"), apps[0]);
+            Eq(new InstalledApp("9PJVJ4WF031H", "893395429", "Rust Console Edition X|S", true), apps[0]);
             Eq("", apps[1].ProductId);
         }),
         ("Controller mapping: swaps, paddles, None, aliases and bad entries", () =>

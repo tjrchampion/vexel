@@ -41,6 +41,12 @@ public sealed record InputOptions
     public ButtonModes Modes { get; init; } = ButtonModes.None;
     /// <summary>Turbo presses a second (2 to 20).</summary>
     public double TurboRate { get; init; } = ButtonModes.DefaultRate;
+    /// <summary>Stick deadzones and curves, trigger deadzones and hair trigger (null: <see cref="StickDeadzone"/> and <see cref="TriggerDeadzone"/>, plain).</summary>
+    public StickTuning? Sticks { get; init; }
+    /// <summary>Macros: a trigger plays a short sequence into the controller stream (after turbo and toggle).</summary>
+    public MacroSet Macros { get; init; } = MacroSet.None;
+    /// <summary>On-screen touch controls as a virtual controller (null = none; its Mode decides when).</summary>
+    public TouchControls? Touch { get; init; }
 }
 
 /// <summary>Live numbers for the overlay and session log.</summary>
@@ -89,13 +95,15 @@ public sealed partial class InputPump : IDisposable
         _o = options;
         _send = send;
         _padChanged = padChanged;
-        _setup = new Setup(options.Mapping, options.Gyro, options.GyroHold, options.Modes, options.TurboRate);
+        _setup = new Setup(options.Mapping, options.Gyro, options.GyroHold, options.Modes, options.TurboRate,
+            options.Sticks ?? StickTuning.Plain(options.StickDeadzone, options.TriggerDeadzone), options.Macros);
         _micButton = options.MicButton;
+        if (options.KeyboardMouse is { } km) _keyDown = km.IsKeyDown;
         if (options.Gyro is not null) backend.EnableGyro(true);
     }
 
     // The live controller setup (swapped whole when the game changes; read once per pad per poll).
-    private sealed record Setup(ControllerMapping Mapping, GyroAim? Gyro, string GyroHold, ButtonModes Modes, double TurboRate);
+    private sealed record Setup(ControllerMapping Mapping, GyroAim? Gyro, string GyroHold, ButtonModes Modes, double TurboRate, StickTuning Sticks, MacroSet Macros);
     private volatile Setup _setup;
 
     /// <summary>
@@ -105,20 +113,33 @@ public sealed partial class InputPump : IDisposable
     public void SetController(ControllerMapping mapping, GyroAim? gyro, string gyroHold, ButtonModes? modes = null, double turboRate = ButtonModes.DefaultRate)
     {
         if (gyro is not null) _backend.EnableGyro(true);
-        _setup = new Setup(mapping, gyro, gyroHold, modes ?? ButtonModes.None, turboRate);
+        var cur = _setup;
+        _setup = new Setup(mapping, gyro, gyroHold, modes ?? ButtonModes.None, turboRate, cur.Sticks, cur.Macros);
+    }
+
+    /// <summary>Switch the stick and trigger feel and the macros now (a playing macro stops: it belonged to the old setup).</summary>
+    public void SetExtras(StickTuning sticks, MacroSet macros)
+    {
+        var cur = _setup;
+        _setup = cur with { Sticks = sticks, Macros = macros };
     }
 
     /// <summary>True while something else has the controller (the stream menu): turbo and toggle pass the real buttons through and keep their latches.</summary>
     public Func<bool>? ModesPaused { get; set; }
     // Turbo/toggle state per pad, and the setup it belongs to (a new setup starts clean).
     private readonly ButtonModes.State[] _modeState = new ButtonModes.State[8];
-    private readonly Setup?[] _modeSetup = new Setup?[8];
+    private readonly ButtonModes?[] _modeSetup = new ButtonModes?[8];
 
     /// <summary>The microphone button went down (true) or up (false) on any pad. Raised on the input thread.</summary>
     public Action<bool>? MicButtonChanged { get; set; }
     private volatile string _micButton = "";
     private readonly bool[] _micHeld = new bool[8];
     private bool _micAny;
+
+    /// <summary>A DualSense's mute button went down (true) or up (false) on any pad. Raised on the input thread; never sent to the game.</summary>
+    public Action<bool>? MuteButtonChanged { get; set; }
+    private readonly bool[] _muteHeld = new bool[8];
+    private bool _muteAny;
 
     /// <summary>Change the microphone button (settings changed).</summary>
     public void SetMicButton(string name) => _micButton = name ?? "";
@@ -142,6 +163,7 @@ public sealed partial class InputPump : IDisposable
         _thread?.Join(500);
         // Never leave a button or stick held on the console (and no toggle stays latched for next time).
         Array.Clear(_modeState);
+        Array.Clear(_macroState);
         var neutral = Enumerable.Range(0, 4).Where(i => _prevConn[i]).Select(i => new GamepadState((byte)i, 0, 0, 0, 0, 0, 0, 0)).ToArray();
         if (neutral.Length > 0) _send(neutral);
     }
@@ -181,7 +203,9 @@ public sealed partial class InputPump : IDisposable
         _steps++;
 
         _backend.Poll(_raw, _conn);
+        bool realPad = Array.IndexOf(_conn, true) >= 0;
         MixKeyboardMouse(nowMs);
+        MixTouch(realPad);
         int remote = MixRemote(); // Play together: guests' controllers (see InputPump.Remote.cs)
         long t0 = Stopwatch.GetTimestamp();
 
@@ -195,7 +219,7 @@ public sealed partial class InputPump : IDisposable
                 if (!_conn[i]) _send(new[] { new GamepadState((byte)i, 0, 0, 0, 0, 0, 0, 0) }); // release everything first
                 _prevConn[i] = _conn[i];
                 _padChanged?.Invoke(i, _conn[i]);
-                if (!_conn[i]) { _sent[i] = default; _modeState[i].Clear(); continue; }
+                if (!_conn[i]) { _sent[i] = default; _modeState[i].Clear(); _macroState[i].Clear(); continue; }
             }
             if (!_conn[i]) continue;
             count++;
@@ -248,12 +272,14 @@ public sealed partial class InputPump : IDisposable
 
     private GamepadState Process(in GamepadState r, byte index, double nowMs)
     {
-        var (lx, ly) = Radial(r.LeftX, r.LeftY, _o.StickDeadzone);
-        var (rx, ry) = Radial(r.RightX, r.RightY, _o.StickDeadzone);
-        float lt = Linear(r.LeftTrigger, _o.TriggerDeadzone), rt = Linear(r.RightTrigger, _o.TriggerDeadzone);
+        var setup = _setup;
+        // Deadzones and curves first, so gyro, keyboard and mouse add to the stick the player actually meant.
+        var tuned = setup.Sticks.Apply(r);
+        float lx = tuned.LeftX, ly = tuned.LeftY, rx = tuned.RightX, ry = tuned.RightY, lt = tuned.LeftTrigger, rt = tuned.RightTrigger;
         var b = r.Buttons;
         var extras = _backend.Extras(index);
-        var setup = _setup;
+        bool paused = ModesPaused?.Invoke() ?? false;
+        byte paddles = extras.Paddles;
         if (setup.Gyro is { } gyro && extras.HasGyro && (setup.GyroHold.Length == 0 || ControllerMapping.Held(setup.GyroHold, b, extras.Paddles)))
             (rx, ry) = GyroAim.Combine(rx, ry, gyro.Stick(extras.GyroPitch, extras.GyroYaw));
         if (_micButton is { Length: > 0 } mic)
@@ -266,7 +292,22 @@ public sealed partial class InputPump : IDisposable
             foreach (var h in _micHeld) any |= h;
             if (any != _micAny) { _micAny = any; MicButtonChanged?.Invoke(any); }
         }
-        if (!setup.Mapping.IsIdentity) b = setup.Mapping.Apply(b, extras.Paddles);
+        if (index < _muteHeld.Length && _muteHeld[index] != extras.MuteButton)
+        {
+            _muteHeld[index] = extras.MuteButton;
+            bool any = false;
+            foreach (var h in _muteHeld) any |= h;
+            if (any != _muteAny) { _muteAny = any; MuteButtonChanged?.Invoke(any); }
+        }
+        // Macro triggers are the buttons as pressed (before remapping); a single-button trigger is taken out here.
+        bool macros = !setup.Macros.IsEmpty && index < _macroState.Length;
+        if (macros)
+        {
+            ref var mst = ref _macroState[index];
+            if (!ReferenceEquals(_macroSetup[index], setup.Macros)) { mst.Clear(); _macroSetup[index] = setup.Macros; }
+            setup.Macros.Detect(ref b, ref paddles, _keyDown, ref mst, nowMs, paused);
+        }
+        if (!setup.Mapping.IsIdentity) b = setup.Mapping.Apply(b, paddles);
 
         const GamepadButtons combo = GamepadButtons.View | GamepadButtons.Menu;
         if ((b & combo) == combo && _o.NexusComboMs > 0)
@@ -282,9 +323,30 @@ public sealed partial class InputPump : IDisposable
         // Turbo and toggle last, so they act on what the console would get: remapped buttons, paddles and keys alike.
         if (index >= _modeState.Length) return state;
         ref var ms = ref _modeState[index];
-        if (!ReferenceEquals(_modeSetup[index], setup)) { ms.Clear(); _modeSetup[index] = setup; }
-        if (setup.Modes.IsEmpty) return state;
-        return setup.Modes.Apply(state, ref ms, nowMs, setup.TurboRate, ModesPaused?.Invoke() ?? false);
+        if (!ReferenceEquals(_modeSetup[index], setup.Modes)) { ms.Clear(); _modeSetup[index] = setup.Modes; }
+        if (!setup.Modes.IsEmpty) state = setup.Modes.Apply(state, ref ms, nowMs, setup.TurboRate, paused);
+        // Macros on top of everything, so their timing is exactly as recorded (turbo doesn't chop them up).
+        return macros ? setup.Macros.Play(state, ref _macroState[index], nowMs) : state;
+    }
+
+    // Macro playback per pad, and the macros it belongs to (new macros start clean).
+    private readonly MacroSet.State[] _macroState = new MacroSet.State[8];
+    private readonly MacroSet?[] _macroSetup = new MacroSet?[8];
+    private Func<int, bool>? _keyDown;
+
+    /// <summary>
+    /// On-screen touch controls as a controller: merged into the first connected pad, or pad 0 when there's none.
+    /// The controls decide for themselves when they're showing (Auto hides them while a real controller is connected).
+    /// </summary>
+    private void MixTouch(bool realPad)
+    {
+        if (_o.Touch is not { } t) return;
+        t.RealPad = realPad;
+        if (!t.Engaged) return;
+        var s = t.Read();
+        int first = Array.IndexOf(_conn, true);
+        if (first < 0) { _conn[0] = true; _raw[0] = s; }
+        else _raw[first] = KeyboardMouseInput.Merge(_raw[first], s with { Index = (byte)first });
     }
 
     private int _kbmPad = -1;

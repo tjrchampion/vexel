@@ -8,9 +8,11 @@ This is for maintainers. Players just download `Vexel.exe` from the [releases pa
    GitHub-hosted runner:
    - it builds the minimal FFmpeg and the patched WebRTC library, runs the tests and builds `Vexel.exe`
    - it code-signs the exe through SignPath (once set up)
-   - it attaches the exe to a **draft** release
+   - it attaches the exe to a **draft** release, with the Mac build, the Windows installer and the Linux AppImage
+     (`Vexel-x86_64.AppImage`, built by `scripts/publish-linux.sh` in an Ubuntu 22.04 container)
 2. **You finish it.** `scripts/finish-release.sh <tag>` downloads that exact exe, signs `latest.json` for it with your
-   release key, uploads it and publishes the release. The release key never goes to GitHub.
+   release key (and `latest-mac.json` / `latest-linux.json` for the Mac zip and the AppImage), uploads them and
+   publishes the release. The release key never goes to GitHub.
 
 Draft releases are invisible to the auto-updater (it reads `releases/latest/download/latest.json`), so users only get
 releases you've finished.
@@ -37,7 +39,7 @@ XSTREAM_RELEASE_NOTES="What changed" scripts/finish-release.sh v0.3.0
   2. Once approved, create the SignPath project `xstream` with signing policy `release-signing`, linked to this
      repository as a trusted build system.
   3. Add two artifact configurations to the SignPath project:
-     - `natives`: a zip of DLLs; sign every `*.dll` inside it.
+     - `natives`: a zip of DLLs and `vexel-ps.exe` (the PlayStation helper); sign every `*.dll` and `*.exe` inside it.
      - the default one, for `Vexel.exe`.
   4. In the GitHub repository settings, add the secret `SIGNPATH_API_TOKEN` and the variable
      `SIGNPATH_ORGANIZATION_ID`. The workflow's signing steps switch on by themselves.

@@ -1,12 +1,21 @@
+using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using XStream.App.ViewModels;
 
 namespace XStream.App.Views;
 
 public partial class MainWindow : Window
 {
+    private const double TitleHeight = 38;
+
+    /// <summary>No system frame: the page runs to the top of the window, with Vexel's own title bar over it
+    /// (Windows and macOS; Linux keeps its window manager's frame).</summary>
+    private static bool OwnChrome => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
     public MainWindow()
     {
         InitializeComponent();
@@ -21,6 +30,24 @@ public partial class MainWindow : Window
             else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Tab) { vm.SwitchPage(+1); e.Handled = true; }
             else if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.Tab) { vm.SwitchPage(-1); e.Handled = true; }
         }, RoutingStrategies.Tunnel);
+
+        if (OwnChrome) UseOwnChrome();
+    }
+
+    private MainViewModel? _vm;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_vm is not null) _vm.PropertyChanged -= OnVmChanged;
+        _vm = DataContext as MainViewModel;
+        if (_vm is not null) _vm.PropertyChanged += OnVmChanged;
+        if (OwnChrome) ApplyChrome();
+    }
+
+    private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (OwnChrome && e.PropertyName == nameof(MainViewModel.CurrentPage)) ApplyChrome();
     }
 
     /// <summary>F11: switch the launcher between full screen and a window (saved as a setting).</summary>
@@ -30,4 +57,85 @@ public partial class MainWindow : Window
     {
         if (DataContext is MainViewModel vm) vm.SelectedNav = vm.Nav[0];
     }
+
+    // ---- Borderless window ------------------------------------------------------------------------------------
+
+    private void UseOwnChrome()
+    {
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaTitleBarHeightHint = TitleHeight;
+        // Windows: nothing of the system's (Vexel draws minimise / maximise / close). Mac: keep the traffic lights.
+        ExtendClientAreaChromeHints = OperatingSystem.IsWindows()
+            ? Avalonia.Platform.ExtendClientAreaChromeHints.NoChrome
+            : Avalonia.Platform.ExtendClientAreaChromeHints.PreferSystemChrome;
+        // XSTREAM_DEMO_CAPTIONS=1 (testing): show the Windows buttons on a Mac too, for screenshots.
+        CaptionButtons.IsVisible = OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("XSTREAM_DEMO_CAPTIONS") == "1";
+        TitleBar.PointerPressed += OnTitlePressed;
+        Opened += (_, _) => RoundCorners();
+        ApplyChrome();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (OwnChrome && change.Property == WindowStateProperty) ApplyChrome();
+    }
+
+    /// <summary>Lay out for the window state: the title bar goes away in full screen; maximised on Windows, the
+    /// window hangs a few pixels off each edge of the screen, so the content is pulled back in.</summary>
+    private void ApplyChrome()
+    {
+        if (TitleBar is null) return; // during InitializeComponent
+        bool full = WindowState == WindowState.FullScreen;
+        TitleBar.IsVisible = !full;
+        // Pages start 32 px down already: a little more keeps their top row clear of the 38 px bar.
+        // Home's and Cloud's banners run up under the bar instead (their headers sit low enough to clear it).
+        TitleSpace.Height = full || _vm?.CurrentPage is CloudViewModel or ViewModels.Home.HomeViewModel ? 0 : TitleHeight - 28;
+        // The Mac's traffic lights sit over the top of the sidebar: start the brand below them.
+        SidebarDock.Margin = new Thickness(16, OperatingSystem.IsMacOS() && !full ? 44 : 22, 16, 16);
+        Root.Margin = WindowState == WindowState.Maximized && OperatingSystem.IsWindows() ? OffScreenMargin : default;
+        bool max = WindowState == WindowState.Maximized;
+        MaxGlyph.Data = Geometry.Parse(max ? "M2.5,0.5 H9.5 V7.5 M0.5,2.5 H7.5 V9.5 H0.5 Z" : "M0.5,0.5 H9.5 V9.5 H0.5 Z");
+        ToolTip.SetTip(MaxButton, max ? "Restore" : "Maximise");
+    }
+
+    private void OnTitlePressed(object? sender, PointerPressedEventArgs e)
+    {
+        // Only the bar itself (not its buttons), left button.
+        if (e.Source is not Grid || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (e.ClickCount == 2) { ToggleMaximise(); e.Handled = true; return; }
+        BeginMoveDrag(e);
+        e.Handled = true;
+    }
+
+    private void ToggleMaximise()
+    {
+        if (WindowState == WindowState.FullScreen) return;
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void OnMinimise(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnMaximise(object? sender, RoutedEventArgs e) => ToggleMaximise();
+    private void OnClose(object? sender, RoutedEventArgs e) => Close();
+
+    /// <summary>Windows 11: rounded corners and no 1-pixel frame line (Windows 10 windows are square either way).
+    /// The Mac rounds its windows itself.</summary>
+    private void RoundCorners()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || TryGetPlatformHandle()?.Handle is not { } hwnd || hwnd == 0) return;
+        try
+        {
+            int round = DWMWCP_ROUND;
+            DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+            int none = DWMWA_COLOR_NONE;
+            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref none, sizeof(int));
+        }
+        catch { /* older Windows: square corners, as before */ }
+    }
+
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_BORDER_COLOR = 34, DWMWCP_ROUND = 2;
+    private const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 }

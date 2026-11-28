@@ -96,6 +96,7 @@ public static class NativeBundle
         var f when f.StartsWith("avcodec") => "video and audio decoder (FFmpeg)",
         var f when f.StartsWith("avutil") || f.StartsWith("swresample") => "FFmpeg support libraries",
         var f when f.StartsWith("sdl2") => "video window, controller and sound (SDL2)",
+        var f when f.StartsWith("vexel-ps") => "PlayStation helper (vexel-ps)",
         _ => file,
     };
 

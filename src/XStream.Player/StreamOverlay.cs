@@ -34,7 +34,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         Picture, Clarity, Enhance, ColorFilter, Fullscreen, MiniPlayer, Stats,
         Volume, Microphone, Party, Rumble, TriggerRumble, MouseSpeed,
         Screenshot, SaveClip, MoreSettings, Disconnect, TurnOff,
-        PlayTogether,
+        PlayTogether, VoiceChat, VoiceVolume, GoLive, Achievements, Messages,
     }
 
     // The menu's tabs, in order. Empty tabs are dropped per stream (a guest has no Stream tab).
@@ -46,23 +46,27 @@ public sealed partial class StreamOverlay : IVideoOverlay
     // Fixed along the bottom of every tab: the ways out of the stream.
     private readonly Item[] Bottom;
 
-    private static ((Tab, Item[])[] tabs, Item[] bottom) BuildMenu(bool console, bool clips, bool mouse, TogetherMode together = TogetherMode.None)
+    private static ((Tab, Item[])[] tabs, Item[] bottom) BuildMenu(bool console, bool clips, bool mouse, TogetherMode together = TogetherMode.None,
+        bool achievements = false)
     {
         if (together == TogetherMode.Guest) return (GuestTabs, [Item.Disconnect]);
         var game = new List<Item> { Item.Resume, Item.XboxButton };
         if (together == TogetherMode.Host) game.Add(Item.PlayTogether);
+        if (achievements) game.Add(Item.Achievements);
         if (console) game.Add(Item.Type);
+        game.Add(Item.Messages);
         game.AddRange([Item.Party, Item.Screenshot]);
         if (clips) game.Add(Item.SaveClip);
         game.Add(Item.MiniPlayer);
         var sound = new List<Item> { Item.Volume, Item.Microphone, Item.Rumble, Item.TriggerRumble };
+        if (together == TogetherMode.Host) sound.InsertRange(2, [Item.VoiceChat, Item.VoiceVolume]); // Play together voice
         if (mouse) sound.Add(Item.MouseSpeed); // keyboard and mouse can play: tune the mouse while playing
         (Tab, Item[])[] tabs =
         [
             (Tab.Game, game.ToArray()),
             (Tab.Picture, [Item.Picture, Item.Clarity, Item.Enhance, Item.ColorFilter, Item.Fullscreen, Item.Stats]),
             (Tab.Sound, sound.ToArray()),
-            (Tab.Stream, [Item.Profile, Item.MaxBitrate, Item.Tips, Item.MoreSettings]),
+            (Tab.Stream, [Item.Profile, Item.MaxBitrate, Item.Tips, Item.GoLive, Item.MoreSettings]),
         ];
         return (tabs.Where(t => t.Item2.Length > 0).ToArray(), console ? [Item.Disconnect, Item.TurnOff] : [Item.Disconnect]);
     }
@@ -154,11 +158,12 @@ public sealed partial class StreamOverlay : IVideoOverlay
     /// <param name="consoleControl">A console stream with remote control (typing, Turn off) available.</param>
     /// <param name="clips">Instant replay is recording (Save clip in the menu).</param>
     /// <param name="together">Play together: Host adds "Play together…"; Guest is the friend's own, shorter menu.</param>
+    /// <param name="achievements">The running game's achievements can be looked up (adds "Achievements" to the Game tab).</param>
     public StreamOverlay(string consoleName, AppSettings settings, bool fullscreen, bool consoleControl = false, bool clips = false,
-        TogetherMode together = TogetherMode.None)
+        TogetherMode together = TogetherMode.None, bool achievements = false)
     {
         _together = together;
-        (Tabs, Bottom) = BuildMenu(consoleControl, clips, settings.KeyboardMouse != XStream.Core.Input.KeyboardMouseMode.Off, together);
+        (Tabs, Bottom) = BuildMenu(consoleControl, clips, settings.KeyboardMouse != XStream.Core.Input.KeyboardMouseMode.Off, together, achievements);
         _canType = consoleControl;
         _console = consoleName;
         _s = settings;
@@ -169,14 +174,14 @@ public sealed partial class StreamOverlay : IVideoOverlay
     public bool Away { get { lock (_gate) return _away; } }
     /// <summary>The menu, typing, the launcher's settings or the reconnect screen has the input (keyboard-and-mouse play pauses).</summary>
     public bool HoldsInput { get { lock (_gate) return _menu || _typing is not null || _away || _reconnecting is not null; } }
-    public bool Visible { get { lock (_gate) return _mini ? _toastUntilMs > 0 || _reconnecting is not null : _typing is not null || _menu || _s.ShowStatsHud || _barUntilMs > 0 || _away || _toastUntilMs > 0 || _reconnecting is not null || MicShown; } }
+    public bool Visible { get { lock (_gate) return _mini ? _toastUntilMs > 0 || _reconnecting is not null : _typing is not null || _menu || _s.ShowStatsHud || _barUntilMs > 0 || _away || _toastUntilMs > 0 || _reconnecting is not null || MicShown || TalkingShown || LiveShown || MessageToastShown || TouchShown; } }
 
     /// <summary>Show (text) or hide (null) the "Reconnecting…" screen. While it's up, B or a tap on Disconnect ends the stream.</summary>
     public void SetReconnecting(string? detail)
     {
         lock (_gate) { _reconnecting = detail; if (detail is not null) { _menu = false; _barUntilMs = 0; _toastUntilMs = 0; _toast = null; } _dirty = true; }
     }
-    public bool NeedsRender => _dirty || (_barUntilMs > 0 && Now >= _barUntilMs) || (_toastUntilMs > 0 && Now >= _toastUntilMs);
+    public bool NeedsRender => _dirty || (_barUntilMs > 0 && Now >= _barUntilMs) || (_toastUntilMs > 0 && Now >= _toastUntilMs) || MessageToastExpired;
 
     /// <summary>A short message at the top of the screen ("Screenshot saved"). Any thread.</summary>
     public void ShowToast(string text, double ms = 2500, ToastKind kind = ToastKind.Good)
@@ -293,6 +298,56 @@ public sealed partial class StreamOverlay : IVideoOverlay
 
     // ---- Input ----------------------------------------------------------------------------------
 
+    /// <summary>What kind of controller is in use: the menu's button hints use its names (✕ ○ □ △, L1 / R1 on a PlayStation one).</summary>
+    public XStream.Core.Input.PadKind ControllerKind { get; set; }
+
+    /// <summary><see cref="OnPad(ReadOnlySpan{GamepadState})"/>, noting what kind of controller the first pad is (for the hints).</summary>
+    public bool OnPad(GamepadState[] pads, XStream.Core.Input.IGamepadBackend? backend)
+    {
+        if (backend is not null && pads.Length > 0) ControllerKind = backend.Extras(pads[0].Index).Kind;
+        return OnPad(pads);
+    }
+
+    /// <summary>An Xbox button's name as the controller in use labels it: A ✕, B ○, X □, Y △, LB L1, RB R1, LT L2, RT R2, Menu Options, View Create.</summary>
+    public static string ButtonName(string xbox, XStream.Core.Input.PadKind kind) => kind != XStream.Core.Input.PadKind.PlayStation ? xbox : xbox switch
+    {
+        "A" => "\u2715", "B" => "\u25CB", "X" => "\u25A1", "Y" => "\u25B3",
+        "LB" => "L1", "RB" => "R1", "LT" => "L2", "RT" => "R2", "LS" => "L3", "RS" => "R3",
+        "Menu" => "Options", "View" => "Create",
+        _ => xbox,
+    };
+
+    private string Btn(string xbox) => ButtonName(xbox, ControllerKind);
+
+    private static readonly Dictionary<char, SKTypeface> SymbolFaces = [];
+    private static bool IsSymbol(char ch) => ch is '\u2715' or '\u25CB' or '\u25A1' or '\u25B3';
+
+    /// <summary>DrawText, with the PlayStation symbols in a font that has them (the default UI font may not).</summary>
+    private static void DrawHint(SKCanvas c, string text, float x, float y, SKPaint p)
+    {
+        if (!text.Any(IsSymbol)) { c.DrawText(text, x, y, p); return; }
+        for (int i = 0; i < text.Length;)
+        {
+            bool sym = IsSymbol(text[i]);
+            int j = i;
+            while (j < text.Length && IsSymbol(text[j]) == sym) j++;
+            var run = text[i..j];
+            if (sym)
+            {
+                SKTypeface face;
+                lock (SymbolFaces)
+                    if (!SymbolFaces.TryGetValue(run[0], out face!))
+                        SymbolFaces[run[0]] = face = SKFontManager.Default.MatchCharacter(null, p.Typeface?.FontStyle ?? SKFontStyle.Normal, null, run[0]) ?? p.Typeface ?? Regular;
+                using var q = p.Clone();
+                q.Typeface = face;
+                c.DrawText(run, x, y, q);
+                x += q.MeasureText(run);
+            }
+            else { c.DrawText(run, x, y, p); x += p.MeasureText(run); }
+            i = j;
+        }
+    }
+
     /// <summary>
     /// Controller state from the input thread. Returns true when the overlay owns the input (menu open, or
     /// settings open in the launcher), in which case the caller sends the console a neutral pad instead.
@@ -324,7 +379,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         lock (_gate)
         {
             // Typing: B on the controller closes the typing bar (the rest of the pad still drives the console).
-            if (_typing is not null && pressed.HasFlag(GamepadButtons.B) && !_menu) { _typing = null; _dirty = true; closeTyping = true; }
+            if (_typing is not null && pressed.HasFlag(GamepadButtons.B) && !_menu) { _typing = null; _replyTo = null; _dirty = true; closeTyping = true; }
         }
         if (closeTyping) { ShowToast("Typing closed", 1500); return true; }
         lock (_gate)
@@ -343,7 +398,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         if (pressed.HasFlag(GamepadButtons.DPadLeft)) Change(-1);
         if (pressed.HasFlag(GamepadButtons.DPadRight)) Change(+1);
         if (pressed.HasFlag(GamepadButtons.A)) Change(+1, activate: true);
-        if (pressed.HasFlag(GamepadButtons.B) && !TogetherBack()) CloseMenu();
+        if (pressed.HasFlag(GamepadButtons.B) && !TogetherBack() && !AchievementsBack() && !MessagesBack()) CloseMenu();
         return true;
     }
 
@@ -364,24 +419,30 @@ public sealed partial class StreamOverlay : IVideoOverlay
     /// <summary>Text typed in the window (SDL text input: already in the keyboard's layout, any language).</summary>
     public void OnText(string text)
     {
-        if (!_canType || text.Length == 0) return;
+        if (text.Length == 0) return;
         string now;
+        bool reply;
         lock (_gate)
         {
+            if (!_canType && _replyTo is null) return; // a reply (Messages) types here, not on the console
             if (_away || _reconnecting is not null || _menu || _mini) return;
             _typing = (_typing ?? "") + text;
             now = _typing; _dirty = true;
+            reply = _replyTo is not null;
         }
-        TextTyped?.Invoke(now, false);
+        if (!reply) TextTyped?.Invoke(now, false);
     }
 
     private bool TypingKey(int sym)
     {
         const int Esc = 27, Enter = 13, Backspace = 8, KpEnter = 0x40000058;
         string? now = null; bool done = false, cancel = false;
+        (string, string)? reply;
         lock (_gate)
         {
             if (_typing is null) return false;
+            reply = _replyTo;
+            if (sym is Enter or KpEnter or Esc) _replyTo = null;
             switch (sym)
             {
                 case Backspace when _typing.Length > 0:
@@ -392,6 +453,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
             }
             _dirty = true;
         }
+        if (ReplyTyped(reply, now, done, cancel)) return true;
         if (now is not null) TextTyped?.Invoke(now, done);
         if (cancel) ShowToast("Typing closed", 1500);
         return true; // every key belongs to the text while typing
@@ -458,7 +520,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     /// </summary>
     public void OnClick(int x, int y)
     {
-        if (TogetherClick(x, y)) return;
+        if (TogetherClick(x, y) || AchievementsClick(x, y) || MessagesClick(x, y)) return;
         bool disconnect = false, back = false;
         lock (_gate)
         {
@@ -508,7 +570,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     }
 
     // Every opening starts on Game with Resume picked, so A straight away always goes back to the game.
-    private void ResetMenu() { _tab = 0; _selected = 0; }
+    private void ResetMenu() { _tab = 0; _selected = 0; _mOpen = false; }
 
     private void CloseMenu()
     {
@@ -521,7 +583,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     /// </summary>
     private void Move(int d)
     {
-        if (TogetherMove(d)) return;
+        if (TogetherMove(d) || AchievementsMove(d) || MessagesMove(d)) return;
         lock (_gate)
         {
             int rows = Tabs[_tab].items.Length;
@@ -534,9 +596,10 @@ public sealed partial class StreamOverlay : IVideoOverlay
     /// <summary>LB / RB, Tab / Shift+Tab, Q / E: the next or previous tab, wrapping round, starting at its first row.</summary>
     private void SwitchTab(int d)
     {
+        if (AchievementsPage(d)) return;
         lock (_gate)
         {
-            if (_togetherOpen) return;
+            if (_togetherOpen || _mOpen) return;
             _tab = ((_tab + d) % Tabs.Length + Tabs.Length) % Tabs.Length;
             _selected = 0; _dirty = true;
         }
@@ -550,7 +613,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         return _selected < rows.Length ? (rows[_selected], false) : (Bottom[_selected - rows.Length], true);
     }
 
-    private string ItemLabel(Item item) => item == Item.Disconnect && _together == TogetherMode.Guest ? "Leave" : Label(item);
+    private string ItemLabel(Item item) => item == Item.Disconnect && _together == TogetherMode.Guest ? "Leave" : item == Item.GoLive ? LiveLabel() : Label(item);
 
     /// <summary>The menu's tabs for this stream (tests, screenshots).</summary>
     public IReadOnlyList<string> MenuTabs => Tabs.Select(t => TabNames[(int)t.tab]).ToArray();
@@ -578,7 +641,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     /// <summary>Change the selected item: left/right step a value (dir), A/Enter/tap steps forward and wraps.</summary>
     private void Change(int dir, bool activate = false)
     {
-        if (TogetherChange(dir, activate)) return;
+        if (TogetherChange(dir, activate) || AchievementsChange(dir, activate) || MessagesChange(dir, activate)) return;
         Item item;
         lock (_gate)
         {
@@ -649,6 +712,10 @@ public sealed partial class StreamOverlay : IVideoOverlay
             case Item.MoreSettings: if (activate) { GoAway(); MoreSettingsRequested?.Invoke(); } break;
             case Item.Disconnect: if (activate) { CloseMenu(); DisconnectRequested?.Invoke(); } break;
             case Item.PlayTogether: if (activate) OpenTogether(); break;
+            case Item.Achievements: if (activate) OpenAchievements(); break;
+            case Item.Messages: if (activate) OpenMessages(); break;
+            case Item.VoiceChat or Item.VoiceVolume: ChangeVoice(item, dir, activate); break;
+            case Item.GoLive: if (activate) GoLiveToggled?.Invoke(); break;
         }
     }
 
@@ -695,7 +762,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
             using var surface = SKSurface.Create(info, (IntPtr)px, stride);
             var c = surface.Canvas;
             c.Clear(SKColors.Transparent);
-            if (!menu) lock (_gate) _togetherOpen = false;
+            if (!menu) lock (_gate) { _togetherOpen = _achOpen = false; _mOpen = false; }
             if (mini)
             {
                 // The mini player is about a quarter of the canvas across: just the message, enlarged to stay readable.
@@ -715,10 +782,12 @@ public sealed partial class StreamOverlay : IVideoOverlay
                 }
                 if (bar && !menu) DrawBar(c);
                 if (menu && TogetherOpen) DrawTogether(c);
+                else if (menu && AchievementsOpen) DrawAchievements(c);
+                else if (menu && MessagesOpen) DrawMessages(c);
                 else if (menu) DrawMenu(c, st, size, tab, selected, s, fullscreen);
-                else if (typing is not null) DrawTyping(c, typing);
+                else if (typing is not null) DrawTyping(c, typing, ReplyingTo);
             }
-            if (!menu && reconnecting is null && !away) DrawMic(c);
+            if (!menu && reconnecting is null && !away) { if (typing is null) DrawTouch(c); DrawMic(c); DrawTalking(c); DrawLive(c); DrawMessageToast(c); }
             if (toast is not null) DrawToast(c, toast, toastKind);
             c.Flush();
         }
@@ -930,14 +999,14 @@ public sealed partial class StreamOverlay : IVideoOverlay
         }
     }
 
-    /// <summary>Bottom bar while typing: the text going to the console, and how to finish.</summary>
-    private static void DrawTyping(SKCanvas c, string text)
+    /// <summary>Bottom bar while typing: the text going to the console (or a reply to a friend), and how to finish.</summary>
+    private static void DrawTyping(SKCanvas c, string text, string? replyTo = null)
     {
         float w = 1240, h = 150, x = (CanvasWidth - w) / 2, y = CanvasHeight - h - 70;
         using (var bg = Fill(new SKColor(0x16, 0x1A, 0x20, 0xF5))) c.DrawRoundRect(x, y, w, h, 28, 28, bg);
         using (var border = new SKPaint { Color = new SKColor(0x3D, 0xDC, 0x97, 0x70), IsStroke = true, StrokeWidth = 2, IsAntialias = true })
             c.DrawRoundRect(x, y, w, h, 28, 28, border);
-        using (var label = Font(Bold, 19, Accent)) c.DrawText("TYPING ON THE CONSOLE", x + 36, y + 44, label);
+        using (var label = Font(Bold, 19, Accent)) c.DrawText(replyTo is null ? "TYPING ON THE CONSOLE" : "REPLY TO " + replyTo.ToUpperInvariant(), x + 36, y + 44, label);
         using var f = Font(Bold, 38, Text);
         // Show the end of long text: that's where the cursor is.
         string shown = text;
@@ -946,7 +1015,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         c.DrawText(shown.Length == 0 ? "" : shown, x + 36, y + 96, f);
         using (var caret = Fill(Accent)) c.DrawRect(x + 36 + f.MeasureText(shown) + 4, y + 64, 3, 42, caret);
         using var hint = Font(Regular, 21, Muted);
-        const string help = "Enter  done   ·   Esc or B  close   ·   the console's text box updates as you type";
+        string help = replyTo is null ? "Enter  done   ·   Esc or B  close   ·   the console's text box updates as you type" : "Enter  send   ·   Esc or B  close";
         c.DrawText(help, x + 36, y + 134, hint);
     }
 
@@ -1084,12 +1153,12 @@ public sealed partial class StreamOverlay : IVideoOverlay
         {
             // Two columns: the control, then what it does.
             (string k, string what)[] hints = Tabs.Length < 2
-                ? [("D-pad", "move"), ("Left / right or A", "change"), ("B", "back to game")]
-                : [("LB / RB", "tabs"), ("D-pad", "move"), ("Left / right or A", "change"), ("B", "back to game")];
+                ? [("D-pad", "move"), ("Left / right or " + Btn("A"), "change"), (Btn("B"), "back to game")]
+                : [(Btn("LB") + " / " + Btn("RB"), "tabs"), ("D-pad", "move"), ("Left / right or " + Btn("A"), "change"), (Btn("B"), "back to game")];
             float kw = hints.Max(h => key.MeasureText(h.k)) + 22, hy = py + ph - 52 - (hints.Length - 1) * 30;
             foreach (var (k, what) in hints)
             {
-                c.DrawText(k, lx, hy, key);
+                DrawHint(c, k, lx, hy, key);
                 c.DrawText(what, lx + kw, hy, hint);
                 hy += 30;
             }
@@ -1118,7 +1187,8 @@ public sealed partial class StreamOverlay : IVideoOverlay
             using var f = Font(Bold, 27, sel ? Accent : Text);
             c.DrawText(ItemLabel(item), r.Left + 24, r.MidY + 9, f);
 
-            string? value = item == Item.Tips ? TipsValue(s) : item == Item.PlayTogether ? TogetherValue() : Value(item, s, fullscreen);
+            string? value = item == Item.Tips ? TipsValue(s) : item == Item.PlayTogether ? TogetherValue() : item == Item.GoLive ? LiveValue()
+                : item == Item.Achievements ? AchievementsValue() : item == Item.Messages ? MessagesValue() : Value(item, s, fullscreen);
             if (value is not null)
             {
                 bool off = value is "Off" or "0%";
@@ -1135,7 +1205,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
                 }
                 else c.DrawText(value, right - vf.MeasureText(value), r.MidY + 9, vf);
             }
-            else if (item is Item.MoreSettings or Item.PlayTogether)
+            else if (item is Item.MoreSettings or Item.PlayTogether or Item.Achievements or Item.Messages)
                 using (var cf = Font(Bold, 28, Muted)) c.DrawText("›", r.Right - 24 - cf.MeasureText("›"), r.MidY + 10, cf);
             ry += ih + gap;
         }
@@ -1170,7 +1240,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         {
             using var bf = Font(Bold, 17, Text);
             using var bg = Fill(new SKColor(0x40, 0x48, 0x55));
-            foreach (var (bx, text) in new[] { (bar.Left, "LB"), (bar.Right - badgeW, "RB") })
+            foreach (var (bx, text) in new[] { (bar.Left, Btn("LB")), (bar.Right - badgeW, Btn("RB")) })
             {
                 var r = new SKRect(bx, bar.MidY - badgeH / 2, bx + badgeW, bar.MidY + badgeH / 2);
                 c.DrawRoundRect(r, 12, 12, bg);
@@ -1227,11 +1297,15 @@ public sealed partial class StreamOverlay : IVideoOverlay
         Item.TurnOff => "End and turn off Xbox",
         Item.MoreSettings => "More settings…",
         Item.PlayTogether => "Play together…",
+        Item.VoiceChat or Item.VoiceVolume => VoiceLabel(item),
+        Item.GoLive => "Go live",
+        Item.Achievements => "Achievements",
+        Item.Messages => "Messages…",
         _ => "Disconnect",
     };
 
     private static bool Adjustable(Item item) => item is Item.Profile or Item.MaxBitrate or Item.Picture or Item.Clarity or Item.ColorFilter
-        or Item.Volume or Item.Rumble or Item.Stats or Item.MouseSpeed;
+        or Item.Volume or Item.Rumble or Item.Stats or Item.MouseSpeed or Item.VoiceVolume;
 
     /// <summary>Stats readout: Off → Simple → Detailed → Off (dir -1 goes the other way).</summary>
     private static Func<AppSettings, AppSettings> NextStats(int dir) => s =>
@@ -1264,6 +1338,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         Item.Rumble => s.RumbleStrength <= 0 ? "Off" : $"{s.RumbleStrength}%",
         Item.TriggerRumble => s.TriggerRumble ? "On" : "Off",
         Item.MouseSpeed => s.KeyboardMouseNative ? "Game's own" : $"{s.MouseSensitivity:0.##}×",
+        Item.VoiceChat or Item.VoiceVolume => VoiceValue(item, s),
         _ => null,
     };
 

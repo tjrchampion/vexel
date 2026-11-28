@@ -11,6 +11,7 @@ public static class SystemCheck
     {
         NativeLibs.Ensure();
         string fix = OperatingSystem.IsMacOS() ? "brew install ffmpeg sdl2"
+            : OperatingSystem.IsLinux() ? "Use the Vexel AppImage, or install SDL2 and FFmpeg from your distribution (e.g. sudo apt install libsdl2-2.0-0 ffmpeg)"
             : "Put the FFmpeg shared DLLs and SDL2.dll next to the app (or set XSTREAM_FFMPEG / XSTREAM_SDL2)";
         var list = new List<CheckResult>();
 

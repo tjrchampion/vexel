@@ -10,10 +10,14 @@ namespace XStream.Player;
 /// The host's side of Play together inside a stream: connects a <see cref="TogetherHost"/> to the stream menu's panel,
 /// the controller loop (guests' pads in their slots), the console (keyframes, bitrate cap) and the clipboard. The
 /// stream feeds it every access unit and audio packet; it does nothing until sharing starts.
+///
+/// Voice chat: while anyone's in (and the setting is on) the stream opens the microphone and hands each frame that
+/// passes mute and push to talk to <see cref="OnMicFrame"/>; friends' voices play here at the voice volume, and each
+/// one can be muted or turned up or down (only here: the host passes everyone's voice on unchanged).
 /// </summary>
 public sealed class TogetherShare : IDisposable
 {
-    private readonly AppSettings _settings;
+    private AppSettings _settings;
     private readonly string _hostName;
     private readonly StreamOverlay? _overlay;
     private readonly Func<InputPump?> _pump;
@@ -25,6 +29,10 @@ public sealed class TogetherShare : IDisposable
     private readonly double[] _releasedAt = [double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity];
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private TogetherHost? _host;
+    private TogetherVoice? _voice;
+    // Mute and volume per friend, by name: kept if they drop out and come back (perhaps in another slot).
+    private readonly Dictionary<string, (bool muted, int volume)> _voicePrefs = new();
+    private bool _micWanted;
     private string? _note;
     private bool _noteIsProblem;
     private int _lastGuestCount;
@@ -40,6 +48,14 @@ public sealed class TogetherShare : IDisposable
     public event Action<TogetherStatus>? Changed;
     /// <summary>A guest's controller state arrived (the CLI harness prints them).</summary>
     public event Action<int, GamepadState>? GuestInput;
+    /// <summary><see cref="WantsMic"/> changed: open or close the microphone.</summary>
+    public event Action? MicWantedChanged;
+
+    /// <summary>Voice chat needs the microphone: it's on and a friend is in.</summary>
+    public bool WantsMic => _settings.TogetherVoice && (_host?.Guests.Count ?? 0) > 0;
+    /// <summary>False: friends' voices are decoded (for the speaking lights) but not played (headless tests).</summary>
+    public bool VoicePlayback { get; init; } = true;
+    public TogetherVoice? Voice => _voice;
 
     public Func<string> ClipboardGet { get; set; } = SdlClipboard.Get;
     public Func<string, bool> ClipboardSet { get; set; } = SdlClipboard.Set;
@@ -69,6 +85,8 @@ public sealed class TogetherShare : IDisposable
         overlay.TogetherRemoveRequested += slot => _host?.Kick(slot);
         overlay.TogetherCopyInviteRequested += () => _main.Enqueue(() => CopyInvite(quiet: false));
         overlay.TogetherPasteReplyRequested += () => _main.Enqueue(PasteReply);
+        overlay.TogetherVoiceMuteRequested += slot => SetVoice(slot, muted: !(_voice?.IsMuted(slot) ?? false), volume: null);
+        overlay.TogetherVoiceVolumeRequested += (slot, dir) => SetVoice(slot, muted: null, volume: TogetherVoice.StepVolume(_voice?.VolumePct(slot) ?? 100, dir));
         overlay.SetTogether(new TogetherPanel { Sharing = false, MaxMbps = settings.TogetherMaxMbps });
     }
 
@@ -95,6 +113,13 @@ public sealed class TogetherShare : IDisposable
             h.GuestJoined += OnJoined;
             h.GuestLeft += OnLeft;
             h.GuestInput += (slot, s) => { _pump()?.SetRemotePad(slot, s); GuestInput?.Invoke(slot, s); };
+            var voice = new TogetherVoice((opus, seq) => h.SendVoice(opus, seq), _log, VoicePlayback)
+            {
+                Enabled = _settings.TogetherVoice, Volume = Math.Clamp(_settings.VoiceVolume, 0, 100) / 100f,
+            };
+            voice.TalkingChanged += Refresh;
+            h.GuestVoice += (slot, seq, opus) => voice.OnVoice(slot, seq, opus);
+            _voice = voice;
             if (_game is not null) h.SetGame(_game, _art);
             _note = null; _noteIsProblem = false;
             _host = h;
@@ -108,10 +133,13 @@ public sealed class TogetherShare : IDisposable
     public void Stop()
     {
         TogetherHost? h;
-        lock (_lock) { h = _host; _host = null; }
+        TogetherVoice? v;
+        lock (_lock) { h = _host; _host = null; v = _voice; _voice = null; }
         if (h is null) return;
         h.Stop();
         h.Dispose();
+        v?.Dispose();
+        CheckMic();
         _note = null; _noteIsProblem = false;
         _log("Play together: sharing stopped");
         Refresh();
@@ -128,6 +156,42 @@ public sealed class TogetherShare : IDisposable
 
     public void OnAudio(byte[] opus, int seq) => _host?.SendAudio(opus, (ushort)seq);
 
+    /// <summary>One microphone frame that passed mute and push to talk (with its peak level): to every friend. Microphone thread.</summary>
+    public void OnMicFrame(byte[] opus, float level)
+    {
+        if ((_host?.Guests.Count ?? 0) > 0) _voice?.OnMicFrame(opus, level);
+    }
+
+    /// <summary>Settings changed (the stream menu or the launcher): voice on or off, the voice volume.</summary>
+    public void Apply(AppSettings settings)
+    {
+        _settings = settings;
+        if (_voice is { } v) { v.Enabled = settings.TogetherVoice; v.Volume = Math.Clamp(settings.VoiceVolume, 0, 100) / 100f; }
+        CheckMic();
+        Refresh();
+    }
+
+    private void CheckMic()
+    {
+        bool want = WantsMic;
+        if (want == _micWanted) return;
+        _micWanted = want;
+        MicWantedChanged?.Invoke();
+    }
+
+    /// <summary>Mute or set the volume of one friend's voice (only for the host), remembered by name.</summary>
+    private void SetVoice(int slot, bool? muted, int? volume)
+    {
+        var v = _voice;
+        var g = _host?.Guests.FirstOrDefault(x => x.Slot == slot);
+        if (v is null || g is null) return;
+        if (muted is { } m) v.SetMuted(slot, m);
+        if (volume is { } pct) v.SetVolumePct(slot, pct);
+        lock (_voicePrefs) _voicePrefs[g.Name] = (v.IsMuted(slot), v.VolumePct(slot));
+        if (muted is { } said) _overlay?.ShowToast(said ? $"Muted {g.Name}" : $"Unmuted {g.Name}", 1800, said ? ToastKind.Warn : ToastKind.Good);
+        Refresh();
+    }
+
     /// <summary>Rumble from the console (values 0..1). True when it's for a guest's slot (sent to them, not played here).</summary>
     public bool OnRumble(int pad, float low, float high, float lt, float rt, int durationMs) =>
         _host?.SendRumble(pad, new RumbleMsg(low, high, lt, rt, durationMs)) ?? false;
@@ -143,6 +207,15 @@ public sealed class TogetherShare : IDisposable
         _log($"Play together: {g.Name}'s controller goes to the console as pad index {g.Slot} (Player {g.Slot + 1}). " +
              "If the console doesn't show a new controller, it didn't take the extra pad index.");
         _overlay?.ShowToast($"{g.Name} joined as {g.PlayerName}", 4000, ToastKind.Good);
+        if (_voice is { } v)
+        {
+            v.Forget(g.Slot); // a fresh start for this slot, then what was chosen for them before
+            (bool muted, int volume) pref;
+            bool had;
+            lock (_voicePrefs) had = _voicePrefs.TryGetValue(g.Name, out pref);
+            if (had) { v.SetMuted(g.Slot, pref.muted); v.SetVolumePct(g.Slot, pref.volume); }
+        }
+        CheckMic();
         Refresh();
     }
 
@@ -153,6 +226,8 @@ public sealed class TogetherShare : IDisposable
         if (why.StartsWith("timed out")) _overlay?.ShowToast($"Lost {g.Name}'s connection. {g.PlayerName} is free", 5000, ToastKind.Bad);
         else if (why.StartsWith("removed")) _overlay?.ShowToast($"Removed {g.Name}", 3000, ToastKind.Warn);
         else if (!why.Contains("stopped sharing")) _overlay?.ShowToast($"{g.Name} left", 3000, ToastKind.Warn);
+        _voice?.Forget(g.Slot);
+        CheckMic();
         Refresh();
     }
 
@@ -215,6 +290,8 @@ public sealed class TogetherShare : IDisposable
                 break;
             case TogetherCommandKind.Remove: _host?.Kick(c.Slot); Refresh(); break;
             case TogetherCommandKind.Reply: AcceptReply(c.Code); break;
+            case TogetherCommandKind.Mute: SetVoice(c.Slot, muted: c.Value != 0, volume: null); Refresh(); break;
+            case TogetherCommandKind.Volume: SetVoice(c.Slot, muted: null, volume: c.Value); Refresh(); break;
             default: Refresh(); break;
         }
     });
@@ -230,15 +307,32 @@ public sealed class TogetherShare : IDisposable
         // Reply notes (accepted, or why not) are done with once someone new is in.
         if (guests.Count > _lastGuestCount && _note is not null) { _note = null; _noteIsProblem = false; }
         _lastGuestCount = guests.Count;
+        var v = _voice;
+        bool voiceOn = _settings.TogetherVoice && v is not null;
+        var peers = new Dictionary<int, VoicePeer>();
+        if (v is not null)
+            foreach (var g in guests) peers[g.Slot] = new VoicePeer(voiceOn && v.IsTalking(g.Slot), v.IsMuted(g.Slot), v.VolumePct(g.Slot));
+        bool youTalking = voiceOn && v!.SelfTalking;
         _overlay?.SetTogether(new TogetherPanel
         {
             Sharing = h is not null, Invite = h?.Invite, Guests = guests, CapMbps = h?.CapKbps / 1000, MaxMbps = _settings.TogetherMaxMbps, Note = _note,
+            VoiceOn = voiceOn, PushToTalk = _settings.PushToTalk, YouTalking = youTalking, Voices = peers,
         });
+        _overlay?.SetTalking(guests.Where(g => peers.TryGetValue(g.Slot, out var p) && p.Talking).Select(g => g.Name).ToArray());
         Changed?.Invoke(new TogetherStatus
         {
             Role = "host", Players = h is null ? 0 : guests.Count + 1, Guests = guests.Select(g => g.Name).ToArray(), Invite = h?.Invite,
-            People = guests.Select(g => new TogetherPlayer { Slot = g.Slot, Name = g.Name, PingMs = g.PingMs, LossPct = g.LossPct }).ToArray(),
+            People = guests.Select(g =>
+            {
+                var p = peers.GetValueOrDefault(g.Slot);
+                return new TogetherPlayer
+                {
+                    Slot = g.Slot, Name = g.Name, PingMs = g.PingMs, LossPct = g.LossPct,
+                    Talking = p?.Talking ?? false, VoiceMuted = p?.Muted ?? false, VoiceVolume = p?.Volume ?? 100,
+                };
+            }).ToArray(),
             CapMbps = h?.CapKbps / 1000, Note = h is null ? null : _note, NoteIsProblem = h is not null && _noteIsProblem,
+            Voice = h is not null && _settings.TogetherVoice, YouTalking = youTalking,
         });
     }
 

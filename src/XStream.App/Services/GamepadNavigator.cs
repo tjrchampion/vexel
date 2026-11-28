@@ -17,6 +17,7 @@ namespace XStream.App.Services;
 ///   Left / Right        change a slider or dropdown that has focus
 ///   B                   back          LB / RB   previous / next page
 ///   Y                   refresh       Menu      stream the selected (last used) console
+///   X                   options for what's focused (couch mode)
 /// Polls at 60 Hz on the UI thread; paused while a stream runs (the stream reads the pad itself).
 /// </summary>
 public sealed class GamepadNavigator : IDisposable
@@ -34,13 +35,22 @@ public sealed class GamepadNavigator : IDisposable
     public event Action<int>? SwitchPage;   // -1 = previous, +1 = next
     public event Action? Start;
     public event Action? Refresh;
+    /// <summary>X: options for the focused control (its DataContext).</summary>
+    public event Action<object?>? Options;
 
     public bool Available { get; private set; }
     /// <summary>Controllers connected right now (-1: not known, i.e. not polling).</summary>
     public int Connected { get; private set; } = -1;
     /// <summary>Raised on the UI thread when <see cref="Connected"/> changes.</summary>
     public event Action? ConnectedChanged;
+    /// <summary>The first connected controller's kind (PlayStation ones get their own button names).</summary>
+    public XStream.Core.Input.PadKind Kind { get; private set; }
     public string? BackendName => _backend?.Name;
+
+    /// <summary>The first connected controller as of the last poll (null: none, or not polling). The Mapping page's live stick preview and macro recording read it.</summary>
+    public static GamepadState? Latest { get; private set; }
+    /// <summary>While this says so, the controller doesn't move around the launcher (a macro is being recorded from it).</summary>
+    public static Func<bool>? Hold { get; set; }
 
     public GamepadNavigator(TopLevel top)
     {
@@ -70,6 +80,7 @@ public sealed class GamepadNavigator : IDisposable
     public void Disable()
     {
         if (Connected != -1) { Connected = -1; ConnectedChanged?.Invoke(); }
+        Latest = null;
         _timer.Stop();
         _backend?.Dispose();
         _backend = null;
@@ -83,7 +94,17 @@ public sealed class GamepadNavigator : IDisposable
 
         int count = 0;
         foreach (var c in _connected) if (c) count++;
-        if (count != Connected) { Connected = count; ConnectedChanged?.Invoke(); }
+        int first = Array.IndexOf(_connected, true);
+        var kind = first >= 0 ? _backend.Extras(first).Kind : XStream.Core.Input.PadKind.Xbox;
+        if (count != Connected || kind != Kind) { Connected = count; Kind = kind; ConnectedChanged?.Invoke(); }
+        Latest = first >= 0 ? _states[first] : null;
+        if (Hold?.Invoke() == true)
+        {
+            // Buttons held when recording ends aren't new presses.
+            _held = GamepadButtons.None;
+            for (int i = 0; i < _states.Length; i++) if (_connected[i]) _held |= _states[i].Buttons;
+            return;
+        }
 
         var now = GamepadButtons.None;
         for (int i = 0; i < _states.Length; i++)
@@ -127,6 +148,7 @@ public sealed class GamepadNavigator : IDisposable
         if (pressed.HasFlag(GamepadButtons.A)) Activate();
         if (pressed.HasFlag(GamepadButtons.B)) { Back?.Invoke(); FocusDefaultSoon(); }
         if (pressed.HasFlag(GamepadButtons.Y)) Refresh?.Invoke();
+        if (pressed.HasFlag(GamepadButtons.X)) Options?.Invoke(Focused?.DataContext);
         if (pressed.HasFlag(GamepadButtons.LeftShoulder)) { SwitchPage?.Invoke(-1); FocusDefaultSoon(); }
         if (pressed.HasFlag(GamepadButtons.RightShoulder)) { SwitchPage?.Invoke(+1); FocusDefaultSoon(); }
         if (pressed.HasFlag(GamepadButtons.Menu)) Start?.Invoke();
@@ -226,13 +248,15 @@ public sealed class GamepadNavigator : IDisposable
         c.BringIntoView();
     }
 
-    /// <summary>Focus the page's main action: its first primary button, else the top-left control of the page.</summary>
+    /// <summary>Focus the page's main action: a control marked "focus-first" (couch mode marks the tile you were last
+    /// on), else its first primary button, else the top-left control of the page.</summary>
     public void FocusDefault()
     {
         var all = Candidates().ToList();
         if (all.Count == 0) return;
         var content = all.Where(c => !InSidebar(c)).ToList(); // the page, not the sidebar
-        var primary = content.FirstOrDefault(c => c is Button b && b.Classes.Contains("primary"));
+        var primary = content.FirstOrDefault(c => c.Classes.Contains("focus-first"))
+                      ?? content.FirstOrDefault(c => c is Button b && b.Classes.Contains("primary"));
         var pick = primary ?? content.OrderBy(c => RectOf(c)!.Value.Top).ThenBy(c => RectOf(c)!.Value.Left).FirstOrDefault() ?? all[0];
         FocusOn(pick);
     }

@@ -1,3 +1,4 @@
+using XStream.Core.Captures;
 using XStream.Core.Config;
 using XStream.Core.Input;
 using XStream.Core.Stability;
@@ -137,14 +138,20 @@ public sealed class PlayerSession
     public Func<CancellationToken, Task<string?>>? NowPlaying { get; set; }
     /// <summary>Watches for achievements unlocked during the stream (null: no pop-ups).</summary>
     public AchievementWatcher? Achievements { get; set; }
+    /// <summary>Xbox messages: pop-ups for new ones and the stream menu's Messages panel (null: none).</summary>
+    public StreamMessages? Messages { get; set; }
     /// <summary>Play together: the name guests see ("Joined Alex's stream"). Null: the computer's user name.</summary>
     public Func<string>? HostName { get; set; }
     /// <summary>Play together: the game running now, shown to guests as they join (null if not known).</summary>
     public Func<string?>? GameName { get; set; }
     /// <summary>Play together: sharing started or stopped, or someone joined or left.</summary>
     public event Action<TogetherStatus>? TogetherChanged;
+    /// <summary>Go live started, stopped or changed state (null: not live), with the site's name.</summary>
+    public event Action<XStream.Core.Live.LiveStatus?, string>? LiveChanged;
     /// <summary>"End and turn off Xbox" was chosen: the console is switched off after the stream closes.</summary>
     public bool TurnOffAfter { get; private set; }
+    /// <summary>The running game's title id (console: from presence; cloud: "cloud:id"), noted beside captures.</summary>
+    private volatile string? _titleNow;
 
     public void Stop()
     {
@@ -292,6 +299,7 @@ public sealed class PlayerSession
             StreamOverlay? overlay = null;
             string streamRoute = "";
             KeyboardMouseInput? kbm = null;
+            TouchControls? touch = null; // on-screen touch controls (StreamOverlay.Touch.cs)
             if (!o.Headless)
             {
                 try
@@ -310,7 +318,7 @@ public sealed class PlayerSession
                     window.ColorFilterStrength = o.ColorFilterStrength;
                     var remote = o.IsCloud ? null : Remote;
                     overlay = new StreamOverlay(o.ConsoleName, live, o.Fullscreen, consoleControl: remote is not null, clips: live.InstantReplay && replay is not null,
-                        together: TogetherMode.Host);
+                        together: TogetherMode.Host, achievements: Achievements is not null);
                     window.Overlay = overlay;
                     window.KeyDown = overlay.OnKey;
                     window.KeyUp = overlay.OnKeyUp;
@@ -321,6 +329,7 @@ public sealed class PlayerSession
                     var win = window; var ov0 = overlay;
                     // Keyboard and mouse as a controller: pauses while the menu / typing / launcher has the input.
                     // While it's in use, typed letters are game keys: typing to the console is from the menu only.
+                    overlay.AttachTouch(touch = new TouchControls(live.TouchControls, live.TouchSize, live.TouchOpacity), window);
                     var km = kbm = KeyboardMouseInput.FromSettings(live);
                     km.Blocked = () => ov0.HoldsInput || win.IsMiniPlayer; // mini player: the mouse is the desktop's, the controller still plays
                     km.NativeKeys = keys => cur?.SendKeys(keys);
@@ -339,6 +348,7 @@ public sealed class PlayerSession
                                 double secs = replay.SaveTo(path);
                                 if (secs <= 0) { File.Delete(path); ov0.ShowToast("Nothing to save yet", 2500, ToastKind.Warn); return; }
                                 ov0.ShowToast($"Saved the last {secs:F0} s to Videos › Vexel");
+                                NoteCapture(path, CaptureKind.Clip, secs, thumbnail: true);
                                 Log?.Invoke($"Clip: {path} ({secs:F1} s, {new FileInfo(path).Length / 1e6:F1} MB)");
                             }
                             catch (Exception ex) { ov0.ShowToast("Couldn't save the clip", 3000, ToastKind.Bad); Log?.Invoke("Clip failed: " + ex.Message); }
@@ -384,6 +394,7 @@ public sealed class PlayerSession
                         try
                         {
                             var path = Screenshots.Save(px, w, h, o.ConsoleName);
+                            CaptureNotes.Write(path, CaptureKind.Screenshot, o.ConsoleName, _titleNow, GameName?.Invoke(), width: w, height: h);
                             ov0.ShowToast("Screenshot saved to Pictures › Vexel");
                             Log?.Invoke("Screenshot: " + path);
                         }
@@ -393,7 +404,7 @@ public sealed class PlayerSession
                 catch (Exception ex)
                 {
                     Log?.Invoke("No video window (" + ex.Message + "). Install FFmpeg + SDL2. Streaming without picture.");
-                    window?.Dispose(); window = null; mailbox = null; overlay = null; kbm = null;
+                    window?.Dispose(); window = null; mailbox = null; overlay = null; kbm = null; touch = null;
                 }
             }
             bool closed = false;
@@ -405,7 +416,11 @@ public sealed class PlayerSession
             // the menu and controller exist). While anyone's in, the console's bitrate is capped (our upload carries it).
             TogetherShare? together = null;
             double? togetherCapKbps = null;
-            double MaxKbps() => Math.Min(live.MaxMbps * 1000, togetherCapKbps ?? double.MaxValue);
+            // Go live: the console's bitrate is capped to what the streaming site takes (its video is passed through as is).
+            LiveShare? golive = null;
+            double? liveCapKbps = null;
+            double lastStreamMbps = 0;
+            double MaxKbps() => Math.Min(Math.Min(live.MaxMbps * 1000, togetherCapKbps ?? double.MaxValue), liveCapKbps ?? double.MaxValue);
             // Microphone controls: F9 or the mic button mutes (open mic) or is held to talk (push to talk); the
             // stream menu mutes it while open.
             bool micMuted = false, micKeyHeld = false, micButtonHeld = false;
@@ -413,12 +428,15 @@ public sealed class PlayerSession
             void MicPress(bool down, bool fromButton)
             {
                 if (fromButton) micButtonHeld = down; else micKeyHeld = down;
-                if (live.PushToTalk || !down || !live.Microphone) return;
+                if (live.PushToTalk || !down || !MicWanted()) return;
                 micMuted = !micMuted;
                 overlay?.ShowToast(micMuted ? "Microphone muted" : "Microphone on", 1500, micMuted ? ToastKind.Warn : ToastKind.Good);
                 Log?.Invoke(micMuted ? "Microphone muted" : "Microphone unmuted");
             }
             bool MicGated() => (overlay?.MenuOpen ?? false) || (live.PushToTalk ? !(micKeyHeld || micButtonHeld) : micMuted);
+            // One microphone for party chat (to the console, when that's on) and Play together voice (to friends, while
+            // any are in): the same mute and push to talk for both.
+            bool MicWanted() => live.Microphone || together?.WantsMic == true;
             string? gameKey = null;                       // the game running now (for its controller profile)
             ControllerProfile activeController = live.DefaultController;
             ControllerProfile? appliedSetup = null;     // the whole game setup last applied (null: not yet)
@@ -427,10 +445,12 @@ public sealed class PlayerSession
             // same effective values (one source: AppSettings.EffectiveFor).
             void ApplyController(bool announce)
             {
+                _titleNow = gameKey;
                 var want = live.ControllerFor(gameKey);
                 var eff = live.EffectiveFor(gameKey);
                 overlay?.Sync(eff);
                 kbm?.Configure(eff);
+                touch?.Configure(eff.TouchControls, eff.TouchSize, eff.TouchOpacity);
                 if (window is not null) { window.Sharpen = (int)eff.Clarity; window.Enhance = eff.Enhance; }
                 var before = appliedSetup;
                 if (before is not null && want.SameSetup(before) && want.GameKey == before.GameKey) return;
@@ -438,6 +458,8 @@ public sealed class PlayerSession
                 if (pump is not null && (before is null || !want.SameController(activeController)))
                     pump.SetController(ControllerMapping.Parse(want.ButtonMapping), want.GyroAim ? new GyroAim(want.GyroSensitivity) : null, want.GyroHoldButton,
                         ButtonModes.Parse(want.ButtonModes), want.TurboRate ?? ButtonModes.DefaultRate);
+                if (pump is not null && (before is null || !want.SameController(activeController)))
+                    pump.SetExtras(StickTuning.Parse(want.StickTuning), MacroSet.Parse(want.Macros));
                 activeController = want;
                 Log?.Invoke($"Controller profile: {want.GameName}: {want.Summary}");
                 if (!announce || before is null || want.SameSetup(before)) return;
@@ -446,6 +468,7 @@ public sealed class PlayerSession
                 overlay?.ShowToast(text, 3000);
             }
             IGamepadBackend? backend = null;
+            DualSenseFx? ds = null; // a DualSense's trigger vibration, player lights and mute light
             var padToastsFrom = DateTime.MaxValue; // set when the pump starts (+3 s: it reports the pads already plugged in)
             if (o.CheckSeconds <= 0)
             try
@@ -457,10 +480,11 @@ public sealed class PlayerSession
                 var mapping = ControllerMapping.Parse(activeController.ButtonMapping, out var mapProblems);
                 if (mapProblems.Count > 0) Log?.Invoke("Controller mapping: ignored " + string.Join(", ", mapProblems));
                 backend = GamepadBackends.CreateDefault(needExtras: live.NeedsControllerExtras);
+                ds = new DualSenseFx(backend, () => live.DualSense);
                 // The stream menu sees the controller first; while it's open the console gets a neutral pad.
                 var ov = overlay;
                 // The menu only sees this device's controllers; a friend's (Play together) go straight to the console.
-                var router = new HostPadRouter(i => pump?.IsRemote(i) == true) { Menu = ov is null ? null : f => ov.OnPad(f) };
+                var router = new HostPadRouter(i => pump?.IsRemote(i) == true) { Menu = ov is null ? null : f => ov.OnPad(f, backend) };
                 void Send(GamepadState[] frame)
                 {
                     if (router.Route(frame) is { } f) cur?.SendGamepad(f);
@@ -486,6 +510,7 @@ public sealed class PlayerSession
                 void PadChanged(int i, bool added)
                 {
                     cur?.PadConnectionChanged(i, added);
+                    if (added) ds?.PlayerNumber(i); // a DualSense shows its player number
                     if (together?.OwnsSlot(i) == true)
                     {
                         // A friend's controller (Play together): it has its own toasts. The console must take this index.
@@ -508,7 +533,8 @@ public sealed class PlayerSession
                     Mapping = mapping, Gyro = activeController.GyroAim ? new GyroAim(activeController.GyroSensitivity) : null,
                     GyroHold = activeController.GyroHoldButton, KeyboardMouse = kbm, MicButton = live.MicButton,
                     Modes = ButtonModes.Parse(activeController.ButtonModes), TurboRate = activeController.TurboRate ?? ButtonModes.DefaultRate,
-                }, Track, PadChanged) { MicButtonChanged = held => MicPress(held, fromButton: true) };
+                    Sticks = StickTuning.Parse(activeController.StickTuning), Macros = MacroSet.Parse(activeController.Macros), Touch = touch,
+                }, Track, PadChanged) { MicButtonChanged = held => MicPress(held, fromButton: true), MuteButtonChanged = held => MicPress(held, fromButton: true) };
                 // Turbo and toggle stand still while the stream menu has the controller (so A in the menu is one press).
                 if (ov is not null) pump.ModesPaused = () => ov.MenuOpen || ov.Away;
                 Log?.Invoke($"Controller: {backend.Name}, {activeController.GameName}: {activeController.Summary}");
@@ -553,6 +579,10 @@ public sealed class PlayerSession
                 together.Changed += st => TogetherChanged?.Invoke(st);
                 _together = together;
                 together.Announce(); // the launcher's Play together page can offer Share from now on
+                golive = new LiveShare(() => live, overlay, () => cur?.RequestKeyframe(),
+                    kbps => { liveCapKbps = kbps; if (!ending) cur?.Engine.Retune(live.Profile, MaxKbps()); },
+                    () => lastStreamMbps, m => Log?.Invoke(m));
+                golive.Changed += (st, site) => LiveChanged?.Invoke(st, site);
             }
 
             // Game audio: Opus from the console -> decoder -> speakers, kept ~40 ms behind (more on Smooth).
@@ -570,19 +600,27 @@ public sealed class PlayerSession
                 catch (Exception ex) { Log?.Invoke("No game audio (" + ex.Message + ")."); audio = null; }
             }
 
-            // Microphone (party chat): only open while the setting is on, so the OS mic indicator matches.
+            // Microphone (party chat, and Play together voice while a friend is in): only open while it's wanted, so the OS mic indicator matches.
             XStream.Core.Audio.Microphone? mic = null;
             string micDevice = "";
+            object micLock = new();
             void UpdateMic(bool on)
             {
                 if (o.Headless) return;
+                lock (micLock)
                 try
                 {
                     if (on && mic is null)
                     {
                         var m = new XStream.Core.Audio.Microphone();
-                        m.Frame += f => { if (!ending && !MicGated()) cur?.SendMicrophone(f); };
-                        m.Start(live.MicDevice);
+                        m.Frame += f =>
+                        {
+                            if (ending || MicGated()) return;
+                            if (live.Microphone) cur?.SendMicrophone(f);
+                            together?.OnMicFrame(f, m.Level);
+                        };
+                        // The mic chosen in Settings; with none chosen, a connected DualSense's own.
+                        m.Start(XStream.Core.Audio.Microphone.Pick(live.MicDevice, live.DualSense.Microphone, XStream.Core.Audio.Microphone.Devices()));
                         micDevice = live.MicDevice;
                         mic = m;
                         Log?.Invoke("Microphone on (" + m.DeviceInfo + ")");
@@ -617,8 +655,9 @@ public sealed class PlayerSession
                     audio.TargetMs = next.Profile switch { StreamProfile.Competitive => 30, StreamProfile.Smooth => 80, _ => 40 };
                 }
                 cur?.Engine.Retune(next.Profile, MaxKbps());
-                if (next.Microphone && mic is not null && next.MicDevice != micDevice) UpdateMic(false); // another microphone chosen
-                if (next.Microphone != (mic is not null)) UpdateMic(next.Microphone);
+                together?.Apply(next); // voice chat on or off, the voice volume
+                if (MicWanted() && mic is not null && next.MicDevice != micDevice) UpdateMic(false); // another microphone chosen
+                if (MicWanted() != (mic is not null)) UpdateMic(MicWanted());
                 pump?.SetMicButton(next.MicButton);
                 ApplyController(announce: true); // also the stream menu and keyboard and mouse, with this game's values
             }
@@ -651,6 +690,43 @@ public sealed class PlayerSession
                         if (achievementClips && live.AchievementClips && replay is { } rb) SaveAchievementClip(rb, a, achOverlay);
                     }, m => Log?.Invoke(m), _cts.Token);
             }
+            // The stream menu's Achievements panel: the running game's whole list, loaded when it opens, when the watcher
+            // first sees a game (so the menu can show what's next) and after each unlock. Never on the render thread.
+            if (Achievements is { } achList && overlay is { } achPanel)
+            {
+                int loading = 0;
+                void LoadAchievements(bool quiet)
+                {
+                    if (Interlocked.Exchange(ref loading, 1) == 1) return;
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            var title = await achList.CurrentTitleAsync(o.IsCloud ? null : () => gameKey, _cts.Token);
+                            if (title is null) { if (!quiet) achPanel.SetAchievements(new AchievementsPanel(AchievementsState.NoGame)); return; }
+                            if (!quiet && achPanel.Achievements?.TitleId != title)
+                                achPanel.SetAchievements(new AchievementsPanel(AchievementsState.Loading, title));
+                            var (game, list) = await achList.GetAllAsync(title, _cts.Token);
+                            achPanel.SetAchievements(new AchievementsPanel(AchievementsState.Ready, title, game ?? GameName?.Invoke(), list));
+                        }
+                        catch (OperationCanceledException) { }
+                        catch (Exception ex)
+                        {
+                            Log?.Invoke("Achievements list: " + ex.Message.Split('\n')[0]);
+                            if (!quiet && achPanel.Achievements is not { State: AchievementsState.Ready })
+                                achPanel.SetAchievements(new AchievementsPanel(AchievementsState.Failed, achPanel.Achievements?.TitleId));
+                        }
+                        finally { Volatile.Write(ref loading, 0); }
+                    });
+                }
+                achPanel.LoadIcon = url => achList.GetIconAsync(url, _cts.Token);
+                achPanel.AchievementsOpened += () => LoadAchievements(quiet: false);
+                achList.TitleSeen += _ => LoadAchievements(quiet: true);
+                achList.UnlocksFound += () => LoadAchievements(quiet: true);
+            }
+            // Xbox messages: new ones pop up at the top right; the menu's Messages panel reads and replies.
+            if (Messages is { } messages && overlay is { } msgOverlay && !o.Headless && o.CheckSeconds <= 0)
+                messages.Start(msgOverlay, () => live, m => Log?.Invoke(m), _cts.Token);
             // The unlock moment (20 s before to 5 s after), from the replay buffer, once the moments after it are in.
             async void SaveAchievementClip(ReplayBuffer rb, Achievement a, StreamOverlay ov)
             {
@@ -663,10 +739,17 @@ public sealed class PlayerSession
                     double secs = await Task.Run(() => rb.SaveRange(path, from, to));
                     if (secs <= 0) { File.Delete(path); Log?.Invoke("Achievement clip: nothing in the replay buffer for that moment"); return; }
                     Log?.Invoke($"Achievement clip: {path} ({secs:F1} s)");
+                    NoteCapture(path, CaptureKind.Achievement, secs, thumbnail: true, a);
                     await Task.Delay(live.AchievementAlerts ? 6500 : 0); // after the unlock pop-up
                     if (!ending) ov.ShowToast("Achievement clip saved to " + (OperatingSystem.IsMacOS() ? "Movies" : "Videos") + " › Vexel", 3000, ToastKind.Good);
                 }
                 catch (Exception ex) { Log?.Invoke("Achievement clip failed: " + ex.Message); }
+            }
+            // The Clips page's note beside a clip (game, console, length) and its thumbnail: the picture on screen now.
+            void NoteCapture(string path, CaptureKind kind, double secs, bool thumbnail, Achievement? a = null)
+            {
+                CaptureNotes.Write(path, kind, o.ConsoleName, _titleNow, GameName?.Invoke(), secs, a);
+                if (thumbnail) window?.RequestScreenshot((px, w, h) => Task.Run(() => Screenshots.SaveThumbnail(px, w, h, path)));
             }
             if (overlay is not null)
                 overlay.SettingsChanged += change =>
@@ -726,6 +809,8 @@ public sealed class PlayerSession
                     bool gated = MicGated();
                     if (m is not null && !gated && m.Level > 0.06f) micTalkUntil = Now() + 300;
                     overlay.SetMic(m is not null, gated, m is not null && !gated && Now() < micTalkUntil, Settings().PushToTalk);
+                    ds?.MicLed(m is not null ? gated : null);
+                    ds?.Pause(overlay.MenuOpen);
                 }
                 if (tick++ % 10 != 0) return; // once a second
                 var prof = profiler.Tick();
@@ -793,6 +878,7 @@ public sealed class PlayerSession
                     }
                     overlay?.SetTips(advisor.Latest);
                 }
+                lastStreamMbps = live.Mbps;
                 Stats?.Invoke(live);
             }
 
@@ -809,8 +895,8 @@ public sealed class PlayerSession
                     v = new VideoPipeline(p.Frames, VideoDecoder.Create(o.HardwareDecode, window.D3D11Device), mailbox, () => p.NowMs);
                     replay?.Clear();
                     // Every frame as it goes to the decoder: instant replay keeps it, Play together forwards it to friends.
-                    if (replay is not null || together is not null)
-                        v.Tap = au => { replay?.AddVideo(au.Data, au.IsKeyframe); together?.OnVideo(au); };
+                    if (replay is not null || together is not null || golive is not null)
+                        v.Tap = au => { replay?.AddVideo(au.Data, au.IsKeyframe); together?.OnVideo(au); golive?.OnVideo(au); };
                     if (int.TryParse(Environment.GetEnvironmentVariable("XSTREAM_LATENCY_TEST"), out int presses) && presses > 0)
                     {
                         var probe = new LatencyProbe(() => p.NowMs, p.SendGamepad, presses);
@@ -836,12 +922,15 @@ public sealed class PlayerSession
                         // Trigger motors are off by default: the xbox.com and Chromium-based clients only play the
                         // two main motors, and racing games send trigger rumble constantly on the throttle.
                         float lt = c.TriggerRumble ? r.lt * strength : 0, rt = c.TriggerRumble ? r.rt * strength : 0;
+                        // A DualSense has no trigger motors: its adaptive triggers vibrate instead (its own setting).
+                        if (ds?.ImpulseTriggers(r.pad, r.lt * strength, r.rt * strength, r.durationMs) == true) lt = rt = 0;
                         b.Rumble(r.pad, r.left * strength, r.right * strength, lt, rt, r.durationMs);
                     };
                 var a = audio;
                 if (a is not null) p.AudioRtp += (payload, seq) => { if (!ending && p == cur) a.Push(payload, seq); };
                 if (replay is not null) p.AudioRtp += (payload, _) => { if (!ending && p == cur) replay.AddAudio(payload); };
                 if (together is not null) p.AudioRtp += (payload, seq) => { if (!ending && p == cur) together.OnAudio(payload, seq); };
+                if (golive is not null) p.AudioRtp += (payload, seq) => { if (!ending && p == cur) golive.OnAudio(payload, seq); };
                 p.StateChanged += st =>
                 {
                     Log?.Invoke($"Connection: {st}");
@@ -949,7 +1038,8 @@ public sealed class PlayerSession
             if (together is not null && Environment.GetEnvironmentVariable("XSTREAM_TOGETHER_TEST_PAD") is "1") together.RunTestPad();
             if (together is not null && GameName is { } gameName)
                 _ = Task.Delay(8000).ContinueWith(_ => { try { together.SetGame(gameName(), null); } catch { } });
-            UpdateMic(live.Microphone);
+            UpdateMic(MicWanted());
+            if (together is not null) together.MicWantedChanged += () => Task.Run(() => { if (!ending) UpdateMic(MicWanted()); }); // a friend joined or the last one left (off the network thread)
             _overlay = overlay;
 
             const string streamingText = "Streaming. Press Esc or hold {view} + {menu} for the stream menu.";
@@ -998,6 +1088,7 @@ public sealed class PlayerSession
                         if (!awaitingPicture && replay is not null && replay.ShouldAskKeyframe()) cur?.RequestKeyframe();
                         overlay?.Apply(window);
                         together?.OnMainThread();
+                        golive?.Tick();
                         Tick();
                         return !_stop.IsSet && reconnectWhy is null;
                     });
@@ -1079,7 +1170,9 @@ public sealed class PlayerSession
             _cts.Cancel();
             _together = null;
             together?.Dispose(); // friends are told the stream ended; the router's port is closed again
+            golive?.Dispose(); // the live stream ends on the site too
             Disconnect(); // also tells the service to end the session
+            ds?.Reset(); // triggers slack, lights back to Vexel's
             Finish();
             mic?.Dispose();
             Log?.Invoke(profiler.Summary());

@@ -39,7 +39,17 @@ public static class TestPattern
     public static byte[] Stream(int widthMbs, int heightMbs, int frames, int gop) => Stream(widthMbs, heightMbs, frames, gop, null);
 
     /// <summary>As above, each macroblock's colour (Y, Cb, Cr) from <paramref name="colour"/>(x, y) instead of one colour per keyframe.</summary>
-    public static byte[] Stream(int widthMbs, int heightMbs, int frames, int gop, Func<int, int, (byte Y, byte Cb, byte Cr)>? colour)
+    public static byte[] Stream(int widthMbs, int heightMbs, int frames, int gop, Func<int, int, (byte Y, byte Cb, byte Cr)>? colour) =>
+        Stream(widthMbs, heightMbs, frames, gop, colour, null);
+
+    /// <summary>
+    /// As above, each keyframe a full picture: <paramref name="picture"/>(keyframe number) gives RGBA pixels
+    /// (widthMbs x 16 by heightMbs x 16), stored exactly (I_PCM). For sample clips (the Clips page's demo).
+    /// </summary>
+    public static byte[] Pictures(int widthMbs, int heightMbs, int frames, int gop, Func<int, byte[]> picture) =>
+        Stream(widthMbs, heightMbs, frames, gop, null, picture);
+
+    private static byte[] Stream(int widthMbs, int heightMbs, int frames, int gop, Func<int, int, (byte Y, byte Cb, byte Cr)>? colour, Func<int, byte[]>? picture)
     {
         var ms = new MemoryStream();
         var sps = new Bits();
@@ -61,8 +71,15 @@ public static class TestPattern
                 s.Ue(0); s.Ue(7); s.Ue(0); s.U(4, 0); s.Ue((uint)(idr++ % 65536)); // first_mb, I, pps, frame_num, idr_pic_id
                 s.Bit(0); s.Bit(0); s.Se(0); s.Ue(1);                            // ref marking, qp delta, no deblocking
                 byte y = (byte)(40 + (idr * 50) % 180), cb = (byte)(60 + (idr * 30) % 140), cr = (byte)(200 - (idr * 40) % 150);
+                var rgba = picture?.Invoke(idr - 1);
                 for (int mb = 0; mb < widthMbs * heightMbs; mb++)
                 {
+                    if (rgba is not null)
+                    {
+                        s.Ue(25); s.Align();
+                        PcmMacroblock(s, rgba, widthMbs * 16, mb % widthMbs, mb / widthMbs);
+                        continue;
+                    }
                     if (colour is not null) (y, cb, cr) = colour(mb % widthMbs, mb / widthMbs);
                     s.Ue(25); s.Align();                                             // I_PCM
                     for (int i = 0; i < 256; i++) s.Byte(y);
@@ -84,6 +101,32 @@ public static class TestPattern
             }
         }
         return ms.ToArray();
+    }
+
+    // One I_PCM macroblock from RGBA: 16x16 luma, then 8x8 Cb and 8x8 Cr (each the average of 2x2 pixels).
+    private static void PcmMacroblock(Bits s, byte[] rgba, int width, int mx, int my)
+    {
+        Span<byte> cb = stackalloc byte[64], cr = stackalloc byte[64];
+        Span<int> sumB = stackalloc int[64], sumR = stackalloc int[64];
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+            {
+                int i = ((my * 16 + y) * width + mx * 16 + x) * 4;
+                var (yy, b, r) = Yuv709(rgba[i], rgba[i + 1], rgba[i + 2]);
+                s.Byte(yy);
+                sumB[y / 2 * 8 + x / 2] += b; sumR[y / 2 * 8 + x / 2] += r;
+            }
+        for (int i = 0; i < 64; i++) s.Byte((byte)((sumB[i] + 2) / 4));
+        for (int i = 0; i < 64; i++) s.Byte((byte)((sumR[i] + 2) / 4));
+    }
+
+    /// <summary>8-bit R'G'B' to BT.709 limited-range Y'CbCr (no gamma step: the bytes are already gamma-encoded).</summary>
+    private static (byte Y, byte Cb, byte Cr) Yuv709(byte r8, byte g8, byte b8)
+    {
+        double r = r8 / 255.0, g = g8 / 255.0, b = b8 / 255.0;
+        double y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        static byte B(double v) => (byte)Math.Clamp(Math.Round(v), 1, 254); // the first H.264 edition forbade 0 in I_PCM samples
+        return (B(16 + 219 * y), B(128 + 224 * (b - y) / 1.8556), B(128 + 224 * (r - y) / 1.5748));
     }
 
     /// <summary>

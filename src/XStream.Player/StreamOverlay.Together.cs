@@ -19,11 +19,21 @@ public sealed record TogetherPanel
     public double MaxMbps { get; init; } = 15;
     /// <summary>A line about the last action ("Reply code accepted: connecting to your friend…").</summary>
     public string? Note { get; init; }
+    /// <summary>Voice chat is on (the microphone goes to friends while anyone's in).</summary>
+    public bool VoiceOn { get; init; }
+    public bool PushToTalk { get; init; }
+    /// <summary>You're talking to your friends right now.</summary>
+    public bool YouTalking { get; init; }
+    /// <summary>Each guest's voice, by slot: talking now, muted by you, and their volume for you.</summary>
+    public IReadOnlyDictionary<int, VoicePeer> Voices { get; init; } = new Dictionary<int, VoicePeer>();
 }
+
+/// <summary>One friend's voice in the host's panel.</summary>
+public sealed record VoicePeer(bool Talking, bool Muted, int Volume);
 
 /// <summary>
 /// Play together in the stream menu. Host: a "Play together…" item opens a panel with the invite, who's in (with
-/// Remove), Paste reply code and Stop sharing. Guest: a short menu (Resume, Full screen, Stats, Volume, and Leave), and a
+/// Remove, and Mute and volume for their voice, and a light while each one talks), Paste reply code and Stop sharing. Guest: a short menu (Resume, Full screen, Stats, Volume, and Leave), and a
 /// status card while joining, showing the reply code when the host's router needs one.
 /// </summary>
 public sealed partial class StreamOverlay
@@ -35,7 +45,7 @@ public sealed partial class StreamOverlay
     [
         (Tab.Game, [Item.Resume]),
         (Tab.Picture, [Item.Fullscreen, Item.Stats]),
-        (Tab.Sound, [Item.Volume]),
+        (Tab.Sound, [Item.Volume, Item.VoiceChat, Item.VoiceVolume]),
     ];
 
     private bool _togetherOpen;
@@ -53,6 +63,10 @@ public sealed partial class StreamOverlay
     /// <summary>"Paste reply code": the session reads the clipboard.</summary>
     public event Action? TogetherPasteReplyRequested;
     public event Action? TogetherCopyInviteRequested;
+    /// <summary>Mute or unmute this slot's voice (for the host only).</summary>
+    public event Action<int>? TogetherVoiceMuteRequested;
+    /// <summary>This slot's voice volume one step up (1) or down (-1), or up and round (0, a press).</summary>
+    public event Action<int, int>? TogetherVoiceVolumeRequested;
 
     /// <summary>The panel's contents (any thread).</summary>
     public void SetTogether(TogetherPanel? panel) { lock (_gate) { _tPanel = panel; _dirty = true; } }
@@ -109,8 +123,12 @@ public sealed partial class StreamOverlay
         }
     }
 
-    // Panel actions: Remove for each guest, then the buttons along the bottom.
-    private const int ActPaste = 100, ActCopy = 101, ActStop = 102, ActBack = 103, ActStart = 104;
+    // Panel actions: your mic (when it can be muted), then Mute, volume and Remove for each guest (Remove is the slot
+    // number itself), then the buttons along the bottom.
+    private const int ActPaste = 100, ActCopy = 101, ActStop = 102, ActBack = 103, ActStart = 104, ActMic = 105, ActMute = 200, ActVolume = 300;
+
+    /// <summary>Your mic can be muted from the panel: voice is on, a friend is in, and it isn't push to talk (that's held, not toggled).</summary>
+    private static bool MicButtonShown(TogetherPanel p) => p.VoiceOn && !p.PushToTalk && p.Guests.Count > 0;
 
     private List<int> Actions()
     {
@@ -118,7 +136,12 @@ public sealed partial class StreamOverlay
         var a = new List<int>();
         if (p is { Sharing: true })
         {
-            foreach (var g in p.Guests) a.Add(g.Slot);
+            if (MicButtonShown(p)) a.Add(ActMic);
+            foreach (var g in p.Guests)
+            {
+                if (p.VoiceOn) a.AddRange([ActMute + g.Slot, ActVolume + g.Slot]);
+                a.Add(g.Slot);
+            }
             a.AddRange([ActPaste, ActCopy, ActStop]);
         }
         else a.Add(ActStart);
@@ -145,16 +168,17 @@ public sealed partial class StreamOverlay
         {
             if (!_togetherOpen) return false;
             var acts = Actions();
-            if (!activate)
+            act = acts[Math.Clamp(_tSel, 0, acts.Count - 1)];
+            if (!activate && act is not (>= ActVolume and < ActVolume + 4))
             {
-                // Left / right move along the buttons too.
+                // Left / right move along the buttons too (on a volume they turn it down or up).
                 _tSel = ((_tSel + dir) % acts.Count + acts.Count) % acts.Count;
                 _dirty = true;
                 return true;
             }
-            act = acts[Math.Clamp(_tSel, 0, acts.Count - 1)];
         }
-        Run(act);
+        if (!activate) TogetherVoiceVolumeRequested?.Invoke(act - ActVolume, dir);
+        else Run(act);
         return true;
     }
 
@@ -167,6 +191,9 @@ public sealed partial class StreamOverlay
             case ActCopy: TogetherCopyInviteRequested?.Invoke(); break;
             case ActStop: lock (_gate) _tSel = 0; TogetherStopRequested?.Invoke(); break;
             case ActStart: lock (_gate) _tSel = 0; TogetherOpened?.Invoke(); break;
+            case ActMic: MicKey?.Invoke(true); MicKey?.Invoke(false); break; // as F9: mute or unmute
+            case >= ActVolume and < ActVolume + 4: TogetherVoiceVolumeRequested?.Invoke(act - ActVolume, 0); break;
+            case >= ActMute and < ActMute + 4: TogetherVoiceMuteRequested?.Invoke(act - ActMute); break;
             default: lock (_gate) _tSel = 0; TogetherRemoveRequested?.Invoke(act); break;
         }
     }
@@ -194,7 +221,7 @@ public sealed partial class StreamOverlay
     // ---- Drawing ---------------------------------------------------------------------------------------
 
     private static SKTypeface? _mono;
-    private static SKTypeface Mono => _mono ??= SKTypeface.FromFamilyName(OperatingSystem.IsWindows() ? "Consolas" : "Menlo", SKFontStyle.Bold) ?? Bold;
+    private static SKTypeface Mono => _mono ??= SKTypeface.FromFamilyName(OperatingSystem.IsWindows() ? "Consolas" : OperatingSystem.IsMacOS() ? "Menlo" : "monospace", SKFontStyle.Bold) ?? Bold;
 
     /// <summary>Breaks a code into lines that fit (codes have no spaces to wrap at).</summary>
     private static List<string> CodeLines(string code, SKPaint p, float max)
@@ -261,25 +288,54 @@ public sealed partial class StreamOverlay
         y += 16;
         using var name = Font(Bold, 26, Text);
         using var meta = Font(Regular, 22, Muted);
+        bool micMuted, micOn;
+        lock (_gate) { micMuted = _micMuted; micOn = _micOn; }
         for (int slot = 0; slot < 4; slot++)
         {
             var g = p.Guests.FirstOrDefault(x => x.Slot == slot);
             var row = new SKRect(lx, y, lx + w, y + 58);
             bool free = slot > 0 && g is null;
+            var voice = g is null ? null : p.Voices.GetValueOrDefault(g.Slot);
+            bool talking = p.VoiceOn && (slot == 0 ? p.YouTalking : voice?.Talking == true);
+            if (talking) using (var halo = Fill(Accent.WithAlpha(0x45))) c.DrawCircle(row.Left + 14, row.MidY, 13, halo);
             using (var dot = Fill(slot == 0 || g is not null ? Accent : Faint)) c.DrawCircle(row.Left + 14, row.MidY, 7, dot);
             name.Color = free ? Faint : Text;
             c.DrawText($"Player {slot + 1}", row.Left + 38, row.MidY + 9, name);
-            string who = slot == 0 ? "You" : g?.Name ?? "Free";
-            c.DrawText(Trim(who, name, 420), row.Left + 210, row.MidY + 9, name);
+            string who = Trim(slot == 0 ? "You" : g?.Name ?? "Free", name, 300);
+            c.DrawText(who, row.Left + 210, row.MidY + 9, name);
+            // Voice: a speaker after the name, with waves while they talk and a cross when you've muted them.
+            float iconX = row.Left + 210 + name.MeasureText(who) + 26;
+            if (p.VoiceOn && (slot == 0 || g is not null))
+                DrawSpeaker(c, iconX, row.MidY, talking, muted: slot == 0 ? micOn && micMuted && !p.PushToTalk : voice?.Muted == true);
+            float right = row.Right;
+            void Button(string label, int act, float bw, bool danger)
+            {
+                var btn = new SKRect(right - bw, row.Top + 4, right, row.Bottom - 4);
+                DrawButton(c, btn, label, acts.IndexOf(act) == sel, danger);
+                hits.Add((btn, act));
+                right -= bw + 12;
+            }
             if (g is not null)
             {
-                string stats = (double.IsNaN(g.PingMs) ? "measuring" : $"{g.PingMs:F0} ms ping") + $"  ·  {g.LossPct:F1}% loss";
+                Button("Remove", g.Slot, 170, danger: true);
+                if (p.VoiceOn && voice is not null)
+                {
+                    Button($"Volume {voice.Volume}%", ActVolume + g.Slot, 210, danger: false);
+                    Button(voice.Muted ? "Unmute" : "Mute", ActMute + g.Slot, 150, danger: voice.Muted);
+                }
+                string stats = (double.IsNaN(g.PingMs) ? "measuring" : $"{g.PingMs:F0} ms ping") + $" · {g.LossPct:F1}% loss";
                 meta.Color = g.LossPct > 2 || g.PingMs > 80 ? Warn : Muted;
-                c.DrawText(stats, row.Left + 660, row.MidY + 8, meta);
-                int idx = acts.IndexOf(g.Slot);
-                var btn = new SKRect(row.Right - 190, row.Top + 4, row.Right, row.Bottom - 4);
-                DrawButton(c, btn, "Remove", idx == sel, danger: true);
-                hits.Add((btn, g.Slot));
+                float sx = Math.Max(row.Left + 620, iconX + 40);
+                c.DrawText(Trim(stats, meta, right - sx - 8), sx, row.MidY + 8, meta);
+            }
+            else if (slot == 0)
+            {
+                if (MicButtonShown(p)) Button(micMuted ? "Unmute mic" : "Mute mic", ActMic, 200, danger: micMuted);
+                string state = !p.VoiceOn ? "Voice chat off" : p.Guests.Count == 0 ? "Voice chat on when a friend joins"
+                    : p.PushToTalk ? "Hold F9 or the mic button to talk" : micMuted ? "Your friends can't hear you" : "Your friends can hear you";
+                meta.Color = p.VoiceOn && micMuted && !p.PushToTalk && p.Guests.Count > 0 ? Warn : Muted;
+                float sx = Math.Max(row.Left + 620, iconX + 40);
+                c.DrawText(Trim(state, meta, right - sx - 8), sx, row.MidY + 8, meta);
             }
             y += 62;
         }
@@ -296,7 +352,7 @@ public sealed partial class StreamOverlay
 
         // Buttons.
         float by = py + ph - 170, bx = lx, bh = 64;
-        foreach (int act in acts.Where(a => a >= 100))
+        foreach (int act in acts.Where(a => a is ActPaste or ActCopy or ActStop or ActBack or ActStart))
         {
             string label = act switch { ActPaste => "Paste reply code", ActCopy => "Copy invite", ActStop => "Stop sharing", ActStart => "Start sharing", _ => "Back" };
             using var bf = Font(Bold, 26, Text);
@@ -310,7 +366,7 @@ public sealed partial class StreamOverlay
         {
             if (p.Sharing)
                 c.DrawText("Friend can't get in? After a few seconds their Vexel shows a reply code. Copy it, then choose Paste reply code.", lx, by + bh + 46, hint);
-            c.DrawText("D-pad or arrows  move   ·   A or Enter  choose   ·   B  back to the menu", lx, by + bh + 78, hint);
+            DrawHint(c, $"D-pad or arrows  move   ·   {Btn("A")} or Enter  choose   ·   {Btn("B")}  back to the menu", lx, by + bh + 78, hint);
         }
         lock (_gate) { _tHits.Clear(); _tHits.AddRange(hits); _tPanelRect = panel; }
     }

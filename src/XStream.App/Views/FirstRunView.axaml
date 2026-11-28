@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:app="using:XStream.App"
+             x:Class="XStream.App.Views.FirstRunView"
+             x:DataType="vm:AccountsViewModel">
+  <!-- First run: "Connect your stuff". The same accounts as the Accounts page, all optional; B or Skip leaves it. -->
+  <Panel>
+    <Panel.Background>
+      <RadialGradientBrush Center="50%,25%" GradientOrigin="50%,25%" RadiusX="75%" RadiusY="75%">
+        <GradientStop Color="#FF123328" Offset="0" /><GradientStop Color="#FF0C0E12" Offset="1" />
+      </RadialGradientBrush>
+    </Panel.Background>
+    <ScrollViewer>
+      <Border Classes="card" Width="680" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,40" Padding="34,30">
+        <StackPanel Spacing="22">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Image Source="avares://XStream/Assets/xstream.png" Width="42" Height="42" RenderOptions.BitmapInterpolationMode="HighQuality" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="Welcome to Vexel" FontSize="20" FontWeight="Bold" />
+              <TextBlock Classes="caption" Text="Play your Xbox, PC and PlayStation from anywhere in the house" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h1" Text="Connect your stuff" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="All optional, and you sign in on your phone with a QR code. You can come back to this any time: it's Accounts, the card at the bottom of the sidebar." />
+          </StackPanel>
+
+          <ItemsControl ItemsSource="{Binding Connectable}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AccountItemViewModel">
+                <Border Classes="tile" Padding="14,12">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Border Width="40" Height="40" CornerRadius="12" Background="{StaticResource Surface3}">
+                      <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="19" Height="19" Foreground="{Binding Tint}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center" Spacing="2">
+                      <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
+                      <TextBlock Classes="caption" Text="{Binding Purpose}" TextWrapping="Wrap" IsVisible="{Binding !IsConnected}" />
+                      <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding IsConnected}">
+                        <Ellipse Classes="dot on" VerticalAlignment="Center" />
+                        <TextBlock FontSize="12.5" Text="{Binding Status}" Foreground="{StaticResource Accent}" />
+                      </StackPanel>
+                    </StackPanel>
+                    <Panel Grid.Column="2" VerticalAlignment="Center">
+                      <Button Classes="primary" Command="{Binding ConnectCommand}" IsVisible="{Binding ShowConnect}">
+                        <StackPanel Orientation="Horizontal" Spacing="9">
+                          <PathIcon Data="{StaticResource Icon.Phone}" />
+                          <TextBlock Text="{Binding ConnectText}" />
+                        </StackPanel>
+                      </Button>
+                      <PathIcon Data="{StaticResource Icon.Check}" Width="20" Height="20" Foreground="{StaticResource Accent}" IsVisible="{Binding IsConnected}" />
+                      <TextBlock Classes="caption faint" Text="Not set up in this build" IsVisible="{Binding IsNotSetUp}" VerticalAlignment="Center" />
+                    </Panel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Border Classes="tile" Padding="14,12" Background="Transparent" BorderBrush="{StaticResource Line}" BorderThickness="1">
+            <Grid ColumnDefinitions="Auto,*">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource Icon.Pc}" Width="17" Height="17" Foreground="{StaticResource Muted}" />
+                <PathIcon Data="{StaticResource Icon.PlayStation}" Width="17" Height="17" Foreground="{StaticResource Muted}" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Margin="14,0,0,0" Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center"
+                         Text="Gaming PCs and PlayStations need no account: pair each one once with a PIN, in Devices." />
+            </Grid>
+          </Border>
+
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Classes="ghost" Command="{Binding FinishFirstRunCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="Skip for now" />
+                <TextBlock Text="(B)" Foreground="{StaticResource Faint}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="ghost" Content="Done" Command="{Binding FinishFirstRunCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </ScrollViewer>
+  </Panel>
+</UserControl>

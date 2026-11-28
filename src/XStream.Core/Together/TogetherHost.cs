@@ -45,6 +45,12 @@ public sealed record TogetherGuestInfo(int Slot, string Name, double PingMs, dou
 ///
 /// Thread model: a receive thread (guest packets), a sender thread (paced video, everything else first), and a 50 ms
 /// housekeeping timer (pings, timeouts, punching, the bitrate cap). Send* can be called from any thread.
+///
+/// Voice is a star: each guest sends its voice to the host, and the host forwards it unchanged to the other guests
+/// (marked with the speaker's slot) and plays it itself. Forwarding, not mixing: no decoding or re-encoding here (the
+/// host's CPU stays free for the stream, and nothing is added to the delay), and each listener can mute or turn down
+/// one person. At most four people, so the most any guest receives is three 32 kbps streams. Voice goes out ahead of
+/// everything else, video resends included.
 /// </summary>
 public sealed class TogetherHost : IDisposable
 {
@@ -66,6 +72,9 @@ public sealed class TogetherHost : IDisposable
         public uint NextPing;
         public long BytesSent, BytesSentWindow;
         public GamepadState LastInput;
+        // Voice from this guest, counted per second (a guest sending far more than 50 a second is refused).
+        public double VoiceWindowMs;
+        public int VoiceInWindow;
     }
 
     private sealed record Punching(TogetherCipher Cipher, IReadOnlyList<Candidate> Targets, double UntilMs);
@@ -79,6 +88,10 @@ public sealed class TogetherHost : IDisposable
     private readonly Dictionary<ulong, Punching> _punching = new();
     private readonly ConcurrentQueue<(Guest g, byte[] body, int len, bool paced)> _urgent = new();
     private readonly ConcurrentQueue<(Guest g, byte[] body, int len)> _video = new();
+    // Voice: sent before anything else (a resend burst after a lost keyframe must not hold up someone talking).
+    private readonly ConcurrentQueue<(Guest g, byte[] body, int len)> _voice = new();
+    /// <summary>Voice packets one guest may send a second (50 is 20 ms frames; the rest is slack for bursts).</summary>
+    public const int MaxVoicePerSecond = 120;
     private readonly AutoResetEvent _wake = new(false);
     private readonly TokenBucket _bucket = new(5_000_000, 16 * 1024);
     private readonly Random _loss = new();
@@ -114,6 +127,8 @@ public sealed class TogetherHost : IDisposable
     public event Action<string>? InviteReady;
     /// <summary>Once a second while anyone is in, and whenever someone joins or leaves (refresh the panel).</summary>
     public event Action? Changed;
+    /// <summary>A guest's voice (their slot, sequence number, Opus), already passed on to the other guests. Receive thread.</summary>
+    public event Action<int, ushort, byte[]>? GuestVoice;
 
     public bool AllowGuestXboxButton { get; set; }
     public int Port => (_socket.LocalEndPoint as IPEndPoint)?.Port ?? 0;
@@ -124,6 +139,10 @@ public sealed class TogetherHost : IDisposable
     public long FragmentsResent { get; private set; }
     public long FramesSent { get; private set; }
     public long KeyframesAsked { get; private set; }
+    /// <summary>Voice packets: received from guests, sent (the host's own and forwarded ones, per guest), refused (too many).</summary>
+    public long VoiceReceived { get; private set; }
+    public long VoiceSent { get; private set; }
+    public long VoiceRefused { get; private set; }
     public double NowMs => _clock.Elapsed.TotalMilliseconds;
 
     /// <param name="slotTakenLocally">Whether a controller slot is used by one of the host's own pads.</param>
@@ -272,6 +291,19 @@ public sealed class TogetherHost : IDisposable
         _wake.Set();
     }
 
+    /// <summary>The host's own voice (20 ms of Opus from the microphone), to every guest. Any thread.</summary>
+    public void SendVoice(ReadOnlySpan<byte> opus, ushort seq)
+    {
+        if (opus.IsEmpty || opus.Length > TogetherMessages.MaxVoicePayload) return;
+        Guest[] targets;
+        lock (_lock) targets = _guests.Values.Where(g => g.Joined).ToArray();
+        if (targets.Length == 0) return;
+        var body = new byte[TogetherMessages.VoiceHeaderSize + opus.Length];
+        int n = TogetherMessages.Voice(body, TogetherMessages.SpeakerHost, seq, opus);
+        foreach (var g in targets) _voice.Enqueue((g, body, n));
+        _wake.Set();
+    }
+
     /// <summary>Rumble the console sent for a guest's slot. False if no guest is in it.</summary>
     public bool SendRumble(int slot, in RumbleMsg r)
     {
@@ -417,6 +449,7 @@ public sealed class TogetherHost : IDisposable
                 }
                 break;
             case TogetherMsg.Stats when TogetherMessages.ReadStats(body, out var s): g.LossPct = s.LossPct; g.Kbps = s.Kbps; break;
+            case TogetherMsg.Voice when g.Joined && TogetherMessages.ReadVoice(body, out _, out ushort vseq, out var opus): OnVoice(g, vseq, opus, now); break;
             case TogetherMsg.Bye: Remove(g, "left"); break;
         }
     }
@@ -465,6 +498,7 @@ public sealed class TogetherHost : IDisposable
         Log?.Invoke($"Play together: {g.Name} joined as Player {g.Slot + 1} from {src}");
         if (_capKbps is null) SetCap(_o.MaxKbps);
         AskKeyframe("new guest", force: true);
+        SendRoster();
         GuestJoined?.Invoke(Info(g));
         Changed?.Invoke();
     }
@@ -481,6 +515,39 @@ public sealed class TogetherHost : IDisposable
     {
         var s = new string(name.Where(c => !char.IsControl(c)).ToArray()).Trim();
         return s.Length == 0 ? "Friend" : s.Length > 24 ? s[..24] : s;
+    }
+
+    /// <summary>A guest's voice: forwarded to the other guests with the speaker's slot in it, then played here.</summary>
+    private void OnVoice(Guest g, ushort seq, ReadOnlySpan<byte> opus, double now)
+    {
+        if (now - g.VoiceWindowMs >= 1000) { g.VoiceWindowMs = now; g.VoiceInWindow = 0; }
+        if (++g.VoiceInWindow > MaxVoicePerSecond) { VoiceRefused++; return; }
+        VoiceReceived++;
+        Guest[] others;
+        lock (_lock) others = _guests.Values.Where(x => x.Joined && x != g).ToArray();
+        if (others.Length > 0)
+        {
+            var relay = new byte[TogetherMessages.VoiceHeaderSize + opus.Length];
+            int n = TogetherMessages.Voice(relay, (byte)g.Slot, seq, opus);
+            foreach (var o in others) _voice.Enqueue((o, relay, n));
+            _wake.Set();
+        }
+        GuestVoice?.Invoke(g.Slot, seq, opus.ToArray());
+    }
+
+    /// <summary>Who's in, to every guest (on join and leave, and every two seconds in case one was lost).</summary>
+    private void SendRoster()
+    {
+        Guest[] joined;
+        lock (_lock) joined = _guests.Values.Where(g => g.Joined).OrderBy(g => g.Slot).ToArray();
+        if (joined.Length == 0) return;
+        var people = new RosterEntry[joined.Length + 1];
+        people[0] = new RosterEntry(TogetherMessages.SpeakerHost, _o.HostName);
+        for (int i = 0; i < joined.Length; i++) people[i + 1] = new RosterEntry((byte)joined[i].Slot, joined[i].Name);
+        var body = new byte[2 + people.Length * 35];
+        int n = TogetherMessages.Roster(body, people);
+        foreach (var g in joined) _urgent.Enqueue((g, body, n, false));
+        _wake.Set();
     }
 
     private void OnNack(Guest g, ReadOnlySpan<byte> body)
@@ -532,6 +599,7 @@ public sealed class TogetherHost : IDisposable
         bool none;
         lock (_lock) none = !_guests.Values.Any(x => x.Joined);
         if (none) SetCap(null);
+        else SendRoster();
         Changed?.Invoke();
     }
 
@@ -552,12 +620,13 @@ public sealed class TogetherHost : IDisposable
         using var _games = XStream.Core.Native.WindowsStreaming.GameThread();
         while (_running)
         {
-            bool sent = false;
+            bool sent = SendVoiceQueue();
             while (_urgent.TryDequeue(out var u))
             {
                 if (u.paced) _bucket.Force(u.len + TogetherCipher.Overhead, NowMs);
                 SendNow(u.g, u.body, u.len);
                 sent = true;
+                SendVoiceQueue(); // voice that came in meanwhile goes before the rest of a resend burst
             }
             // Video waits for tokens: spread over a few ms, never one big burst.
             int guests;
@@ -579,9 +648,9 @@ public sealed class TogetherHost : IDisposable
                 _video.TryDequeue(out _);
                 if (v.g.Joined) { SendNow(v.g, v.body, v.len); FragmentsSent++; }
                 sent = true;
-                if (!_urgent.IsEmpty) break;
+                if (!_urgent.IsEmpty || !_voice.IsEmpty) break;
             }
-            if (sent && !_urgent.IsEmpty) continue;
+            if (sent && (!_urgent.IsEmpty || !_voice.IsEmpty)) continue;
             if (_video.TryPeek(out var next))
             {
                 double wait = _bucket.WaitMs(next.len + TogetherCipher.Overhead, NowMs);
@@ -590,6 +659,21 @@ public sealed class TogetherHost : IDisposable
             }
             else _wake.WaitOne(5);
         }
+    }
+
+    /// <summary>Everything in the voice queue, now. Its bytes are taken from the bucket (so video waits for them), never waited for.</summary>
+    private bool SendVoiceQueue()
+    {
+        bool any = false;
+        while (_voice.TryDequeue(out var v))
+        {
+            if (!v.g.Joined) continue;
+            _bucket.Force(v.len + TogetherCipher.Overhead, NowMs);
+            SendNow(v.g, v.body, v.len);
+            VoiceSent++;
+            any = true;
+        }
+        return any;
     }
 
     private void SendNow(Guest g, byte[] body, int len)
@@ -658,6 +742,7 @@ public sealed class TogetherHost : IDisposable
                 }
             }
             if (_tick % 20 == 0) AdjustCap(all.Where(g => g.Joined).ToArray());
+            if (_tick % 40 == 0) SendRoster();
             if (_tick % 20 == 0 && all.Any(g => g.Joined)) Changed?.Invoke();
             _wake.Set();
         }

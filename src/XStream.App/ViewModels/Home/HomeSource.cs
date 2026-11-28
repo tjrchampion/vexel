@@ -1,0 +1,42 @@
+namespace XStream.App.ViewModels.Home;
+
+/// <summary>Where a game on the Home page streams from.</summary>
+public enum GameSourceKind { Xbox, XboxCloud, Pc, PlayStation }
+
+/// <summary>
+/// One game on the Home page, whichever device it comes from. Home shows every source's games together,
+/// artwork first: most recently played first, with a badge for the source and the device name.
+/// </summary>
+/// <param name="Key">Unique across all sources and stable between launches, e.g. "xbox:F4000…:9NBLGGH…", "cloud:fortnite",
+/// "pc:&lt;host id&gt;:&lt;app id&gt;", "ps:&lt;console id&gt;".</param>
+/// <param name="Title">The game's name ("Desktop" for a PC's desktop, "PS5 Home" for a console with no known game).</param>
+/// <param name="DeviceName">The device it plays on ("Living Room", "Gaming PC", "PS5"; "Cloud" for cloud games).</param>
+/// <param name="LastPlayed">When it was last played through any app, if known (sorts the "Jump back in" row).</param>
+/// <param name="ArtPath">Local path to box art (portrait or square), already downloaded to a cache; null shows a placeholder.</param>
+/// <param name="HeroPath">Local path to wide art for the big banner, if there is any (else the box art is used).</param>
+/// <param name="Ready">It can start now: the device is paired or registered, and on or wakeable.</param>
+/// <param name="Status">One short line under the title when not ready, e.g. "PC offline", "Pair this PC first".</param>
+/// <param name="Play">Starts the stream (waking the device or launching the game as needed).</param>
+public sealed record HomeGame(
+    string Key,
+    string Title,
+    GameSourceKind Source,
+    string DeviceName,
+    DateTimeOffset? LastPlayed,
+    string? ArtPath,
+    string? HeroPath,
+    bool Ready,
+    string? Status,
+    Func<Task> Play);
+
+/// <summary>A source of games for the Home page (Xbox consoles, Xbox Cloud, PCs, PlayStations).</summary>
+public interface IHomeSource
+{
+    /// <summary>Which source this is.</summary>
+    GameSourceKind Kind { get; }
+
+    /// <summary>The games right now. Raised <see cref="Changed"/> on the UI thread when this list changes.</summary>
+    IReadOnlyList<HomeGame> Games { get; }
+
+    event Action? Changed;
+}

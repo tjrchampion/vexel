@@ -9,6 +9,8 @@ using XStream.Core.Xbox;
 using XStream.Player;
 
 // Dependency-free test runner. `dotnet run --project tests/XStream.Tests`
+// Secrets go to a throwaway folder: no test may read or write the real Keychain / keyring (AccountTests makes its own throwaway item).
+XStream.Core.Security.SecretStore.Default = new XStream.Core.Security.FileSecretStore(Path.Combine(Path.GetTempPath(), "xstream-test-secrets-" + Environment.ProcessId));
 var tests = new List<(string name, Action body)>
 {
     ("REMB encodes and decodes bitrates", () =>
@@ -409,7 +411,7 @@ var tests = new List<(string name, Action body)>
         ov.OnKey(27);
         Press(GamepadButtons.DPadUp); Eq("Resume", ov.MenuSelection); // stops at the top
         ov.OnKey('q'); Eq("Stream", ov.MenuTab);
-        for (int i = 0; i < 3; i++) Press(GamepadButtons.DPadDown);
+        for (int i = 0; i < 4; i++) Press(GamepadButtons.DPadDown); // Profile, Maximum bitrate, Suggested settings, Go live
         Eq("More settings…", ov.MenuSelection);
         Press(GamepadButtons.DPadDown); Eq("Disconnect", ov.MenuSelection);
         Press(GamepadButtons.DPadDown); Eq("Disconnect", ov.MenuSelection); // stops at the bottom
@@ -1378,10 +1380,24 @@ tests.AddRange(StunTests.All);
 tests.AddRange(FeatureTests.All);
 tests.AddRange(KeyboardMouseTests.All);
 tests.AddRange(SocialTests.All);
+tests.AddRange(LiveTests.All);
 tests.AddRange(TogetherTests.All);
+tests.AddRange(VoiceTests.All);
 tests.AddRange(PictureTests.All);
 tests.AddRange(ProfileTests.All);
+tests.AddRange(ControllerExtrasTests.All);
 tests.AddRange(ClipTests.All);
+tests.AddRange(CaptureTests.All);
+tests.AddRange(ConsoleGameTests.All);
+tests.AddRange(AchievementPanelTests.All);
+tests.AddRange(LibraryTests.All);
+tests.AddRange(MessageTests.All);
+tests.AddRange(SteamTests.All);
+tests.AddRange(PcTests.All);
+tests.AddRange(PlayStationTests.All);
+tests.AddRange(PadKindTests.All);
+tests.AddRange(DualSenseTests.All);
+tests.AddRange(AccountTests.All);
 
 int failed = 0;
 // XSTREAM_TEST_FILTER=text (debugging): run only the tests whose name contains it.

@@ -5,6 +5,7 @@ namespace XStream.Player;
 ///   Vexel --stream                 stream the last used console
 ///   Vexel --stream "Living Room"   stream that console (name or id)
 ///   Vexel --game 9NBLGGH4R315      start that game (store product id) on the console, then stream it
+///                                  (with --stream "Name" for a console other than the last used one)
 ///   Vexel --cloud FORTNITE         Xbox Cloud Gaming, that title id
 /// </summary>
 public sealed record LaunchArgs(bool Stream, string? Console, string? GameProductId, string? CloudTitleId)
@@ -35,4 +36,7 @@ public sealed record LaunchArgs(bool Stream, string? Console, string? GameProduc
 
     /// <summary>Launch options for a console, quoted for a shortcut or Steam's "Launch options".</summary>
     public static string ForConsole(string name) => $"--stream \"{name.Replace("\"", "")}\"";
+
+    /// <summary>Launch options that start a game (store product id) on that console and stream it.</summary>
+    public static string ForGame(string console, string productId) => $"{ForConsole(console)} --game {productId.Trim()}";
 }

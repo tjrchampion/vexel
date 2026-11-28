@@ -3,6 +3,7 @@
 #   SDL2.dll, avcodec-NN.dll, avutil-NN.dll, swresample-N.dll   (packed into natives.zip inside Vexel.exe)
 #   opus.dll (libopus, if scripts/build-opus-windows.sh has been run; otherwise audio uses the managed decoder)
 #   av_libglesv2.dll                                             (Avalonia's ANGLE renderer, bundled by .NET)
+#   vexel-ps.exe (the PlayStation helper, if scripts/build-ps-helper.sh win has been run; packed into natives.zip too)
 # so they can all be code-signed in one go before publish-windows.sh packs them (Smart App Control refuses to
 # load unsigned DLLs). SkiaSharp/HarfBuzz natives are already signed by Microsoft and are left alone.
 #   scripts/prepare-natives.sh <output dir>
@@ -25,7 +26,7 @@ rm -rf "$OUTDIR" && mkdir -p "$OUTDIR"
 fetch "$SDL_URL" sdl2.zip
 unzip -q -o "$CACHE/sdl2.zip" SDL2.dll -d "$OUTDIR"
 
-# FFmpeg: the minimal build (H.264 + Opus only, ~3 MB) when scripts/build-ffmpeg-windows.sh has been run,
+# FFmpeg: the minimal build (H.264 + Opus decoders and the AAC encoder, a few MB) when scripts/build-ffmpeg-windows.sh has been run,
 # otherwise the general-purpose LGPL build (~100 MB, every codec).
 if ls "$CACHE"/ffmpeg-min/bin/avcodec-*.dll >/dev/null 2>&1; then
   echo "Using minimal FFmpeg from $CACHE/ffmpeg-min"
@@ -46,11 +47,21 @@ else
   echo "No opus.dll (run scripts/build-opus-windows.sh): audio will use the slower managed decoder"
 fi
 
+# vexel-ps.exe: the PlayStation helper, a separate AGPL-3.0 program based on chiaki-ng (helpers/vexel-ps), built by
+# scripts/build-ps-helper.sh win. Without it Vexel still runs and says the PlayStation helper isn't installed.
+if [ -s .cache/ps-helper/win-x64/vexel-ps.exe ]; then
+  cp .cache/ps-helper/win-x64/vexel-ps.exe "$OUTDIR/"
+elif [ -n "${XS_REQUIRE_PS_HELPER:-}" ]; then
+  echo "vexel-ps.exe missing: run scripts/build-ps-helper.sh win" >&2; exit 1
+else
+  echo "No vexel-ps.exe (run scripts/build-ps-helper.sh win): PlayStation pairing and streaming won't be available"
+fi
+
 # Avalonia's ANGLE DLL: the exact version the app restores (from the NuGet cache).
 dotnet restore src/XStream.App/XStream.App.csproj -r win-x64 -p:XsTrim=true >/dev/null
 ANGLE_VER=$(grep -o '"Avalonia.Angle.Windows.Natives/[^"]*"' src/XStream.App/obj/project.assets.json | head -1 | sed 's:.*/\(.*\)":\1:')
 NUGET="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
 cp "$NUGET/avalonia.angle.windows.natives/$ANGLE_VER/runtimes/win-x64/native/av_libglesv2.dll" "$OUTDIR/"
 
-echo "Native DLLs to sign ($OUTDIR):"
+echo "Native files to sign ($OUTDIR):"
 ls -1 "$OUTDIR" | sed 's/^/  /'

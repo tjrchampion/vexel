@@ -186,8 +186,37 @@ public sealed class StreamLauncher
         ArmWatchdog();
     }
 
+    /// <summary>Stream an app from a paired gaming PC in a child process (no sign-in; the standby child is kept for consoles).</summary>
+    public void StartPc(string hostId, int appId, string appName)
+    {
+        if (Running) throw new InvalidOperationException("A stream is already running.");
+        _stopRequested = false;
+        string place = Placement?.Invoke()?.ToString() ?? "";
+        string app = appId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _proc = place.Length > 0 ? Spawn(PlayerHost.PcArg, hostId, app, appName, place) : Spawn(PlayerHost.PcArg, hostId, app, appName);
+        Trace($"StartPc {hostId} app {appId}: spawned {Id(_proc)}");
+        AllowToFront(_proc);
+        ArmWatchdog();
+    }
+
+    /// <summary>Stream a paired PlayStation (by host id) in a child process; the standby child is kept for the next Xbox stream.</summary>
+    public void StartPlayStation(string hostId)
+    {
+        if (Running) throw new InvalidOperationException("A stream is already running.");
+        _stopRequested = false;
+        string place = Placement?.Invoke()?.ToString() ?? "";
+        _proc = place.Length > 0 ? Spawn(PlayerHost.PlayStationArg, hostId, place) : Spawn(PlayerHost.PlayStationArg, hostId);
+        AllowToFront(_proc);
+        ArmWatchdog();
+    }
+
+    /// <summary>PlayStation: put the console in rest mode and end the stream.</summary>
+    public bool PlayStationStandby() => Send(_proc, "standby");
+
     /// <summary>Play together: who's in (host or guest), the codes to show. For the Play together page and Discord's party size.</summary>
     public event Action<TogetherStatus>? TogetherChanged;
+    /// <summary>Go live: the site the stream is live on, or "" when it isn't.</summary>
+    public event Action<string>? LiveChanged;
 
     // Play together from the launcher's page: the stream does these exactly as if its own panel had been used, and
     // answers with a together event either way. False if there's no stream to tell.
@@ -195,6 +224,9 @@ public sealed class StreamLauncher
     public bool StopSharing() => Send(_proc, new TogetherCommand(TogetherCommandKind.Stop).ToLine());
     public bool RemoveGuest(int slot) => Send(_proc, new TogetherCommand(TogetherCommandKind.Remove, slot).ToLine());
     public bool AcceptReply(string code) => Send(_proc, new TogetherCommand(TogetherCommandKind.Reply, Code: code).ToLine());
+    /// <summary>Voice chat: mute a friend (only for you) or set their volume (percent).</summary>
+    public bool MuteGuest(int slot, bool muted) => Send(_proc, new TogetherCommand(TogetherCommandKind.Mute, slot, Value: muted ? 1 : 0).ToLine());
+    public bool SetGuestVolume(int slot, int pct) => Send(_proc, new TogetherCommand(TogetherCommandKind.Volume, slot, Value: pct).ToLine());
 
     private Process Spawn(params string[] childArgs)
     {
@@ -272,6 +304,7 @@ public sealed class StreamLauncher
                 case "heartbeat": OnHeartbeat(e.Message); break;
                 case "window" when WindowPlace.Parse(e.Message) is { } w: WindowClosedAt?.Invoke(w); break;
                 case "together" when e.Together is not null: TogetherChanged?.Invoke(e.Together); break;
+                case "live": LiveChanged?.Invoke(e.Message ?? ""); break;
             }
         });
     }

@@ -19,13 +19,14 @@ if [ -n "${XS_NATIVES_DIR:-}" ]; then
 else
   NATIVES_DIR="$PWD/$CACHE/natives"
   scripts/prepare-natives.sh "$NATIVES_DIR"
-  scripts/sign-files.sh "$NATIVES_DIR"/*.dll
+  scripts/sign-files.sh "$NATIVES_DIR"/*.dll $(ls "$NATIVES_DIR"/vexel-ps.exe 2>/dev/null)
 fi
 echo "Packing native libraries..."
 rm -rf "$CACHE/x" && mkdir -p "$CACHE/x"
 NATIVES="$PWD/$CACHE/x/natives.zip"
-# SDL2 + FFmpeg (+ libopus) ride along as natives.zip (unpacked on first launch); ANGLE goes into .NET's own bundle (below).
-(cd "$NATIVES_DIR" && zip -q -9 "$NATIVES" SDL2.dll avcodec-*.dll avutil-*.dll swresample-*.dll $(ls opus.dll 2>/dev/null))
+# SDL2 + FFmpeg (+ libopus, + vexel-ps.exe, the PlayStation helper) ride along as natives.zip (unpacked on first launch;
+# Vexel looks for vexel-ps there); ANGLE goes into .NET's own bundle (below).
+(cd "$NATIVES_DIR" && zip -q -9 "$NATIVES" SDL2.dll avcodec-*.dll avutil-*.dll swresample-*.dll $(ls opus.dll vexel-ps.exe 2>/dev/null))
 
 # Version: from XS_VERSION (the release workflow sets it from the git tag), else the csproj.
 VERSION="${XS_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/XStream.App/XStream.App.csproj | head -1)}"

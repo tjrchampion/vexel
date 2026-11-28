@@ -13,6 +13,13 @@ public enum TogetherMsg : byte
     Full = 14,
     /// <summary>Host to guest, sent to the addresses in a reply code: opens the host's side of the NAT and tells the guest where to say Hello.</summary>
     Punch = 15,
+    /// <summary>
+    /// Either way: 20 ms of someone's voice (Opus). A guest sends its own; the host sends its own and passes each guest's
+    /// on to the others, marked with who's talking. Older versions ignore it, so voice needs no new protocol version.
+    /// </summary>
+    Voice = 16,
+    /// <summary>Host to guest: who's in (slot and name), so a guest can say who's talking.</summary>
+    Roster = 17,
 }
 
 /// <summary>Why a guest or the host left (carried in Bye).</summary>
@@ -21,6 +28,8 @@ public enum ByeReason : byte { Left = 0, HostEnded = 1, WrongVersion = 2 }
 public readonly record struct HelloMsg(byte Version, uint SessionId, string Name);
 public readonly record struct WelcomeMsg(byte Slot, string HostName, string GameName, string ArtUrl);
 public readonly record struct RumbleMsg(float Low, float High, float LeftTrigger, float RightTrigger, int DurationMs);
+/// <summary>One person in the <see cref="TogetherMsg.Roster"/>: their slot (0 is the host) and name.</summary>
+public readonly record struct RosterEntry(byte Slot, string Name);
 public readonly record struct StatsMsg(float LossPct, float Kbps, float RttMs);
 public readonly record struct NackEntry(uint FrameId, ushort Index)
 {
@@ -58,6 +67,15 @@ public static class TogetherMessages
     public const int VideoHeaderSize = 18;
     /// <summary>Largest body any message needs (a full video fragment).</summary>
     public const int MaxBody = VideoHeaderSize + MaxFragmentPayload;
+
+    /// <summary>Voice: type | speaker | seq (2) | Opus.</summary>
+    public const int VoiceHeaderSize = 4;
+    /// <summary>Largest Opus packet accepted as voice (20 ms at 32 kbps is about 80 bytes; FEC and loud speech add some).</summary>
+    public const int MaxVoicePayload = 400;
+    /// <summary>The speaker byte a guest sends: the host replaces it with the guest's slot before passing it on.</summary>
+    public const byte SpeakerSelf = 0xFF;
+    /// <summary>Speaker id of the host's own voice (guests' slots start at 1).</summary>
+    public const byte SpeakerHost = 0;
 
     public static TogetherMsg TypeOf(ReadOnlySpan<byte> body) => body.Length > 0 ? (TogetherMsg)body[0] : 0;
 
@@ -149,6 +167,30 @@ public static class TogetherMessages
         BinaryPrimitives.WriteUInt32BigEndian(d[3..], (uint)Math.Clamp(s.Kbps, 0, uint.MaxValue));
         BinaryPrimitives.WriteUInt16BigEndian(d[7..], (ushort)Math.Clamp(s.RttMs * 10, 0, 65535));
         return 9;
+    }
+
+    /// <summary>Voice from <paramref name="speaker"/> (a slot, or <see cref="SpeakerSelf"/> from a guest). Opus at most <see cref="MaxVoicePayload"/>.</summary>
+    public static int Voice(Span<byte> d, byte speaker, ushort seq, ReadOnlySpan<byte> opus)
+    {
+        if (opus.Length > MaxVoicePayload) throw new ArgumentException("voice packet too large");
+        d[0] = (byte)TogetherMsg.Voice; d[1] = speaker;
+        BinaryPrimitives.WriteUInt16BigEndian(d[2..], seq);
+        opus.CopyTo(d[VoiceHeaderSize..]);
+        return VoiceHeaderSize + opus.Length;
+    }
+
+    /// <summary>Who's in, at most four people (names cut to 32 bytes).</summary>
+    public static int Roster(Span<byte> d, ReadOnlySpan<RosterEntry> people)
+    {
+        int n = Math.Min(people.Length, 4);
+        d[0] = (byte)TogetherMsg.Roster; d[1] = (byte)n;
+        int o = 2;
+        for (int i = 0; i < n; i++)
+        {
+            d[o++] = people[i].Slot;
+            o += WriteString(d[o..], people[i].Name, 32);
+        }
+        return o;
     }
 
     public static int Bye(Span<byte> d, ByeReason reason) { d[0] = (byte)TogetherMsg.Bye; d[1] = (byte)reason; return 2; }
@@ -245,6 +287,33 @@ public static class TogetherMessages
         if (b.Length < 9 || TypeOf(b) != TogetherMsg.Stats) return false;
         s = new StatsMsg(BinaryPrimitives.ReadUInt16BigEndian(b[1..]) / 100f, BinaryPrimitives.ReadUInt32BigEndian(b[3..]),
             BinaryPrimitives.ReadUInt16BigEndian(b[7..]) / 10f);
+        return true;
+    }
+
+    public static bool ReadVoice(ReadOnlySpan<byte> b, out byte speaker, out ushort seq, out ReadOnlySpan<byte> opus)
+    {
+        speaker = 0; seq = 0; opus = default;
+        if (b.Length <= VoiceHeaderSize || b.Length > VoiceHeaderSize + MaxVoicePayload || TypeOf(b) != TogetherMsg.Voice) return false;
+        speaker = b[1];
+        seq = BinaryPrimitives.ReadUInt16BigEndian(b[2..]);
+        opus = b[VoiceHeaderSize..];
+        return true;
+    }
+
+    public static bool ReadRoster(ReadOnlySpan<byte> b, out RosterEntry[] people)
+    {
+        people = [];
+        if (b.Length < 2 || TypeOf(b) != TogetherMsg.Roster || b[1] > 4) return false;
+        var list = new RosterEntry[b[1]];
+        int o = 2;
+        for (int i = 0; i < list.Length; i++)
+        {
+            if (o >= b.Length) return false;
+            byte slot = b[o++];
+            if (slot > 3 || !ReadString(b, ref o, out var name)) return false;
+            list[i] = new RosterEntry(slot, name);
+        }
+        people = list;
         return true;
     }
 

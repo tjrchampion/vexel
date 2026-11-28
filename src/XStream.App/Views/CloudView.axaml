@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:v="using:XStream.App.Views"
              xmlns:app="using:XStream.App"
              xmlns:c="using:XStream.App.Controls"
              x:Class="XStream.App.Views.CloudView"
@@ -94,6 +95,16 @@
       <Setter Property="Foreground" Value="{StaticResource Accent}" />
     </Style>
 
+    <!-- "On Living Room" on a cover: the game is installed on that console -->
+    <Style Selector="Button.console-badge">
+      <Setter Property="Padding" Value="8,4" /><Setter Property="MinHeight" Value="0" /><Setter Property="CornerRadius" Value="99" />
+      <Setter Property="Background" Value="#E60C0E12" /><Setter Property="Foreground" Value="{StaticResource Accent}" />
+      <Setter Property="BorderThickness" Value="2" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="FocusAdorner" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Button.console-badge:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.console-badge:focus /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="#0C0E12" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+
     <!-- Hero banner -->
     <Style Selector="Image.hero-art">
       <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.35" /></Transitions></Setter>
@@ -101,7 +112,10 @@
   </UserControl.Styles>
 
   <UserControl.DataTemplates>
+    <!-- A cover. Installed on one of your consoles: an "On Living Room" button on the cover (its own focus stop for the
+         controller) starts it there instead. -->
     <DataTemplate DataType="vm:CloudGameViewModel">
+      <Panel>
       <Button Classes="tile-game" Command="{Binding StreamCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding Name}">
         <StackPanel Spacing="8">
           <c:AspectBox Ratio="1.5">
@@ -121,6 +135,20 @@
           <TextBlock Classes="tile-name" Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="2,0" />
         </StackPanel>
       </Button>
+      <!-- Same size as the cover, so the badge sits on its bottom edge; the empty space lets clicks through to the tile -->
+      <c:AspectBox Ratio="1.5" VerticalAlignment="Top" IsVisible="{Binding HasConsole}">
+      <Panel>
+      <Button Classes="console-badge" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8"
+              Command="{Binding PlayOnConsoleCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding PlayOnConsoleText}"
+              AutomationProperties.Name="{Binding PlayOnConsoleText}">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <PathIcon Data="{StaticResource Icon.Console}" Width="11" Height="11" />
+          <TextBlock Text="{Binding ConsoleText}" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis" MaxWidth="110" />
+        </StackPanel>
+      </Button>
+      </Panel>
+      </c:AspectBox>
+      </Panel>
     </DataTemplate>
   </UserControl.DataTemplates>
 
@@ -167,6 +195,13 @@
                   <TextBlock Text="Play" FontSize="16" FontWeight="SemiBold" />
                 </StackPanel>
               </Button>
+              <Button Classes="ghost" Padding="22,12" Command="{Binding PlayFeaturedOnConsoleCommand}" Background="#B30C0E12"
+                      IsVisible="{Binding Featured.HasConsole, FallbackValue=False}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource Icon.Console}" Width="16" Height="16" />
+                  <TextBlock Text="{Binding Featured.PlayOnConsoleText, FallbackValue=''}" FontSize="16" FontWeight="SemiBold" />
+                </StackPanel>
+              </Button>
               <Border Classes="chip accent" VerticalAlignment="Center" Background="#B30C0E12" IsVisible="{Binding Featured.FreeToPlay, FallbackValue=False}">
                 <TextBlock Text="Free to play" />
               </Border>
@@ -196,7 +231,7 @@
         </Panel>
 
         <!-- Header (floats over the hero) -->
-        <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top" Margin="36,30,36,0">
+        <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top" Margin="36,40,36,0">
           <StackPanel Spacing="4">
             <TextBlock Classes="h1" Text="Cloud" />
             <TextBlock Foreground="#D9FFFFFF" Text="Play Xbox Cloud Gaming games without your console." />
@@ -224,6 +259,8 @@
       </Panel>
 
     <StackPanel Margin="36,28,36,36" Spacing="24" MaxWidth="1600">
+      <!-- No Microsoft account (or it expired): "Connect your Xbox account" here instead of the cloud library -->
+      <v:XboxConnectCard DataContext="{Binding $parent[Window].((vm:MainViewModel)DataContext).Accounts.Xbox, FallbackValue={x:Null}}" />
       <!-- Problem (no Game Pass / region) -->
       <Border Classes="banner bad" IsVisible="{Binding HasError}">
         <Grid ColumnDefinitions="Auto,*">
@@ -311,6 +348,12 @@
                     <TextBlock Classes="caption faint" Text="{Binding GenreText}" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <Border Classes="chip" IsVisible="{Binding HasConsole}">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.Console}" Width="11" Height="11" Foreground="{StaticResource Muted}" />
+                        <TextBlock Text="{Binding ConsoleText}" />
+                      </StackPanel>
+                    </Border>
                     <Border Classes="chip accent" IsVisible="{Binding FreeToPlay}"><TextBlock Text="Free" /></Border>
                     <PathIcon Data="{StaticResource Icon.Play}" Width="16" Height="16" Foreground="{StaticResource Accent}" />
                   </StackPanel>

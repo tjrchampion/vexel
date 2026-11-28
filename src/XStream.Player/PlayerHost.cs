@@ -61,6 +61,8 @@ public static class PlayerHost
         session.MoreSettingsRequested += () => Emit(new PlayerEvent { Type = "open-settings" });
         session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         session.TogetherChanged += t => Emit(new PlayerEvent { Type = "together", Together = t });
+        // Go live: the site's name while live (or connecting), "" once it ends. Never the stream key.
+        session.LiveChanged += (st, site) => Emit(new PlayerEvent { Type = "live", Message = st is null ? "" : site });
 
         // Heartbeat for the launcher's watchdog: every 2 s, with how long the main loop has been stuck (0 normally).
         new Thread(() =>
@@ -137,7 +139,10 @@ public static class PlayerHost
             };
         }
         // Achievement pop-ups: console and cloud (read-only Xbox Live, same sign-in as the library).
-        session.Achievements = new AchievementWatcher(new XboxSocial(http, ct => store.GetWebTokenAsync(ct)), settings.Locale);
+        session.Achievements = new AchievementWatcher(new XboxSocial(http, ct => store.GetWebTokenAsync(ct)), settings.Locale, http);
+        // Xbox messages: same sign-in; the stream looks at the inbox itself (see StreamMessages).
+        var messaging = new XboxMessaging(http, ct => store.GetWebTokenAsync(ct));
+        session.Messages = new StreamMessages(messaging, new MessageContacts(new XboxSocial(http, ct => store.GetWebTokenAsync(ct)), messaging, settings.Locale));
         if (cloudTitle is null)
             session.Remote =new ConsoleRemote(new XboxConsoleControl(http, async ct => (await store.GetWebTokenAsync(ct)).Authorization),
                 serverId, consoleName ?? "Xbox");
@@ -210,6 +215,135 @@ public static class PlayerHost
         int code = session.Run(new GuestOptions
         {
             Invite = parsed, Name = string.IsNullOrWhiteSpace(name) ? Environment.UserName : name.Trim(), Settings = settings,
+            Fullscreen = settings.Fullscreen, Place = WindowPlace.Parse(place), StartHidden = true, HardwareDecode = settings.HardwareDecode,
+        });
+        if (session.LastWindow is { } lw) Emit(new PlayerEvent { Type = "window", Message = lw.ToString() });
+        return code;
+    }
+
+    /// <summary>Child argument for streaming a gaming PC: --pc &lt;host id&gt; &lt;app id&gt; &lt;app name&gt; [place].</summary>
+    public const string PcArg = "--pc";
+
+    /// <summary>
+    /// Stream an app from a paired gaming PC (Sunshine), as a child of the launcher: same events on stdout and "stop" /
+    /// "resume" on stdin as a console stream, no Xbox sign-in.
+    /// </summary>
+    public static int RunPcChild(string hostId, string appId, string? appName, string? place)
+    {
+        var output = Console.Out;
+        var gate = new object();
+        void Emit(PlayerEvent e) { lock (gate) { output.WriteLine(e.ToLine()); output.Flush(); } }
+        var host = new XStream.Core.Pc.PcHostStore().Find(hostId);
+        if (host is null || !int.TryParse(appId, out var app))
+        {
+            Emit(new PlayerEvent { Type = "stage", Stage = PlayerStage.Failed, Message = "That PC isn't in your list any more. Add it again on the PCs page." });
+            return 1;
+        }
+        var settings = AppSettings.Load();
+        var session = new PcSession();
+        session.StageChanged += (s, m) => Emit(new PlayerEvent { Type = "stage", Stage = s, Message = m });
+        session.Log += m => Emit(new PlayerEvent { Type = "log", Message = m });
+        session.Stats += s => Emit(new PlayerEvent { Type = "stats", Stats = s });
+        session.MoreSettingsRequested += () => Emit(new PlayerEvent { Type = "open-settings" });
+        session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
+        new Thread(() =>
+        {
+            long last = -1; double stuck = 0;
+            while (true)
+            {
+                Thread.Sleep(2000);
+                long t = session.MainLoopTicks;
+                stuck = session.InMainLoop && t == last ? stuck + 2 : 0;
+                last = t;
+                Emit(new PlayerEvent { Type = "heartbeat", Message = stuck.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) });
+            }
+        }) { IsBackground = true, Name = "xstream-heartbeat" }.Start();
+        new Thread(() =>
+        {
+            try
+            {
+                string? line;
+                while ((line = Console.In.ReadLine()) is not null)
+                {
+                    var cmd = line.Trim();
+                    if (cmd == "stop") break;
+                    if (cmd == "resume") session.ReturnToGame();
+                }
+            }
+            catch { }
+            session.Stop();
+        }) { IsBackground = true, Name = "xstream-stdin" }.Start();
+        int code = session.Run(new PcOptions
+        {
+            Host = host, AppId = app, AppName = appName ?? "", Settings = settings, Fullscreen = settings.Fullscreen,
+            Place = WindowPlace.Parse(place), HardwareDecode = settings.HardwareDecode,
+        });
+        if (session.LastWindow is { } lw) Emit(new PlayerEvent { Type = "window", Message = lw.ToString() });
+        return code;
+    }
+
+    /// <summary>Child argument for streaming a paired PlayStation: --ps &lt;host id or address&gt; [place].</summary>
+    public const string PlayStationArg = "--ps";
+
+    /// <summary>
+    /// Stream a PlayStation as a child of the launcher: same events on stdout and "stop" on stdin as an Xbox stream
+    /// ("standby" also puts the console in rest mode). No Xbox sign-in; the pairing comes from playstation.json.
+    /// </summary>
+    public static int RunPlayStationChild(string console, string? place)
+    {
+        var output = Console.Out;
+        var gate = new object();
+        void Emit(PlayerEvent e) { lock (gate) { output.WriteLine(e.ToLine()); output.Flush(); } }
+        void Fail(string m) => Emit(new PlayerEvent { Type = "stage", Stage = PlayerStage.Failed, Message = m });
+        var store = XStream.Core.PlayStation.PsStore.Load();
+        if (store.Find(console) is not { } reg) { Fail("That PlayStation isn't paired with Vexel. Register it under Devices › PlayStation first."); return 1; }
+        if (!XStream.Core.PlayStation.PsHelperLocator.Available) { Fail(XStream.Core.PlayStation.PsHelperLocator.MissingMessage); return 1; }
+        if (!System.Net.IPAddress.TryParse(reg.Address, out var address)) { Fail($"Vexel doesn't know where {reg.Name} is. Search for it under Devices › PlayStation."); return 1; }
+        var settings = AppSettings.Load();
+        var session = new PlayStationSession();
+        session.StageChanged += (s, m) => Emit(new PlayerEvent { Type = "stage", Stage = s, Message = m });
+        // Remember when it was last played (Home sorts by it), once the stream is up.
+        session.StageChanged += (s, _) =>
+        {
+            if (s != PlayerStage.Streaming) return;
+            try
+            {
+                var now = XStream.Core.PlayStation.PsStore.Load();
+                if (now.Find(reg.HostId) is { } c) now.With(c with { LastStreamed = DateTime.UtcNow }).Save();
+            }
+            catch (IOException) { }
+        };
+        session.Log += m => Emit(new PlayerEvent { Type = "log", Message = m });
+        session.Stats += s => Emit(new PlayerEvent { Type = "stats", Stats = s });
+        new Thread(() =>
+        {
+            long last = -1; double stuck = 0;
+            while (true)
+            {
+                Thread.Sleep(2000);
+                long t = session.MainLoopTicks;
+                stuck = session.InMainLoop && t == last ? stuck + 2 : 0;
+                last = t;
+                Emit(new PlayerEvent { Type = "heartbeat", Message = stuck.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) });
+            }
+        }) { IsBackground = true, Name = "xstream-heartbeat" }.Start();
+        new Thread(() =>
+        {
+            try
+            {
+                string? line;
+                while ((line = Console.In.ReadLine()) is not null)
+                {
+                    if (line.Trim() == "stop") break;
+                    if (line.Trim() == "standby") { session.Standby(); }
+                }
+            }
+            catch { }
+            session.Stop();
+        }) { IsBackground = true, Name = "xstream-stdin" }.Start();
+        int code = session.Run(new PlayStationOptions
+        {
+            Console = reg, Address = address, AccountId = store.AccountId, Settings = settings,
             Fullscreen = settings.Fullscreen, Place = WindowPlace.Parse(place), StartHidden = true, HardwareDecode = settings.HardwareDecode,
         });
         if (session.LastWindow is { } lw) Emit(new PlayerEvent { Type = "window", Message = lw.ToString() });

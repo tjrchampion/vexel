@@ -46,7 +46,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly SettingsStore _store;
     private bool _loading;
 
-    public event Action? SignOutRequested;
+    /// <summary>Open the Accounts page (where signing out of each service now lives).</summary>
+    public event Action? AccountsRequested;
 
     public SettingsViewModel(SettingsStore store)
     {
@@ -212,6 +213,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnConnectionAlertsChanged(bool value) => Save(s => s with { ConnectionAlerts = value });
     [ObservableProperty] public partial bool AchievementAlerts { get; set; }
     partial void OnAchievementAlertsChanged(bool value) => Save(s => s with { AchievementAlerts = value });
+    /// <summary>Message alerts while streaming: Everyone, Favourites only, Off (the order of <see cref="XStream.Core.Xbox.MessageAlerts"/>).</summary>
+    [ObservableProperty] public partial int MessageAlertsIndex { get; set; }
+    public string[] MessageAlertModes { get; } = ["Everyone", "Favourites only", "Off"];
+    partial void OnMessageAlertsIndexChanged(int value) => Save(s => s with { MessageAlerts = (XStream.Core.Xbox.MessageAlerts)Math.Clamp(value, 0, 2) });
     [ObservableProperty] public partial bool AchievementClips { get; set; }
     partial void OnAchievementClipsChanged(bool value) => Save(s => s with { AchievementClips = value });
     [ObservableProperty] public partial bool AutoConnect { get; set; }
@@ -248,9 +253,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand] private void OpenMapping() => OpenMappingRequested?.Invoke();
 
     // ---- Shortcuts ---------------------------------------------------------------------------------------
-    /// <summary>What to put in a shortcut or Steam's "Add a non-Steam game": this app and its launch options.</summary>
-    public string ShortcutTarget => Environment.ProcessPath is { } exe && !Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-        ? exe : "Vexel.exe";
+    /// <summary>What to put in a shortcut or Steam's "Add a non-Steam game": this app and its launch options. On Linux
+    /// that's the AppImage (the program itself runs from a temporary mount of it, which changes every launch).</summary>
+    public string ShortcutTarget => SteamLibrary.ProgramPath ?? "Vexel.exe";
     public string ShortcutOptions => _store.Current.LastServerId is { Length: > 0 } ? "--stream" : "--stream \"Console name\"";
     [ObservableProperty] public partial string ShortcutStatus { get; set; } = "";
 
@@ -325,7 +330,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         DiagnosticsStatus = path is null ? "Couldn't create the diagnostics file." : "Saved " + Path.GetFileName(path) + " to " + Path.GetDirectoryName(path);
         static string? TryExport() { try { return Diagnostics.Export([]); } catch { return null; } }
     }
-    [RelayCommand] private void SignOut() => SignOutRequested?.Invoke();
+    [RelayCommand] private void OpenAccounts() => AccountsRequested?.Invoke();
 
     private void Load(AppSettings s)
     {
@@ -355,12 +360,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         ConnectionAlerts = s.ConnectionAlerts;
         AchievementAlerts = s.AchievementAlerts;
         AchievementClips = s.AchievementClips;
+        MessageAlertsIndex = (int)s.MessageAlerts;
         AutoUpdate = s.AutoUpdate;
         Audio = s.Audio;
         Volume = s.Volume;
         RumbleStrength = s.RumbleStrength;
         TriggerRumble = s.TriggerRumble;
         InstantReplay = s.InstantReplay;
+        LoadLive(s);
+        LoadCouch(s);
         foreach (var o in ClarityOptions) o.IsSelected = o.Level == s.Clarity;
         _loading = false;
     }

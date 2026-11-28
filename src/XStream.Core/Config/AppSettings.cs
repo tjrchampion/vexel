@@ -36,11 +36,18 @@ public sealed record ControllerProfile(string GameKey, string GameName, string B
     public bool? MouseInvertY { get; init; }
     public bool? Enhance { get; init; }
     public ClarityLevel? Clarity { get; init; }
+    /// <summary>Stick deadzones and curves, trigger deadzones and hair trigger (see <see cref="Input.StickTuning"/>). Null: all games' ones.</summary>
+    public string? StickTuning { get; init; }
+    /// <summary>Macros ("Paddle1=A,wait:50,B"; see <see cref="Input.MacroSet"/>). Null: all games' ones.</summary>
+    public string? Macros { get; init; }
+    /// <summary>On-screen touch controls. Null: as for all games.</summary>
+    public TouchControlsMode? TouchControls { get; init; }
 
     public bool HasOwnLayout => OwnLayout ?? true;
     /// <summary>Has any keyboard, mouse or picture override.</summary>
     public bool HasOverrides => KeyboardMouse is not null || KeyboardMouseNative is not null || MouseSensitivity is not null
-                                || MouseInvertY is not null || Enhance is not null || Clarity is not null;
+                                || MouseInvertY is not null || Enhance is not null || Clarity is not null
+                                || StickTuning is not null || Macros is not null || TouchControls is not null;
 
     public bool NeedsExtras => HasOwnLayout && (GyroAim || ButtonMapping.Contains("Paddle", StringComparison.OrdinalIgnoreCase)
                                || GyroHoldButton.StartsWith("Paddle", StringComparison.OrdinalIgnoreCase));
@@ -48,14 +55,15 @@ public sealed record ControllerProfile(string GameKey, string GameName, string B
     /// <summary>Same controller layout, gyro and turbo/toggle (what the input pump needs), ignoring which game it's for.</summary>
     public bool SameController(ControllerProfile o) =>
         ButtonMapping == o.ButtonMapping && GyroAim == o.GyroAim && GyroSensitivity == o.GyroSensitivity && GyroHoldButton == o.GyroHoldButton
-        && (ButtonModes ?? "") == (o.ButtonModes ?? "") && (TurboRate ?? Input.ButtonModes.DefaultRate) == (o.TurboRate ?? Input.ButtonModes.DefaultRate);
+        && (ButtonModes ?? "") == (o.ButtonModes ?? "") && (TurboRate ?? Input.ButtonModes.DefaultRate) == (o.TurboRate ?? Input.ButtonModes.DefaultRate)
+        && (StickTuning ?? "") == (o.StickTuning ?? "") && (Macros ?? "") == (o.Macros ?? "");
 
     /// <summary>Same keyboard-and-mouse setup.</summary>
     public bool SameKeyboardMouse(ControllerProfile o) =>
         KeyboardMouse == o.KeyboardMouse && KeyboardMouseNative == o.KeyboardMouseNative && MouseSensitivity == o.MouseSensitivity && MouseInvertY == o.MouseInvertY;
 
     /// <summary>Same controls and picture, ignoring which game it's for.</summary>
-    public bool SameSetup(ControllerProfile o) => SameController(o) && SameKeyboardMouse(o) && Enhance == o.Enhance && Clarity == o.Clarity;
+    public bool SameSetup(ControllerProfile o) => SameController(o) && SameKeyboardMouse(o) && Enhance == o.Enhance && Clarity == o.Clarity && TouchControls == o.TouchControls;
 
     /// <summary>How keyboard and mouse play, in a few words ("real keyboard and mouse"); "" when not known.</summary>
     public string KeyboardMouseText => KeyboardMouse switch
@@ -76,10 +84,13 @@ public sealed record ControllerProfile(string GameKey, string GameName, string B
             var modes = Input.ButtonModes.Parse(ButtonModes);
             if (modes.Turbo != 0) parts.Add($"turbo {modes.Describe(ButtonMode.Turbo)} at {TurboRate ?? Input.ButtonModes.DefaultRate:0.#} a second");
             if (modes.Toggle != 0) parts.Add("toggle " + modes.Describe(ButtonMode.Toggle));
+            if (Input.StickTuning.Parse(StickTuning).Describe() is { Length: > 0 } sticks) parts.Add(sticks);
+            if (MacroSet.Parse(Macros).Items.Count is var macros and > 0) parts.Add(macros == 1 ? "1 macro" : $"{macros} macros");
             if (KeyboardMouseText.Length > 0)
                 parts.Add(KeyboardMouseText + (KeyboardMouse != KeyboardMouseMode.Off && KeyboardMouseNative != true && MouseSensitivity is { } m ? $" (mouse {m:0.##}x)" : ""));
             if (Enhance is { } e) parts.Add("Enhance " + (e ? "on" : "off"));
             if (Clarity is { } c) parts.Add("Clarity " + c);
+            if (TouchControls is { } t and not TouchControlsMode.Auto) parts.Add("touch controls " + t.ToString().ToLowerInvariant());
             return string.Join(", ", parts);
         }
     }
@@ -111,15 +122,21 @@ public sealed record AppSettings
     public string Locale { get; init; } = "en-GB";
     /// <summary>Hide the launcher while a stream is running.</summary>
     public bool HideLauncherWhileStreaming { get; init; } = true;
-    /// <summary>Open the launcher full screen. On by default on Windows (ROG Ally and other handhelds).</summary>
-    public bool LauncherFullscreen { get; init; } = OperatingSystem.IsWindows();
+    /// <summary>Open the launcher full screen. On by default on Windows (ROG Ally and other handhelds) and the Steam Deck.</summary>
+    public bool LauncherFullscreen { get; init; } = OperatingSystem.IsWindows() || Native.SteamDeck.IsDeckOrGameMode;
     /// <summary>Move around the launcher with a controller (D-pad/stick, A select, B back, LB/RB switch page).</summary>
     public bool ControllerNavigation { get; init; } = true;
+    /// <summary>Couch mode: the launcher as a full-screen, controller-first layout for a TV (big rows, big type).</summary>
+    public bool CouchMode { get; init; }
+    /// <summary>Open in couch mode when started from Steam's Big Picture or a Steam Deck's Game Mode.</summary>
+    public bool CouchModeFromSteam { get; init; } = true;
     public string? LastServerId { get; init; }
     /// <summary>Controller rumble strength, 0-100%.</summary>
     public int RumbleStrength { get; init; } = 100;
     /// <summary>Impulse-trigger rumble. Off by default, like the xbox.com client (racing games buzz the triggers constantly).</summary>
     public bool TriggerRumble { get; init; }
+    /// <summary>DualSense features: adaptive triggers, trigger rumble, haptics, lightbar, touchpad mouse, mic (Mapping page).</summary>
+    public DualSenseSettings DualSense { get; init; } = new();
     /// <summary>Small stats readout over the video (toggle from the in-stream menu too).</summary>
     public bool ShowStatsHud { get; init; }
     /// <summary>The stats readout as a detailed panel (latency breakdown, network, picture) instead of one line.</summary>
@@ -162,10 +179,20 @@ public sealed record AppSettings
     public bool DiscordStatus { get; init; } = true;
     /// <summary>Discord application id for the status (overrides the built-in one).</summary>
     public string? DiscordAppId { get; init; }
+    /// <summary>Twitch app registration for "Connect Twitch" (see docs/ACCOUNTS.md; XSTREAM_TWITCH_CLIENT_ID overrides).</summary>
+    public string? TwitchClientId { get; init; }
+    /// <summary>Google app registration ("TVs and Limited Input devices") for "Connect YouTube" (see docs/ACCOUNTS.md).</summary>
+    public string? GoogleClientId { get; init; }
+    /// <summary>The client secret Google issues with that registration (not confidential for this kind of client).</summary>
+    public string? GoogleClientSecret { get; init; }
+    /// <summary>The first-run "Connect your stuff" step has been shown (done or skipped).</summary>
+    public bool AccountsIntroDone { get; init; }
     /// <summary>Short in-stream messages when the connection or frame rate suffers (and when it recovers), and low battery.</summary>
     public bool ConnectionAlerts { get; init; } = true;
     /// <summary>"Achievement unlocked: Name · 20G" over the game when one unlocks during a stream.</summary>
     public bool AchievementAlerts { get; init; } = true;
+    /// <summary>New Xbox messages over the game while streaming ("Sam: you on tonight?"): from everyone, favourites only, or off.</summary>
+    public MessageAlerts MessageAlerts { get; init; } = MessageAlerts.Everyone;
     /// <summary>Save a clip of the moment an achievement unlocks (keeps the last minute in memory while streaming a console).</summary>
     public bool AchievementClips { get; init; } = true;
     /// <summary>Check for, download and offer new versions automatically (Windows build).</summary>
@@ -195,6 +222,21 @@ public sealed record AppSettings
     public string TogetherName { get; init; } = "";
     /// <summary>Play together: UDP port to share on (0 = any free port; set one to forward it on the router yourself).</summary>
     public int TogetherPort { get; init; }
+    /// <summary>Go live: where the stream goes (the stream key is kept apart, see Live.StreamKeyStore).</summary>
+    public Live.LiveService LiveService { get; init; } = Live.LiveService.Twitch;
+    /// <summary>Go live: the server address for a custom service (rtmp:// or rtmps://).</summary>
+    public string LiveUrl { get; init; } = "";
+    /// <summary>Go live: lower the console's bitrate while live to what the site takes (video is passed through, not re-encoded).</summary>
+    public bool LiveCapBitrate { get; init; } = true;
+    /// <summary>Go live: the cap in Mbps (0 = the site's own limit: 6 for Twitch, 51 for YouTube).</summary>
+    public double LiveMaxMbps { get; init; }
+    /// <summary>
+    /// Play together voice chat: your microphone to the friends in your stream and theirs to you. The same microphone,
+    /// mute (F9 or the mic button) and push to talk as party chat; the console only gets it when <see cref="Microphone"/> is on.
+    /// </summary>
+    public bool TogetherVoice { get; init; } = true;
+    /// <summary>Play together: friends' voices, 0-100 (separate from the game's <see cref="Volume"/>).</summary>
+    public int VoiceVolume { get; init; } = 80;
     /// <summary>
     /// Controller remapping, "From=To" pairs separated by commas (e.g. "A=B,B=A,Paddle1=LeftThumb"). Sources are
     /// any Xbox button or Paddle1-4 (Elite / DualSense Edge back buttons); "To" may be None to turn a button off.
@@ -220,6 +262,16 @@ public sealed record AppSettings
     public string ButtonModes { get; init; } = "";
     /// <summary>Turbo presses a second while a turbo button is held (2 to 20).</summary>
     public double TurboRate { get; init; } = Input.ButtonModes.DefaultRate;
+    /// <summary>Stick deadzones and curves, trigger deadzones and hair trigger for all games ("" = the plain defaults; see <see cref="Input.StickTuning"/>).</summary>
+    public string StickTuning { get; init; } = "";
+    /// <summary>Macros for all games ("Paddle1=A,wait:50,B"; see <see cref="Input.MacroSet"/>).</summary>
+    public string Macros { get; init; } = "";
+    /// <summary>On-screen touch controls (sticks and buttons drawn over the stream). Auto: once the screen is touched, while no controller is connected.</summary>
+    public TouchControlsMode TouchControls { get; init; } = TouchControlsMode.Auto;
+    /// <summary>Touch controls' size (1 = normal; 0.7 to 1.4).</summary>
+    public double TouchSize { get; init; } = 1;
+    /// <summary>Touch controls' opacity (0.15 to 1).</summary>
+    public double TouchOpacity { get; init; } = 0.5;
     /// <summary>
     /// Per-game controller setups: used instead of the ones above while that game is running (the stream switches
     /// when the game changes). Keyed by Xbox title id, or "cloud:ID" for a cloud game.
@@ -229,7 +281,7 @@ public sealed record AppSettings
     /// <summary>The default controller setup (the fields above) as a profile.</summary>
     public ControllerProfile DefaultController => new("", "All games", ButtonMapping, GyroAim, GyroSensitivity, GyroHoldButton)
     {
-        ButtonModes = ButtonModes, TurboRate = TurboRate,
+        ButtonModes = ButtonModes, TurboRate = TurboRate, StickTuning = StickTuning, Macros = Macros, TouchControls = TouchControls,
         KeyboardMouse = KeyboardMouse, KeyboardMouseNative = KeyboardMouseNative, MouseSensitivity = MouseSensitivity, MouseInvertY = MouseInvertY,
         Enhance = Enhance, Clarity = Clarity,
     };
@@ -261,6 +313,9 @@ public sealed record AppSettings
             MouseInvertY = p.MouseInvertY ?? MouseInvertY,
             Enhance = p.Enhance ?? Enhance,
             Clarity = p.Clarity ?? Clarity,
+            StickTuning = p.StickTuning ?? StickTuning,
+            Macros = p.Macros ?? Macros,
+            TouchControls = p.TouchControls ?? TouchControls,
         };
     }
 
@@ -279,6 +334,7 @@ public sealed record AppSettings
             KeyboardMouse = c.KeyboardMouse ?? KeyboardMouse, KeyboardMouseNative = c.KeyboardMouseNative ?? KeyboardMouseNative,
             MouseSensitivity = c.MouseSensitivity ?? MouseSensitivity, MouseInvertY = c.MouseInvertY ?? MouseInvertY,
             Enhance = c.Enhance ?? Enhance, Clarity = c.Clarity ?? Clarity,
+            StickTuning = c.StickTuning ?? StickTuning, Macros = c.Macros ?? Macros, TouchControls = c.TouchControls ?? TouchControls,
         };
     }
 
@@ -298,12 +354,16 @@ public sealed record AppSettings
         if (after.KeyboardMouseNative != before.KeyboardMouseNative) p = p with { KeyboardMouseNative = after.KeyboardMouseNative };
         if (after.MouseSensitivity != before.MouseSensitivity) p = p with { MouseSensitivity = after.MouseSensitivity };
         if (after.MouseInvertY != before.MouseInvertY) p = p with { MouseInvertY = after.MouseInvertY };
+        if (after.StickTuning != before.StickTuning) p = p with { StickTuning = after.StickTuning };
+        if (after.Macros != before.Macros) p = p with { Macros = after.Macros };
+        if (after.TouchControls != before.TouchControls) p = p with { TouchControls = after.TouchControls };
         // Everything else as changed; the fields a game can set keep their all-games values.
         var next = after with
         {
             ButtonMapping = ButtonMapping, GyroAim = GyroAim, GyroSensitivity = GyroSensitivity, GyroHoldButton = GyroHoldButton,
             ButtonModes = ButtonModes, TurboRate = TurboRate, KeyboardMouse = KeyboardMouse, KeyboardMouseNative = KeyboardMouseNative,
             MouseSensitivity = MouseSensitivity, MouseInvertY = MouseInvertY, Enhance = Enhance, Clarity = Clarity, GameProfiles = GameProfiles,
+            StickTuning = StickTuning, Macros = Macros, TouchControls = TouchControls,
         };
         return next.WithProfile(p);
     }

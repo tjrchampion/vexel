@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds a minimal FFmpeg for Windows x64 with only what XStream uses: the H.264 decoder (with Direct3D 11 /
-# DXVA2 hardware decoding) and the Opus decoder. The general-purpose build has every codec (avcodec ~94 MB);
+# DXVA2 hardware decoding), the Opus decoder, and FFmpeg's own AAC encoder (Go live converts the game's sound to
+# AAC for Twitch / YouTube; it's FFmpeg's native LGPL encoder, not libfdk or anything nonfree). The general-purpose build has every codec (avcodec ~94 MB);
 # this one is a few MB, which takes the single-file XStream.exe from ~68 MB to ~30 MB.
 #
 # LGPL (no --enable-gpl / nonfree), shared DLLs: avcodec-NN.dll, avutil-NN.dll, swresample-N.dll.
@@ -23,7 +24,7 @@ cd "$SRC/ffmpeg-$VERSION"
   --enable-shared --disable-static --disable-debug --disable-doc --disable-programs \
   --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale --disable-network \
   --disable-everything \
-  --enable-decoder=h264,opus --enable-parser=h264,opus \
+  --enable-decoder=h264,opus --enable-parser=h264,opus --enable-encoder=aac \
   --enable-d3d11va --enable-dxva2 --enable-hwaccel=h264_d3d11va,h264_d3d11va2,h264_dxva2 \
   --enable-swresample --enable-w32threads \
   --extra-ldflags="-static-libgcc -static" \

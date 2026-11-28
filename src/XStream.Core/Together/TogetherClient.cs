@@ -80,6 +80,14 @@ public sealed class TogetherClient : IDisposable
     public event Action<AssembledFrame>? Frame;
     public event Action<byte[], ushort>? Audio;
     public event Action<RumbleMsg>? Rumble;
+    /// <summary>Someone's voice: speaker (0 is the host, otherwise a guest's slot), sequence number, Opus. Network thread.</summary>
+    public event Action<byte, ushort, byte[]>? Voice;
+    /// <summary>Who's in changed (names for the speaking indicators). Network thread.</summary>
+    public event Action<IReadOnlyList<RosterEntry>>? RosterChanged;
+    /// <summary>Everyone in the stream, the host first (empty until the host's first roster).</summary>
+    public IReadOnlyList<RosterEntry> Roster { get; private set; } = [];
+    public long VoiceReceived { get; private set; }
+    public long VoiceSent { get; private set; }
     /// <summary>No answer yet: send this to the host (they paste it under Play together).</summary>
     public event Action<string>? ReplyCodeReady;
     public event Action<TogetherEnd>? Ended;
@@ -114,6 +122,16 @@ public sealed class TogetherClient : IDisposable
         Span<byte> b = stackalloc byte[24];
         int n = TogetherMessages.Input(b, Interlocked.Increment(ref _inputSeq), state);
         Send(b[..n]);
+    }
+
+    /// <summary>20 ms of this player's voice (Opus), to the host, who passes it on to everyone else. Any thread.</summary>
+    public void SendVoice(ReadOnlySpan<byte> opus, ushort seq)
+    {
+        if (State != TogetherClientState.Joined || opus.IsEmpty || opus.Length > TogetherMessages.MaxVoicePayload) return;
+        Span<byte> b = stackalloc byte[TogetherMessages.VoiceHeaderSize + TogetherMessages.MaxVoicePayload];
+        int n = TogetherMessages.Voice(b, TogetherMessages.SpeakerSelf, seq, opus);
+        Send(b[..n]);
+        VoiceSent++;
     }
 
     /// <summary>Ask the host for a fresh keyframe (the decoder choked on something). Any thread.</summary>
@@ -246,6 +264,17 @@ public sealed class TogetherClient : IDisposable
                 if (State is TogetherClientState.Connecting or TogetherClientState.NeedReply) SendHello(src);
                 break;
             case TogetherMsg.Rumble when TogetherMessages.ReadRumble(body, out var r): Rumble?.Invoke(r); break;
+            case TogetherMsg.Voice when TogetherMessages.ReadVoice(body, out byte speaker, out ushort vseq, out var vopus):
+                // Never our own (the host doesn't send it back), and only from slots that can exist.
+                if (State != TogetherClientState.Joined || speaker > 3 || speaker == Welcome?.Slot) break;
+                VoiceReceived++;
+                Voice?.Invoke(speaker, vseq, vopus.ToArray());
+                break;
+            case TogetherMsg.Roster when TogetherMessages.ReadRoster(body, out var people):
+                if (people.SequenceEqual(Roster)) break;
+                Roster = people;
+                RosterChanged?.Invoke(people);
+                break;
             case TogetherMsg.Ping when TogetherMessages.ReadPing(body, out uint id):
             {
                 Span<byte> p = stackalloc byte[5];

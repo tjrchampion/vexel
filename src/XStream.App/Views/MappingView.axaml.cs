@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using XStream.App.Services;
 using XStream.App.ViewModels;
 
 namespace XStream.App.Views;
@@ -13,6 +15,15 @@ public partial class MappingView : UserControl
         // Keyboard & mouse: while a button waits for its key, the next key press anywhere on the page is taken (before
         // Tab moves focus or Space presses a button), and mouse buttons / the wheel in the box.
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        // Live stick preview and macro recording: the launcher's controller, about 30 times a second while the page shows.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var preview = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Background, (_, _) =>
+        {
+            if (DataContext is MappingViewModel vm && IsEffectivelyVisible) vm.Preview(GamepadNavigator.Latest, clock.Elapsed.TotalMilliseconds);
+        });
+        preview.Stop();
+        AttachedToVisualTree += (_, _) => preview.Start();
+        DetachedFromVisualTree += (_, _) => preview.Stop();
         var box = this.FindControl<Border>("KeyCatcher")!;
         box.PointerPressed += (_, e) =>
         {

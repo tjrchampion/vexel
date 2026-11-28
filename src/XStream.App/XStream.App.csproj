@@ -28,6 +28,8 @@
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/xstream.png" />
+    <!-- The Mac Dock icon, set at start-up (MacDockIcon): the stream window never loads Avalonia. -->
+    <EmbeddedResource Include="Assets/xstream-1024.png" LogicalName="dock-icon.png" />
     <!-- Single-file Windows build: SDL2 + FFmpeg packed inside the exe, unpacked on first launch (NativeBundle). -->
     <EmbeddedResource Include="$(XsNativeBundle)" LogicalName="natives.zip" Condition="'$(XsNativeBundle)' != ''" />
   </ItemGroup>

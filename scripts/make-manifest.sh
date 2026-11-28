@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Writes a signed update manifest (latest.json / latest-mac.json) for a release file (Vexel.exe or Vexel-mac.zip).
+# Writes a signed update manifest (latest.json / latest-mac.json / latest-linux.json) for a release file
+# (Vexel.exe, Vexel-mac.zip or Vexel-x86_64.AppImage).
 #   scripts/make-manifest.sh <file> <version> <download url> <output.json>
 # Signs with the release key (ECDSA P-256), by default ~/.xstream-release/update-signing-private.pem
 # (override with XSTREAM_RELEASE_KEY). The app verifies this signature with the public key built into it

@@ -72,9 +72,10 @@ public static class WindowsStreaming
     private struct SystemPowerStatus { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
     [DllImport("kernel32.dll")] private static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
 
-    /// <summary>Battery percentage and whether it's running on battery (null: no battery, or not Windows).</summary>
+    /// <summary>Battery percentage and whether it's running on battery (null: no battery, or not Windows / Linux).</summary>
     public static (int Percent, bool OnBattery)? Battery()
     {
+        if (OperatingSystem.IsLinux()) return LinuxBattery();
         if (!OperatingSystem.IsWindows()) return null;
         try
         {
@@ -82,6 +83,23 @@ public static class WindowsStreaming
             return (s.BatteryLifePercent, s.ACLineStatus == 0);
         }
         catch { return null; }
+    }
+
+    /// <summary>Linux (the Steam Deck): the first battery the kernel lists under /sys/class/power_supply.</summary>
+    private static (int Percent, bool OnBattery)? LinuxBattery()
+    {
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories("/sys/class/power_supply"))
+            {
+                string Read(string f) => File.Exists(Path.Combine(dir, f)) ? File.ReadAllText(Path.Combine(dir, f)).Trim() : "";
+                // "scope" Device: a wireless controller's or mouse's own battery, not this machine's.
+                if (Read("type") != "Battery" || Read("scope") == "Device" || !int.TryParse(Read("capacity"), out int pct)) continue;
+                return (Math.Clamp(pct, 0, 100), Read("status") == "Discharging");
+            }
+        }
+        catch { }
+        return null;
     }
 
     // ---- Scheduling: game-class priority for the threads that put frames on screen ----------------------

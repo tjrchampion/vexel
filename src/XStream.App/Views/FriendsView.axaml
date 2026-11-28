@@ -1,11 +1,14 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:v="using:XStream.App.Views"
+             xmlns:p="using:XStream.Player"
              x:Class="XStream.App.Views.FriendsView"
              x:DataType="vm:FriendsViewModel">
   <UserControl.Resources>
     <StreamGeometry x:Key="Icon.Trophy">M20.2,2H19.5H18C17.1,2 16,3 16,4H8C8,3 6.9,2 6,2H4.5H3.8H2V11C2,12 3,13 4,13H6.2C6.6,15 7.9,16.7 11,17V19.1C8.8,19.3 8,20.4 8,21.7V22H16V21.7C16,20.4 15.2,19.3 13,19.1V17C16.1,16.7 17.4,15 17.8,13H20C21,13 22,12 22,11V2H20.2M4,11V4H6V6V11C5.1,11 4.3,11 4,11M20,11C19.7,11 18.9,11 18,11V6V4H20V11Z</StreamGeometry>
     <StreamGeometry x:Key="Icon.Lock">M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Message">M20,2H4A2,2 0 0,0 2,4V22L6,18H20A2,2 0 0,0 22,16V4A2,2 0 0,0 20,2M6,9H18V11H6M14,14H6V12H14M18,8H6V6H18</StreamGeometry>
     <StreamGeometry x:Key="Icon.Star">M12,17.27L18.18,21L16.54,13.64L22,8.94L14.81,8.27L12,2L9.19,8.27L2,8.94L7.45,13.64L5.82,21L12,17.27Z</StreamGeometry>
   </UserControl.Resources>
 
@@ -50,6 +53,13 @@
     <Style Selector="Button.item.locked Grid.body"><Setter Property="Opacity" Value="0.7" /></Style>
 
     <Style Selector="TextBlock.playing"><Setter Property="Foreground" Value="{StaticResource Accent}" /></Style>
+    <!-- Messages: theirs on the left, yours on the right in the accent -->
+    <Style Selector="Border.bubble">
+      <Setter Property="Background" Value="{StaticResource Surface2}" /><Setter Property="CornerRadius" Value="14" /><Setter Property="Padding" Value="14,10" />
+      <Setter Property="MaxWidth" Value="560" /><Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border.bubble.mine"><Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="HorizontalAlignment" Value="Right" /></Style>
+    <Style Selector="Ellipse.unread"><Setter Property="Fill" Value="{StaticResource Accent}" /></Style>
     <Style Selector="ProgressBar.score">
       <Setter Property="Height" Value="6" /><Setter Property="MinHeight" Value="6" /><Setter Property="CornerRadius" Value="3" />
       <Setter Property="Background" Value="{StaticResource Surface3}" /><Setter Property="Foreground" Value="{StaticResource Accent}" />
@@ -149,6 +159,39 @@
         </Grid>
       </Button>
     </DataTemplate>
+
+    <!-- A conversation: initial, name, the newest message, when, and a dot while unread -->
+    <DataTemplate DataType="vm:ConversationViewModel">
+      <Button Classes="item" Command="{Binding OpenCommand}" CommandParameter="{Binding}" Padding="14,12">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource Surface3}">
+            <TextBlock Text="{Binding Initial}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <PathIcon Data="{StaticResource Icon.Star}" Width="11" Height="11" Foreground="{StaticResource Warn}" IsVisible="{Binding IsFavorite}" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Text="{Binding Preview}" FontSize="12.5" Classes="muted" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="6">
+            <TextBlock Classes="caption" Text="{Binding When}" HorizontalAlignment="Right" />
+            <Ellipse Classes="unread" Width="9" Height="9" HorizontalAlignment="Right" IsVisible="{Binding Unread}" />
+          </StackPanel>
+        </Grid>
+      </Button>
+    </DataTemplate>
+
+    <!-- One message in a conversation -->
+    <DataTemplate DataType="vm:ChatLineViewModel">
+      <StackPanel Spacing="3">
+        <Border Classes="bubble" Classes.mine="{Binding Mine}">
+          <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="14" />
+        </Border>
+        <TextBlock Classes="caption faint" Text="{Binding When}" HorizontalAlignment="Left" IsVisible="{Binding Theirs}" Margin="4,0" />
+        <TextBlock Classes="caption faint" Text="{Binding When}" HorizontalAlignment="Right" IsVisible="{Binding Mine}" Margin="4,0" />
+      </StackPanel>
+    </DataTemplate>
   </UserControl.DataTemplates>
 
   <ScrollViewer>
@@ -156,7 +199,7 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
           <TextBlock Classes="h1" Text="Friends" />
-          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Who's online and what they're playing, and how you're doing in your games." />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Who's online and what they're playing, your messages, and how you're doing in your games." />
         </StackPanel>
         <Button Grid.Column="1" Classes="ghost" Command="{Binding RefreshCommand}" VerticalAlignment="Top"
                 Width="40" Height="40" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -165,6 +208,8 @@
         </Button>
       </Grid>
 
+      <!-- No Microsoft account (or it expired): "Connect your Xbox account" here instead of friends, messages and achievements -->
+      <v:XboxConnectCard DataContext="{Binding $parent[Window].((vm:MainViewModel)DataContext).Accounts.Xbox, FallbackValue={x:Null}}" />
       <Border Classes="tabs" HorizontalAlignment="Left">
         <StackPanel Orientation="Horizontal" Spacing="4">
           <Button Classes="tab" Classes.on="{Binding IsFriendsTab}" Command="{Binding ShowTabCommand}" CommandParameter="Friends">
@@ -172,6 +217,12 @@
           </Button>
           <Button Classes="tab" Classes.on="{Binding IsAchievementsTab}" Command="{Binding ShowTabCommand}" CommandParameter="Achievements">
             <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource Icon.Trophy}" /><TextBlock Text="Achievements" /></StackPanel>
+          </Button>
+          <Button Classes="tab" Classes.on="{Binding IsMessagesTab}" Command="{Binding ShowTabCommand}" CommandParameter="Messages">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource Icon.Message}" /><TextBlock Text="Messages" />
+              <Border Classes="chip accent" IsVisible="{Binding HasUnreadMessages}" Padding="6,0"><TextBlock Text="{Binding UnreadMessages}" /></Border>
+            </StackPanel>
           </Button>
         </StackPanel>
       </Border>
@@ -214,6 +265,100 @@
           <ItemsControl ItemsSource="{Binding Offline}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="12" LineSpacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+
+      <!-- ===== Messages: conversations ===== -->
+      <StackPanel Spacing="18" IsVisible="{Binding ShowConversations}">
+        <Border Classes="banner bad" IsVisible="{Binding HasMessagesError}">
+          <Grid ColumnDefinitions="Auto,*">
+            <PathIcon Data="{StaticResource Icon.Alert}" Foreground="{StaticResource Bad}" Width="16" Height="16" Margin="0,0,10,0" />
+            <TextBlock Grid.Column="1" Text="{Binding MessagesError}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+        <StackPanel Spacing="10" IsVisible="{Binding IsLoadingMessages}">
+          <ProgressBar IsIndeterminate="True" HorizontalAlignment="Stretch" Height="3" MinHeight="3" />
+          <TextBlock Classes="caption" Text="Checking your messages…" />
+        </StackPanel>
+        <StackPanel Spacing="12" IsVisible="{Binding HasInvites}">
+          <TextBlock Classes="label" Text="INVITES" />
+          <ItemsControl ItemsSource="{Binding Invites}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="p:MessageInvite">
+                <Border Classes="tile">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Text}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="caption" Text="Accept it from the guide on your console, or in the Xbox app." TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="ghost" Content="Dismiss" VerticalAlignment="Center" Margin="12,0,0,0"
+                            Command="{Binding $parent[UserControl].((vm:FriendsViewModel)DataContext).DismissInviteCommand}" CommandParameter="{Binding}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <Border Classes="card" IsVisible="{Binding NoMessages}">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h3" Text="No messages yet" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Messages from friends on Xbox show up here, and over the game while you stream." />
+          </StackPanel>
+        </Border>
+        <StackPanel Spacing="12" IsVisible="{Binding MessagesLoaded}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="label" Text="CONVERSATIONS" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{Binding MessagesSummary}" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Conversations}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+          <TextBlock Classes="caption faint" TextWrapping="Wrap" Text="Message requests from people who aren't your friends stay on the console and in the Xbox app." />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- ===== Messages: one conversation ===== -->
+      <StackPanel Spacing="18" IsVisible="{Binding ShowConversation}">
+        <Border Classes="card" Padding="16">
+          <Grid ColumnDefinitions="Auto,*">
+            <Button Classes="ghost" Command="{Binding CloseConversationCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="All messages (B)">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="16" Height="16" />
+                <TextBlock Text="All messages" />
+              </StackPanel>
+            </Button>
+            <TextBlock Grid.Column="1" Classes="h2" Text="{Binding SelectedConversation.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+        <Border Classes="banner bad" IsVisible="{Binding HasChatError}">
+          <Grid ColumnDefinitions="Auto,*">
+            <PathIcon Data="{StaticResource Icon.Alert}" Foreground="{StaticResource Bad}" Width="16" Height="16" Margin="0,0,10,0" />
+            <TextBlock Grid.Column="1" Text="{Binding ChatError}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+        <ProgressBar IsIndeterminate="True" HorizontalAlignment="Stretch" Height="3" MinHeight="3" IsVisible="{Binding IsLoadingChat}" />
+        <Border Classes="card">
+          <ItemsControl ItemsSource="{Binding ChatLines}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </Border>
+        <StackPanel Spacing="10">
+          <TextBlock Classes="label" Text="REPLY" />
+          <ItemsControl ItemsSource="{Binding QuickReplies}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Button Classes="ghost" Content="{Binding}" CommandParameter="{Binding}"
+                        Command="{Binding $parent[UserControl].((vm:FriendsViewModel)DataContext).QuickReplyCommand}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox Text="{Binding ReplyText}" Watermark="Write a message" MaxLength="{Binding MaxReplyLength}" AcceptsReturn="False" />
+            <Button Grid.Column="1" Classes="primary" Content="Send" Margin="10,0,0,0" Command="{Binding SendReplyCommand}" IsDefault="True" />
+          </Grid>
+          <TextBlock Classes="caption" Text="{Binding ChatNote}" />
         </StackPanel>
       </StackPanel>
 

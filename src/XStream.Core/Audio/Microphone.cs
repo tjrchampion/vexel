@@ -63,6 +63,22 @@ public sealed unsafe class Microphone : IDisposable
 
     /// <summary>One encoded 20 ms Opus frame. Raised on the microphone thread.</summary>
     public event Action<byte[]>? Frame;
+    /// <summary>
+    /// The same 20 ms as raw samples (<see cref="FrameSamples"/>, 48 kHz mono), before encoding: for a destination that
+    /// needs its own Opus settings (a PlayStation, see PlayStation.PsMicEncoder). Raised on the microphone thread.
+    /// </summary>
+    public event Action<short[]>? Pcm;
+
+    /// <summary>
+    /// Which microphone to open: the one chosen in settings if it's there, else a DualSense's own (when
+    /// <paramref name="preferDualSense"/>), else "" (the system default).
+    /// </summary>
+    public static string Pick(string chosen, bool preferDualSense, IReadOnlyList<string> devices)
+    {
+        if (chosen is { Length: > 0 } && devices.Contains(chosen)) return chosen;
+        if (preferDualSense && DualSenseHaptics.FindDevice(devices) is { } ds) return ds;
+        return chosen ?? "";
+    }
     public bool IsOn => _running;
     public string DeviceInfo { get; private set; } = "off";
     /// <summary>Which microphone is open ("System default" when none was named or it's gone).</summary>
@@ -140,6 +156,8 @@ public sealed unsafe class Microphone : IDisposable
             int peak = 0;
             foreach (var s in pcm) peak = Math.Max(peak, Math.Abs((int)s));
             Level = peak / 32768f;
+            Pcm?.Invoke(pcm);
+            if (Frame is null) continue;
             int n;
             try { n = _encoder!.Encode(pcm, 0, FrameSamples, opus, 0, opus.Length); }
             catch { continue; }

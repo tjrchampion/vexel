@@ -2,8 +2,33 @@ using XStream.Core.Xbox;
 
 namespace XStream.Core.Input;
 
-/// <summary>What a backend can read beyond the Xbox layout: back paddles (bits 0-3 = Paddle1-4) and the gyro (rad/s).</summary>
-public readonly record struct PadExtras(byte Paddles, float GyroPitch, float GyroYaw, bool HasGyro);
+/// <summary>What kind of controller it is (for button names, and a PlayStation stream's own buttons).</summary>
+public enum PadKind : byte { Xbox, PlayStation, Switch, Other }
+
+/// <summary>A finger on a DualSense / DualShock 4 touchpad: X and Y 0..1 from the top left.</summary>
+public readonly record struct PadFinger(bool Down, float X, float Y);
+
+/// <summary>
+/// Raw motion from the controller's sensors, as SDL reports them: gyro X, Y, Z in rad/s (pitch, yaw, roll) and the
+/// accelerometer X, Y, Z in g (gravity included), with the sensor's own timestamp in microseconds (0 when SDL is too
+/// old to give one). For true motion controls on a PlayStation stream; gyro aim uses <see cref="PadExtras.GyroPitch"/>.
+/// </summary>
+public readonly record struct PadMotion(bool Has, float GyroX, float GyroY, float GyroZ, float AccelX, float AccelY, float AccelZ, ulong TimestampUs = 0)
+{
+    /// <summary>SDL gives the accelerometer in m/s²; the console wants g.</summary>
+    public const float StandardGravity = 9.80665f;
+}
+
+/// <summary>
+/// What a backend can read beyond the Xbox layout: back paddles (bits 0-3 = Paddle1-4), the gyro (rad/s), what kind of
+/// controller it is, and on PlayStation controllers Create, the touchpad click and up to two fingers on the touchpad.
+/// <see cref="Motion"/> is the full gyro and accelerometer (only while motion is enabled), <see cref="MuteButton"/> a
+/// DualSense's microphone button, and <see cref="DualSense"/> whether it's a DualSense (or Edge), whose adaptive
+/// triggers, player lights and mic light Vexel can drive; <see cref="Link"/> whether it's on a USB cable or Bluetooth.
+/// </summary>
+public readonly record struct PadExtras(byte Paddles, float GyroPitch, float GyroYaw, bool HasGyro,
+    PadKind Kind = PadKind.Xbox, bool CreateButton = false, bool TouchpadClick = false, PadFinger Finger0 = default, PadFinger Finger1 = default,
+    PadMotion Motion = default, bool MuteButton = false, bool DualSense = false, PadLink Link = PadLink.Unknown);
 
 /// <summary>
 /// Controller remapping from settings ("A=B,B=A,Paddle1=LeftThumb,View=None"). Sources: the Xbox buttons and

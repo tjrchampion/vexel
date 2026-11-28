@@ -17,9 +17,13 @@ public static class SingleInstance
 
     private static CancellationTokenSource? _listening;
 
+    /// <summary>XSTREAM_DEMO_SHOT (testing): a screenshot run opens alongside a running Vexel and leaves it alone.</summary>
+    private static bool TestShot => Environment.GetEnvironmentVariable("XSTREAM_DEMO_SHOT") is { Length: > 0 };
+
     /// <summary>If Vexel is already running, give it these arguments and return true (this copy should exit).</summary>
     public static bool TryForward(string[] args)
     {
+        if (TestShot) return false;
         try
         {
             using var pipe = new NamedPipeClientStream(".", Name, PipeDirection.Out);
@@ -35,6 +39,7 @@ public static class SingleInstance
     /// <summary>Start accepting hand-overs. <paramref name="received"/> runs on a background thread.</summary>
     public static void Listen(Action<string[]> received)
     {
+        if (TestShot) return;
         var cts = _listening = new CancellationTokenSource();
         _ = Task.Run(async () =>
         {

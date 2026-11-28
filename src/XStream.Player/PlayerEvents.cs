@@ -71,6 +71,10 @@ public sealed record TogetherStatus
     public string? Note { get; init; }
     /// <summary>The note is a problem (shown as a warning).</summary>
     public bool NoteIsProblem { get; init; }
+    /// <summary>Voice chat is on for this player (Play together's own setting).</summary>
+    public bool Voice { get; init; }
+    /// <summary>You're talking to your friends right now (the speaking light on your row).</summary>
+    public bool YouTalking { get; init; }
 }
 
 /// <summary>One guest in the host's <see cref="TogetherStatus"/>. Ping is NaN until the first one comes back.</summary>
@@ -81,6 +85,12 @@ public sealed record TogetherPlayer
     public string Name { get; init; } = "";
     public double PingMs { get; init; } = double.NaN;
     public double LossPct { get; init; }
+    /// <summary>Talking right now (voice chat).</summary>
+    public bool Talking { get; init; }
+    /// <summary>Host: you've muted them (only for you).</summary>
+    public bool VoiceMuted { get; init; }
+    /// <summary>Host: their volume for you, in percent (100 = as sent).</summary>
+    public int VoiceVolume { get; init; } = 100;
 }
 
 /// <summary>
@@ -91,7 +101,7 @@ public sealed record PlayerEvent
 {
     public const string Prefix = "@xs ";
 
-    public string Type { get; init; } = "";           // stage | log | stats | info | summary | ready | open-settings | returned | together
+    public string Type { get; init; } = "";           // stage | log | stats | info | summary | ready | open-settings | returned | together | live
     public PlayerStage? Stage { get; init; }
     public string? Message { get; init; }
     public LiveStats? Stats { get; init; }

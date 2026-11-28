@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds Vexel.app for Apple Silicon Macs and zips it to dist/Vexel-mac.zip.
+# Builds Vexel.app for Apple Silicon Macs: dist/Vexel.dmg to install it, and dist/Vexel-mac.zip for the self-updater.
 #
 #   scripts/publish-macos.sh            (needs: .NET 10 SDK and Homebrew opus: brew install opus; SDL2 is downloaded)
 #
-# The app is self-contained (.NET runtime inside) and carries SDL2 and libopus next to its executable, where
-# Vexel looks first. Video is decoded by macOS itself (VideoToolbox), so FFmpeg isn't needed. The bundle is
+# The app is self-contained (.NET runtime inside) and carries SDL2, libopus and vexel-ps (the PlayStation helper, if
+# scripts/build-ps-helper.sh mac has been run) next to its executable, where Vexel looks first. Video is decoded by macOS itself (VideoToolbox), so FFmpeg isn't needed. The bundle is
 # ad-hoc signed, not notarized: the first time, people right-click Vexel and choose Open (or run
 # `xattr -dr com.apple.quarantine /Applications/Vexel.app`).
 set -euo pipefail
@@ -52,6 +52,16 @@ for lib in "$APP"/Contents/MacOS/libSDL2-2.0.0.dylib "$APP"/Contents/MacOS/libop
   fi
 done
 
+# vexel-ps: the PlayStation helper, a separate AGPL-3.0 program based on chiaki-ng (helpers/vexel-ps), next to the
+# executable where Vexel looks for it. Built by scripts/build-ps-helper.sh mac (needs only macOS itself).
+if [ -x .cache/ps-helper/osx-arm64/vexel-ps ]; then
+  cp .cache/ps-helper/osx-arm64/vexel-ps "$APP/Contents/MacOS/vexel-ps"
+elif [ -n "${XS_REQUIRE_PS_HELPER:-}" ]; then
+  echo "vexel-ps missing: run scripts/build-ps-helper.sh mac" >&2; exit 1
+else
+  echo "No vexel-ps (run scripts/build-ps-helper.sh mac): PlayStation pairing and streaming won't be available"
+fi
+
 # Icon: the 1024 px PNG as an .icns.
 ICONSET="$OUT/Vexel.iconset"; mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do
@@ -77,7 +87,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Vexel sends your microphone to your Xbox for party and game chat, when you turn it on.</string>
-  <key>NSLocalNetworkUsageDescription</key><string>Vexel connects to your Xbox on your home network to stream it.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Vexel connects to your Xbox or PlayStation on your home network to stream it.</string>
 </dict>
 </plist>
 PLIST
@@ -89,3 +99,18 @@ codesign --verify --deep "$APP" && echo "Signed (ad-hoc)"
 rm -f dist/Vexel-mac.zip
 (cd "$OUT" && ditto -c -k --keepParent Vexel.app ../Vexel-mac.zip)
 echo "Built dist/Vexel-mac.zip ($(du -h dist/Vexel-mac.zip | cut -f1))"
+
+# The installer people download: Vexel.dmg, a disk image with Vexel and an Applications shortcut to drag it onto.
+# (The zip stays: the self-updater downloads that.)
+DMG_DIR="$OUT/dmg"; rm -rf "$DMG_DIR" && mkdir -p "$DMG_DIR"
+cp -R "$APP" "$DMG_DIR/"
+ln -s /Applications "$DMG_DIR/Applications"
+# The disk's own icon in Finder (needs SetFile from the Xcode command line tools; skipped without it).
+if command -v SetFile >/dev/null; then
+  cp "$APP/Contents/Resources/Vexel.icns" "$DMG_DIR/.VolumeIcon.icns" && SetFile -c icnC "$DMG_DIR/.VolumeIcon.icns"
+  SetFile -a C "$DMG_DIR"
+fi
+rm -f dist/Vexel.dmg
+hdiutil create -quiet -volname "Vexel" -srcfolder "$DMG_DIR" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov dist/Vexel.dmg
+rm -rf "$DMG_DIR"
+echo "Built dist/Vexel.dmg ($(du -h dist/Vexel.dmg | cut -f1))"

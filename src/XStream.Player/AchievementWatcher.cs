@@ -6,11 +6,37 @@ namespace XStream.Player;
 /// During a stream: looks at the running game's achievements about every 30 s (the cheap unlocked-only list) and
 /// reports each one unlocked since the stream started. Best effort: a failed look is skipped, not retried at once.
 /// </summary>
-public sealed class AchievementWatcher(XboxSocial social, string locale)
+/// <param name="images">For the stream menu's achievement icons (null: no icons).</param>
+public sealed class AchievementWatcher(XboxSocial social, string locale, HttpClient? images = null)
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
     /// <summary>How often to look (shorter while achievement clips are on, so the moment is still in the replay buffer).</summary>
     public TimeSpan Every { get; set; } = Interval;
+
+    /// <summary>The game last looked at (null until the first look).</summary>
+    public string? Title { get; private set; }
+    /// <summary>A game seen for the first time this stream (its title id): a good moment to load its whole list.</summary>
+    public event Action<string>? TitleSeen;
+    /// <summary>One or more new unlocks found (once per look, before they're reported one by one).</summary>
+    public event Action? UnlocksFound;
+
+    /// <summary>
+    /// The game to show in the Achievements panel: the one being watched, else the console's running title, else
+    /// (cloud) whatever this account is playing anywhere. Null when nothing is running.
+    /// </summary>
+    public async Task<string?> CurrentTitleAsync(Func<string?>? currentTitle, CancellationToken ct)
+    {
+        string? title = currentTitle is not null ? currentTitle() : Title ?? await social.GetNowPlayingAnyDeviceAsync(ct);
+        return string.IsNullOrEmpty(title) ? null : title;
+    }
+
+    /// <summary>The game's whole list (locked ones too, with progress), for the Achievements panel.</summary>
+    public Task<(string? Game, IReadOnlyList<Achievement> List)> GetAllAsync(string titleId, CancellationToken ct) =>
+        social.GetGameAchievementsAsync(titleId, locale, ct);
+
+    /// <summary>An achievement's icon, small (64 px), as the image service sends it.</summary>
+    public async Task<byte[]?> GetIconAsync(string url, CancellationToken ct) =>
+        images is null ? null : await images.GetByteArrayAsync(XboxSocial.Thumb(url, 64), ct);
 
     /// <summary>
     /// Starts polling on a background thread until <paramref name="ct"/> is cancelled.
@@ -45,10 +71,12 @@ public sealed class AchievementWatcher(XboxSocial social, string locale)
                 string? title = currentTitle is not null ? currentTitle() : await social.GetNowPlayingAnyDeviceAsync(ct);
                 if (string.IsNullOrEmpty(title)) { wait = TimeSpan.FromSeconds(10); continue; }
                 if (title != last) { last = title; failures = 0; }
+                Title = title;
                 bool first = !tracker.Knows(title);
                 var fresh = tracker.Update(title, await social.GetAchievementsAsync(title, locale, unlockedOnly: true, ct));
-                if (first) log?.Invoke($"Achievements: watching title {title}");
+                if (first) { log?.Invoke($"Achievements: watching title {title}"); TitleSeen?.Invoke(title); }
                 failures = 0;
+                if (fresh.Count > 0) UnlocksFound?.Invoke();
                 foreach (var a in fresh)
                 {
                     log?.Invoke($"Achievement unlocked ({a.Gamerscore}G)");
