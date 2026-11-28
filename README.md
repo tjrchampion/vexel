@@ -127,9 +127,9 @@ Vexel streams your Xbox console over your home network. It's built for playing w
 
 From then on, Vexel updates itself: new versions download in the background and install when you restart.
 
-> If Windows shows "Windows protected your PC", choose **More info → Run anyway**. This happens with new releases until they build reputation with Microsoft SmartScreen.
+> **Windows will warn you the first time.** Vexel's Windows builds aren't code-signed (a certificate costs money every year), so Windows shows "Windows protected your PC": choose **More info → Run anyway**. If your PC has **Smart App Control** turned on (some new Windows 11 PCs), it blocks unsigned apps with no way to run them; you'd have to turn Smart App Control off in Windows Security, which Windows won't let you turn back on without resetting the PC.
 
-**Code signing:** Windows releases are signed through the SignPath Foundation. Free code signing is provided by [SignPath.io](https://about.signpath.io), with the certificate from [SignPath Foundation](https://signpath.org). See the [code signing policy](docs/CODE_SIGNING.md).
+**Is it safe?** Every release is built from this repository's source by GitHub Actions ([the workflow](.github/workflows/release.yml)), and Vexel only installs updates whose manifest is signed with the project's own release key and whose file matches its SHA-256 (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ### Install (Mac)
 

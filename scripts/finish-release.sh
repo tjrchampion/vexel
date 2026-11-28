@@ -21,7 +21,7 @@ gh release download "$TAG" --repo "$REPO" --pattern Vexel.exe --dir "$WORK"
 # Check it's the version we think it is before signing a manifest for it (Windows exe version resource).
 if command -v osslsigncode >/dev/null; then
   osslsigncode verify -in "$WORK/Vexel.exe" 2>&1 | grep -qE "Signature verification: ok" \
-    && echo "Code signature: ok" || echo "Note: Vexel.exe is not code-signed (SignPath not set up yet?)"
+    && echo "Code signature: ok" || echo "Note: Vexel.exe is not code-signed"
 fi
 
 URL="https://github.com/$REPO/releases/download/$TAG/Vexel.exe"

@@ -141,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/Vexel.exe --draft --generate-notes --title "Vexel $XS_VERSION" \
-            --notes "**Windows 10/11 (x64):** download **Vexel-Setup.exe** below to install Vexel (or **Vexel.exe** to run it without installing). **Mac (Apple Silicon):** download **Vexel.dmg** and drag Vexel to Applications. **Linux / Steam Deck (x64):** download **Vexel-x86_64.AppImage**, make it executable and open it. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)."
+            --notes "**Windows 10/11 (x64):** download **Vexel-Setup.exe** below to install Vexel (or **Vexel.exe** to run it without installing). **Mac (Apple Silicon):** download **Vexel.dmg** and drag Vexel to Applications. **Linux / Steam Deck (x64):** download **Vexel-x86_64.AppImage**, make it executable and open it. The Windows builds aren't code-signed: if Windows says it protected your PC, choose **More info → Run anyway**."
           echo "Draft release created. Finish it with: scripts/finish-release.sh $GITHUB_REF_NAME"
 
   # Apple Silicon Macs: Vexel.app in Vexel-mac.zip, added to the same draft release. Ad-hoc signed, not notarized
