@@ -20,13 +20,13 @@ public sealed class Updater(SettingsStore settings)
 {
     /// <summary>
     /// Where releases are published. Set this (or "UpdateFeedUrl" in settings.json) to the URL of the latest.json
-    /// that scripts/publish-windows.sh writes, e.g. https://github.com/OWNER/xstream/releases/latest/download/latest.json
+    /// that scripts/publish-windows.sh writes, e.g. https://github.com/OWNER/vexel/releases/latest/download/latest.json
     /// </summary>
-    public const string DefaultFeed = "https://github.com/tjrchampion/xstream/releases/latest/download/latest.json";
+    public const string DefaultFeed = "https://github.com/tjrchampion/vexel/releases/latest/download/latest.json";
     /// <summary>The Mac app's feed (latest-mac.json, for Vexel-mac.zip; signed with the same key).</summary>
-    public const string DefaultMacFeed = "https://github.com/tjrchampion/xstream/releases/latest/download/latest-mac.json";
+    public const string DefaultMacFeed = "https://github.com/tjrchampion/vexel/releases/latest/download/latest-mac.json";
     /// <summary>The Linux AppImage's feed (latest-linux.json, for Vexel-x86_64.AppImage; signed with the same key).</summary>
-    public const string DefaultLinuxFeed = "https://github.com/tjrchampion/xstream/releases/latest/download/latest-linux.json";
+    public const string DefaultLinuxFeed = "https://github.com/tjrchampion/vexel/releases/latest/download/latest-linux.json";
 
     /// <summary>The Mac app bundle this process runs from (…/Vexel.app), or null (Windows, dev builds).</summary>
     public static string? MacBundle =>
@@ -80,7 +80,7 @@ public sealed class Updater(SettingsStore settings)
     public bool CanInstall => Ready is not null && CanSelfUpdate;
 
     /// <summary>Where to get the update by hand when this build can't install it itself (e.g. macOS, dev builds).</summary>
-    public const string ReleasesPage = "https://github.com/tjrchampion/xstream/releases/latest";
+    public const string ReleasesPage = "https://github.com/tjrchampion/vexel/releases/latest";
 
     private static string UpdatesDir => Directory.CreateDirectory(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XStream", "updates")).FullName;

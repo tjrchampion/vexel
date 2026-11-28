@@ -25,7 +25,7 @@ public sealed class DiscordPresence : IDisposable
     private string? _appId;
 
     /// <summary>Where the "Get Vexel" button on the status goes.</summary>
-    public const string DownloadUrl = "https://github.com/tjrchampion/xstream/releases/latest";
+    public const string DownloadUrl = "https://github.com/tjrchampion/vexel/releases/latest";
 
     private long _since;
 

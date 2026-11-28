@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tjrchampion/xstream/releases/latest"><b>Download Vexel</b></a> ·
+  <a href="https://github.com/tjrchampion/vexel/releases/latest"><b>Download Vexel</b></a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#features">Features</a> ·
-  <a href="https://github.com/tjrchampion/xstream/discussions">Discussions</a>
+  <a href="https://github.com/tjrchampion/vexel/discussions">Discussions</a>
 </p>
 
 <p align="center">
@@ -270,7 +270,7 @@ The panel shows who's in, with their ping and loss, a **Remove** button for each
 **Devices → PlayStation** finds the PS5s and PS4s on your home network, shows whether each is on or in rest mode, pairs Vexel with one and wakes it. Each paired console is then a tile on **Home** (showing the game it's running, when it says), and Play wakes it if needed and streams it with the same window, menu and controller handling as an Xbox stream (your controller becomes a DualSense: <kbd>View</kbd> presses the touchpad, <kbd>View</kbd> + <kbd>LB</kbd> is Create).
 
 - **Pairing needs your PSN account ID** (a long number tied to your account, not your Online ID) and the 8-digit PIN the console shows under **Settings → System → Remote Play → Link Device** (PS5) or **Settings → Remote Play Connection Settings → Add Device** (PS4). Vexel doesn't sign in to PSN; the ID and the pairing are kept in `~/.xstream/playstation.json`.
-- **Pairing, wake and streaming go through vexel-ps**, a separate AGPL-3.0 program based on [chiaki-ng](https://github.com/streetpea/chiaki-ng) that comes with Vexel ([helpers/vexel-ps](helpers/vexel-ps/README.md)). Vexel starts it and talks to it over a pipe; Vexel itself stays MIT. Without it, Vexel still finds consoles and says the PlayStation helper isn't installed. **Preview:** built and tested against a pretend console, not yet on a real PS5 or PS4. If you have one, please [say how it went](https://github.com/tjrchampion/xstream/issues/new?title=PlayStation%20preview%3A%20&labels=playstation). [docs/PLAYSTATION.md](docs/PLAYSTATION.md) explains how it fits together.
+- **Pairing, wake and streaming go through vexel-ps**, a separate AGPL-3.0 program based on [chiaki-ng](https://github.com/streetpea/chiaki-ng) that comes with Vexel ([helpers/vexel-ps](helpers/vexel-ps/README.md)). Vexel starts it and talks to it over a pipe; Vexel itself stays MIT. Without it, Vexel still finds consoles and says the PlayStation helper isn't installed. **Preview:** built and tested against a pretend console, not yet on a real PS5 or PS4. If you have one, please [say how it went](https://github.com/tjrchampion/vexel/issues/new?title=PlayStation%20preview%3A%20&labels=playstation). [docs/PLAYSTATION.md](docs/PLAYSTATION.md) explains how it fits together.
 - From the command line: `xstream ps discover | register <ip> | wake <ip> | stream <ip> | standby <ip>`, and `xstream ps stream --fake` runs the whole flow against a pretend console.
 
 PlayStation, PS4 and PS5 are trademarks of Sony Interactive Entertainment. Vexel isn't made, endorsed or supported by Sony.

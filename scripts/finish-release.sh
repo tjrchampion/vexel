@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 TAG="${1:?usage: scripts/finish-release.sh v0.3.0}"
 VERSION="${TAG#v}"
-REPO="${XSTREAM_REPO:-tjrchampion/xstream}"
+REPO="${XSTREAM_REPO:-tjrchampion/vexel}"
 command -v gh >/dev/null || { echo "Install the GitHub CLI: brew install gh, then gh auth login" >&2; exit 1; }
 
 WORK=$(mktemp -d)
