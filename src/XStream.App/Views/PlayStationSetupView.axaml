@@ -19,9 +19,18 @@
       <Grid ColumnDefinitions="Auto,*,Auto">
         <PathIcon Data="{StaticResource Icon.PlayStation}" Width="20" Height="20" Foreground="{StaticResource Accent}" Margin="0,0,10,0" VerticalAlignment="Top" />
         <StackPanel Grid.Column="1" Spacing="4">
-          <TextBlock Classes="h2" Text="PlayStation" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Classes="h2" Text="PlayStation" VerticalAlignment="Center" />
+            <Border Classes="chip accent" VerticalAlignment="Center" ToolTip.Tip="Built and tested against a pretend console; not yet tried on a real PS5 or PS4">
+              <TextBlock Text="Preview" Foreground="{StaticResource Accent}" />
+            </Border>
+          </StackPanel>
           <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap"
                      Text="Your PS5 or PS4 on this network. Pair once with the PIN from the console's Remote Play settings; then it's on Home, ready to wake and play." />
+          <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="PlayStation streaming is new and hasn't been tried on many consoles yet." />
+          <Button Classes="ghost" Padding="0" HorizontalAlignment="Left" Command="{Binding ReportCommand}">
+            <TextBlock Text="Tell us how it went" Foreground="{StaticResource Accent}" FontSize="13" TextDecorations="Underline" />
+          </Button>
         </StackPanel>
         <Button Grid.Column="2" Classes="ghost" Command="{Binding SearchCommand}" IsEnabled="{Binding !Searching}" VerticalAlignment="Top" Margin="16,0,0,0">
           <StackPanel Orientation="Horizontal" Spacing="8">

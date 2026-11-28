@@ -42,6 +42,12 @@ public sealed partial class PlayStationSetupViewModel : ObservableObject
 {
     private PsStore _store = PsStore.Load();
 
+    /// <summary>Where PS5 owners report how the Preview went (it hasn't been tried on many consoles).</summary>
+    public const string ReportUrl = "https://github.com/tjrchampion/xstream/issues/new?title=PlayStation%20preview%3A%20&labels=playstation";
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private static void Report() => Services.Platform.Open(ReportUrl);
+
     /// <summary>Something about the consoles changed (found, paired, woken, forgotten): Home rebuilds its tiles. UI thread.</summary>
     public event Action? Changed;
     /// <summary>The pairings as saved (Home reads names, keys and when each was last streamed).</summary>
