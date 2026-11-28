@@ -34,6 +34,29 @@ public static class ClipsDemo
         Screenshots.SaveTo(Draw(Space, 4), W, H, Path.Combine(folder, "Vexel Living Room 2026-11-20 18.30.00.png"));
     }
 
+    /// <summary>
+    /// Original key art for the Home page's marketing demo (XSTREAM_DEMO_HOME=art): one 1280x720 PNG per made-up game,
+    /// drawn here, so screenshots carry no real game's artwork. Returns title -> file.
+    /// </summary>
+    public static Dictionary<string, string> HomeArt(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var games = new (string Title, Action<SKCanvas, int> Scene, int Variant)[]
+        {
+            ("Skyline Rally", Rally, 1), ("Hollow Keep", Keep, 0), ("Neon Drift", City, 0), ("Tidebreaker", Reef, 0),
+            ("Emberwood", Forest, 1), ("Starfall Tactics", Space, 1), ("Dune Sea", Dunes, 0), ("Glasshouse", Forest, 0),
+            ("Overclock City", City, 2), ("Pine Hollow", Forest, 2), ("Reef Runners", Reef, 2), ("Sunspire", Dunes, 2),
+        };
+        var map = new Dictionary<string, string>();
+        foreach (var (title, scene, variant) in games)
+        {
+            var path = Path.Combine(folder, title.Replace(' ', '-').ToLowerInvariant() + ".png");
+            if (!File.Exists(path)) Screenshots.SaveTo(Draw(scene, variant), W, H, path);
+            map[title] = path;
+        }
+        return map;
+    }
+
     private static string Stamp(DateTime at) => at.ToString("yyyy-MM-dd HH.mm.ss");
 
     private static void Shot(string folder, string game, Action<SKCanvas, int> scene, int variant, DateTime at)
@@ -184,5 +207,98 @@ public static class ClipsDemo
         c.DrawCircle(330 + k * 45, 572, 12, unit);
         using var ally = Fill(new SKColor(0x6A, 0xB0, 0xFF));
         c.DrawCircle(600 - k * 30, 624, 12, ally);
+    }
+
+    // A neon city at night: towers with lit windows, a magenta haze, a wet street.
+    private static void City(SKCanvas c, int k)
+    {
+        Sky(c, new SKColor(0x12, 0x06, 0x2A), new SKColor(0xC0, 0x2E, 0x8A), H * 0.8f);
+        var rnd = new Random(11 + k);
+        using (var far = Fill(new SKColor(0x3A, 0x10, 0x55)))
+            for (int x = 0; x < W; x += 70) { float h = 180 + rnd.Next(220); c.DrawRect(x, 520 - h, 60, h, far); }
+        using var near = Fill(new SKColor(0x10, 0x06, 0x22));
+        using var win = Fill(new SKColor(0x5C, 0xF2, 0xFF, 0xD0));
+        using var win2 = Fill(new SKColor(0xFF, 0x6A, 0xD5, 0xD0));
+        for (int x = -20; x < W; x += 130)
+        {
+            float h = 260 + rnd.Next(240), w = 100;
+            c.DrawRect(x, 560 - h, w, h, near);
+            for (float wy = 560 - h + 20; wy < 540; wy += 26)
+                for (float wx = x + 12; wx < x + w - 12; wx += 22)
+                    if (rnd.NextDouble() < 0.45) c.DrawRect(wx, wy, 10, 12, rnd.NextDouble() < 0.7 ? win : win2);
+        }
+        using (var street = Fill(new SKColor(0x0A, 0x04, 0x16))) c.DrawRect(0, 560, W, H - 560, street);
+        using var glow = new SKPaint { IsAntialias = true, Shader = SKShader.CreateLinearGradient(new SKPoint(0, 560), new SKPoint(0, H),
+            [new SKColor(0xFF, 0x4F, 0xC8, 0x90), new SKColor(0x5C, 0xF2, 0xFF, 0x00)], SKShaderTileMode.Clamp) };
+        c.DrawRect(0, 560, W, H - 560, glow);
+        using var light = Fill(new SKColor(0x5C, 0xF2, 0xFF));
+        for (int i = 0; i < 8; i++) c.DrawRect(80 + i * 160 + k * 20, 640, 90, 4, light);
+    }
+
+    // Under the sea: light shafts, coral, a shoal of fish.
+    private static void Reef(SKCanvas c, int k)
+    {
+        Sky(c, new SKColor(0x1C, 0x9C, 0xC8), new SKColor(0x04, 0x1E, 0x3A));
+        using (var shaft = Fill(new SKColor(0xFF, 0xFF, 0xFF, 0x18)))
+            for (int i = 0; i < 6; i++)
+            {
+                using var p = new SKPath();
+                float x = 100 + i * 220 + k * 30;
+                p.MoveTo(x, 0); p.LineTo(x + 80, 0); p.LineTo(x + 260, H); p.LineTo(x + 120, H); p.Close();
+                c.DrawPath(p, shaft);
+            }
+        Ridge(c, 600, 40, 0.006f, k, new SKColor(0x0A, 0x2E, 0x46));
+        var rnd = new Random(5 + k);
+        SKColor[] coral = [new(0xFF, 0x7A, 0x6A), new(0xFF, 0xB8, 0x4A), new(0xC8, 0x6A, 0xFF), new(0x3D, 0xDC, 0x97)];
+        for (int i = 0; i < 14; i++)
+        {
+            using var p = Fill(coral[i % coral.Length]);
+            float x = rnd.Next(W), r = 18 + rnd.Next(30);
+            c.DrawCircle(x, 640 - rnd.Next(40), r, p);
+            c.DrawRect(x - 4, 640, 8, 80, p);
+        }
+        using var fish = Fill(new SKColor(0xFF, 0xE0, 0x6A));
+        for (int i = 0; i < 18; i++)
+        {
+            float fx = 420 + (i % 6) * 46 + k * 60, fy = 260 + (i / 6) * 34 + (i % 2) * 10;
+            c.DrawOval(fx, fy, 16, 7, fish);
+            using var tail = new SKPath();
+            tail.MoveTo(fx - 14, fy); tail.LineTo(fx - 26, fy - 8); tail.LineTo(fx - 26, fy + 8); tail.Close();
+            c.DrawPath(tail, fish);
+        }
+    }
+
+    // Desert dunes under a huge sun, a lone tower on the horizon.
+    private static void Dunes(SKCanvas c, int k)
+    {
+        Sky(c, new SKColor(0xFF, 0x6B, 0x3D), new SKColor(0xFF, 0xD2, 0x8A), H * 0.6f);
+        using (var sun = Fill(new SKColor(0xFF, 0xF2, 0xC8, 0xE0))) c.DrawCircle(760 - k * 120, 300, 150, sun);
+        using (var tower = Fill(new SKColor(0x6A, 0x2E, 0x22))) { c.DrawRect(300 + k * 200, 250, 26, 200, tower); c.DrawCircle(313 + k * 200, 250, 22, tower); }
+        Ridge(c, 470, 50, 0.004f, k * 0.9f, new SKColor(0xE0, 0x8A, 0x4E));
+        Ridge(c, 540, 60, 0.003f, k * 1.4f + 1, new SKColor(0xC2, 0x62, 0x36));
+        Ridge(c, 640, 50, 0.005f, k * 0.6f + 3, new SKColor(0x8A, 0x3C, 0x26));
+    }
+
+    // Misty pine forest at dawn: layered tree lines fading into fog.
+    private static void Forest(SKCanvas c, int k)
+    {
+        SKColor[][] skies = [[new(0xFF, 0x9A, 0x5A), new(0xFF, 0xE6, 0xB8)], [new(0x2E, 0x6A, 0x5A), new(0xC8, 0xE8, 0xD0)], [new(0x4A, 0x3A, 0x7A), new(0xF0, 0xB8, 0xC8)]];
+        var sky = skies[k % 3];
+        Sky(c, sky[0], sky[1], H * 0.7f);
+        SKColor[] layers = [new(0x6A, 0x7A, 0x6A, 0x90), new(0x3A, 0x4E, 0x42, 0xC0), new(0x1A, 0x2A, 0x22), new(0x0A, 0x14, 0x10)];
+        var rnd = new Random(9 + k);
+        for (int l = 0; l < layers.Length; l++)
+        {
+            using var p = Fill(layers[l]);
+            float baseY = 380 + l * 90, size = 50 + l * 30;
+            c.DrawRect(0, baseY, W, H - baseY, p);
+            for (float x = -40; x < W + 40; x += size * 0.7f + rnd.Next(20))
+            {
+                float h = size * (1.6f + (float)rnd.NextDouble());
+                using var tree = new SKPath();
+                tree.MoveTo(x, baseY - h); tree.LineTo(x + size / 2, baseY + 2); tree.LineTo(x - size / 2, baseY + 2); tree.Close();
+                c.DrawPath(tree, p);
+            }
+        }
     }
 }

@@ -393,6 +393,37 @@ public sealed partial class HomeViewModel : ObservableObject
         ]));
     }
 
+    /// <summary>
+    /// XSTREAM_DEMO_HOME=art (README and launch pictures): made-up games with original drawn art (<paramref name="art"/>:
+    /// title -> file), so no real game's name or artwork appears.
+    /// </summary>
+    public void DemoOriginal(IReadOnlyDictionary<string, string> art)
+    {
+        var now = DateTimeOffset.Now;
+        HomeGame G(string title, GameSourceKind k, string dev, double? hoursAgo, string? status = null)
+            => new($"{k}:{title}", title, k, dev, hoursAgo is { } h ? now.AddHours(-h) : null, art.GetValueOrDefault(title), null, true, status, () => Task.CompletedTask);
+        AddSource(new FixedSource(GameSourceKind.Xbox,
+        [
+            G("Skyline Rally", GameSourceKind.Xbox, "Living Room", 3), G("Hollow Keep", GameSourceKind.Xbox, "Living Room", 30),
+            G("Neon Drift", GameSourceKind.Xbox, "Living Room", 80), G("Tidebreaker", GameSourceKind.Xbox, "Living Room", 200),
+            G("Emberwood", GameSourceKind.Xbox, "Living Room", 300),
+        ]));
+        AddSource(new FixedSource(GameSourceKind.XboxCloud,
+        [
+            G("Starfall Tactics", GameSourceKind.XboxCloud, "Cloud", 20), G("Dune Sea", GameSourceKind.XboxCloud, "Cloud", null),
+            G("Glasshouse", GameSourceKind.XboxCloud, "Cloud", null),
+        ]));
+        AddSource(new FixedSource(GameSourceKind.Pc,
+        [
+            G("Overclock City", GameSourceKind.Pc, "Gaming PC", 12), G("Pine Hollow", GameSourceKind.Pc, "Gaming PC", 50),
+            G("Sunspire", GameSourceKind.Pc, "Gaming PC", null),
+        ]));
+        AddSource(new FixedSource(GameSourceKind.PlayStation,
+        [
+            G("Reef Runners", GameSourceKind.PlayStation, "PS5", 6, status: "In rest mode – will wake"),
+        ]));
+    }
+
     private sealed class FixedSource(GameSourceKind kind, IReadOnlyList<HomeGame> games) : IHomeSource
     {
         public GameSourceKind Kind => kind;

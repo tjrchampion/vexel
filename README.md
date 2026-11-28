@@ -1,5 +1,3 @@
-> **Built with AI.** Vexel is a personal project, built out of a desire to get as much performance out of remote play as possible.
-
 <p align="center">
   <img src="src/XStream.App/Assets/xstream-1024.png" width="112" alt="Vexel icon" />
 </p>
@@ -7,17 +5,32 @@
 <h1 align="center">Vexel</h1>
 
 <p align="center">
-  <b>Play your Xbox from anywhere in the house.</b><br />
-  A fast, controller-first remote play app for streaming your Xbox console to Windows handhelds like the ROG Ally, and to PCs and Macs.
+  <b>Every game you play, one app.</b><br />
+  Stream your Xbox, play Xbox Cloud Gaming, stream your gaming PC and (in preview) your PlayStation, all from one controller-first app for Windows, Mac, Linux and the Steam Deck.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/console-cards.png" width="860" alt="Vexel's console list, showing each console's power state and the game running on it" />
+  <a href="https://github.com/tjrchampion/xstream/releases/latest"><b>Download Vexel</b></a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#features">Features</a> ·
+  <a href="https://github.com/tjrchampion/xstream/discussions">Discussions</a>
 </p>
 
-Vexel streams your Xbox console over your home network. It's built for playing with a controller: it opens full screen, every menu works with the D-pad, and an in-game menu is one button combo away. It keeps the picture smooth and the latency low with adaptive bitrate, hardware decoding and automatic reconnects, and it tells you plainly when the connection is struggling.
+<p align="center">
+  <img src="docs/screenshots/home.png" width="900" alt="Vexel's Home page: a large banner for the game you played last, then a Jump back in row mixing an Xbox game, a Cloud game and a PC game, with filters for Xbox, Cloud, PC and PlayStation (sample games with made-up artwork)" />
+</p>
 
-> Vexel is an independent, open-source project. It is not affiliated with, endorsed by or supported by Microsoft or Xbox. It uses the same unofficial streaming service as the Xbox web player, which Microsoft can change at any time.
+Vexel puts every game you can stream on one page, whatever it runs on: your Xbox, Microsoft's cloud, your gaming PC or your PlayStation. Pick one and press Play; Vexel wakes the device if it needs to. It's built for a controller: it opens full screen, every menu works with the D-pad, and the in-game menu is one button combo away. Adaptive bitrate, hardware decoding and automatic reconnects keep the picture smooth and the latency low, and it tells you plainly when the connection is struggling.
+
+- **Xbox remote play:** your own console, over your home network or away from home.
+- **Xbox Cloud Gaming:** Game Pass Ultimate games with no console.
+- **PC streaming:** your gaming PC through [Sunshine](https://github.com/LizardByte/Sunshine), at your screen's resolution.
+- **PlayStation (preview):** your PS5 or PS4 through Remote Play, with DualSense haptics and adaptive triggers.
+- **Play together:** a friend at another house joins your Xbox stream as Player 2, with voice chat.
+
+Free and open source (MIT). Your sign-ins stay on your computer, in the system keychain.
+
+> Vexel is an independent, open-source project. It is not affiliated with, endorsed by or supported by Microsoft, Xbox, Sony or PlayStation. It uses the same unofficial streaming service as the Xbox web player, which Microsoft can change at any time.
 
 ## Features
 
@@ -475,6 +488,7 @@ Bug reports and pull requests are welcome. Please attach the diagnostics zip (**
   - [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) (MIT)
 - PlayStation streaming uses **vexel-ps**, a separate AGPL-3.0 program based on [chiaki-ng](https://github.com/streetpea/chiaki-ng) (AGPL-3.0 with an OpenSSL exception). Source: [helpers/vexel-ps](helpers/vexel-ps/README.md) and chiaki-ng at the commit pinned there.
 - Xbox is a trademark of Microsoft Corporation. ROG Ally is a trademark of ASUSTeK Computer Inc.
+- **Built with AI.** Vexel is a personal project, built with the help of AI out of a desire to get as much performance out of remote play as possible.
 
 ## License
 

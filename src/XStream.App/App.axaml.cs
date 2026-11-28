@@ -318,7 +318,7 @@ public partial class App : Application
                 // XSTREAM_DEMO_HOME=1|<art folder> (testing): Home with sample games from an Xbox, the cloud, a PC and a PS5
                 // (no network); give a folder of .jpg/.png files to use them as the art.
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_HOME") is { Length: > 0 } demoHome)
-                    DispatcherTimer.RunOnce(() => { vm.DemoSignIn(); vm.SelectedNav = vm.Nav[0]; vm.Home.Demo(demoHome == "1" ? null : demoHome); }, TimeSpan.FromSeconds(1));
+                    DispatcherTimer.RunOnce(() => { vm.DemoSignIn(); vm.SelectedNav = vm.Nav[0]; if (demoHome == "art") vm.Home.DemoOriginal(Services.ClipsDemo.HomeArt(Path.Combine(Path.GetTempPath(), "vexel-demo-art"))); else vm.Home.Demo(demoHome == "1" ? null : demoHome); }, TimeSpan.FromSeconds(1));
                 // XSTREAM_DEMO_COUCH=1 (testing): couch mode with sample consoles, games, cloud games and friends (no network,
                 // nothing started); "exit", "menu" or "options" also opens that panel. "steam" adds Vexel and the first game to
                 // Steam: only ever use it with XSTREAM_STEAM_ROOT set to a test folder.
