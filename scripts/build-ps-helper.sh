@@ -68,11 +68,13 @@ fetch_tools() {
   fi
   PROTOC="$dir/bin/protoc"
 
-  # A Python 3 that can import google.protobuf: as it is, or with the package added to .cache.
+  # A Python 3 with google.protobuf at the pinned version: as it is, or with the package added to .cache. An older
+  # system copy (Ubuntu's python3-protobuf) doesn't do: nanopb's generated code needs protobuf 5's runtime_version.
   local pylib="$TOOLS/pylib-$PY_PROTOBUF_VERSION" py=""
+  local check="import google.protobuf as p, sys; sys.exit(p.__version__ != '$PY_PROTOBUF_VERSION')"
   for cand in python3 /usr/bin/python3 python; do
     command -v "$cand" >/dev/null 2>&1 || continue
-    if PYTHONPATH="$pylib" "$cand" -c 'import google.protobuf' 2>/dev/null; then py="$cand"; break; fi
+    if PYTHONPATH="$pylib" "$cand" -c "$check" 2>/dev/null; then py="$cand"; break; fi
   done
   if [ -z "$py" ]; then
     for cand in python3 /usr/bin/python3; do
@@ -81,7 +83,7 @@ fetch_tools() {
       # (--target installs into .cache only; --break-system-packages just gets past PEP 668's guard for that.)
       if { "$cand" -m pip install --quiet --disable-pip-version-check --target "$pylib" "protobuf==$PY_PROTOBUF_VERSION" 2>/dev/null \
            || "$cand" -m pip install --quiet --disable-pip-version-check --break-system-packages --target "$pylib" "protobuf==$PY_PROTOBUF_VERSION" 2>/dev/null; } \
-         && PYTHONPATH="$pylib" "$cand" -c 'import google.protobuf' 2>/dev/null; then py="$cand"; break; fi
+         && PYTHONPATH="$pylib" "$cand" -c "$check" 2>/dev/null; then py="$cand"; break; fi
     done
   fi
   [ -n "$py" ] || { echo "Need Python 3 with pip (for nanopb's generator)." >&2; exit 1; }
