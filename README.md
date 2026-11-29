@@ -144,11 +144,28 @@ From then on, Vexel updates itself: new versions download in the background and 
 
 **Is it safe?** Every release is built from this repository's source by GitHub Actions ([the workflow](.github/workflows/release.yml)), and Vexel only installs updates whose manifest is signed with the project's own release key and whose file matches its SHA-256 (see [docs/RELEASING.md](docs/RELEASING.md)).
 
+**With Scoop:** if you use [Scoop](https://scoop.sh), add Vexel's bucket and install it from there:
+
+```powershell
+scoop bucket add vexel https://github.com/tjrchampion/vexel
+scoop install vexel/vexel
+```
+
 ### Install (Mac)
 
 1. Download **Vexel.dmg** from the [latest release](../../releases/latest) and open it.
 2. Drag **Vexel** onto the **Applications** shortcut next to it.
 3. The first time, right-click Vexel and choose **Open**, then **Open** again. Vexel isn't notarized by Apple (that needs a paid Apple developer account), so macOS asks once.
+
+**With Homebrew:** add Vexel's tap, trust it (Homebrew asks this for taps outside its own), then install:
+
+```bash
+brew tap tjrchampion/vexel https://github.com/tjrchampion/vexel
+brew trust tjrchampion/vexel
+brew install --cask vexel
+```
+
+The first time you open it, macOS still blocks it: choose **Open Anyway** for Vexel in **System Settings › Privacy & Security**.
 
 From then on Vexel updates itself, like the Windows version: new versions download in the background, are checked against Vexel's signature, and install when you restart. Updates don't bring the macOS prompt back.
 

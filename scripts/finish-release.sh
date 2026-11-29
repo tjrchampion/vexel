@@ -51,3 +51,6 @@ gh release upload "$TAG" "${MANIFESTS[@]}" --repo "$REPO" --clobber
 gh release edit "$TAG" --repo "$REPO" --draft=false --latest
 echo "Published: https://github.com/$REPO/releases/tag/$TAG"
 echo "The auto-updater picks it up from https://github.com/$REPO/releases/latest/download/latest.json"
+
+# Package managers: point the Scoop bucket, the Homebrew tap and a new winget manifest at this release.
+scripts/update-packages.sh "$TAG" || echo "Note: couldn't update the package manager files; run scripts/update-packages.sh $TAG later."
