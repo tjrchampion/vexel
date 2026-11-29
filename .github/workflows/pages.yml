@@ -1,5 +1,6 @@
 # The website (https://tjrchampion.github.io/vexel/): the site/ folder, published to GitHub Pages whenever it changes on
-# main or a release is published. Needs Settings › Pages › Source: GitHub Actions (once).
+# main, and when scripts/finish-release.sh publishes a release (it starts this from main: a run started by the release
+# event itself would be on the tag, which the github-pages environment refuses). Needs Settings › Pages › Source: GitHub Actions (once).
 # It also serves Vexel's Flatpak repository at /repo/: the latest release's Vexel-flatpak-repo.tar.gz (flatpak.yml),
 # which site/vexel.flatpakref installs from (Discover on the Steam Deck, GNOME Software ...).
 name: Website
@@ -8,8 +9,6 @@ on:
   push:
     branches: [main]
     paths: ['site/**', '.github/workflows/pages.yml']
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:

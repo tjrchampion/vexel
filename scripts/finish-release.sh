@@ -49,6 +49,9 @@ fi
 echo "Uploading the update manifests and publishing $TAG..."
 gh release upload "$TAG" "${MANIFESTS[@]}" --repo "$REPO" --clobber
 gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+# The website serves the latest release's Flatpak repository (pages.yml): deploy it again now, from main.
+gh workflow run pages.yml --repo "$REPO" --ref main >/dev/null 2>&1 && echo "Website: redeploying with this release's Flatpak repository" \
+  || echo "Website: couldn't start pages.yml; run it from the Actions tab so the Flatpak repository updates"
 echo "Published: https://github.com/$REPO/releases/tag/$TAG"
 echo "The auto-updater picks it up from https://github.com/$REPO/releases/latest/download/latest.json"
 
