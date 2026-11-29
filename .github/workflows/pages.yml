@@ -1,11 +1,15 @@
 # The website (https://tjrchampion.github.io/vexel/): the site/ folder, published to GitHub Pages whenever it changes on
-# main. Needs Settings › Pages › Source: GitHub Actions (once).
+# main or a release is published. Needs Settings › Pages › Source: GitHub Actions (once).
+# It also serves Vexel's Flatpak repository at /repo/: the latest release's Vexel-flatpak-repo.tar.gz (flatpak.yml),
+# which site/vexel.flatpakref installs from (Discover on the Steam Deck, GNOME Software ...).
 name: Website
 
 on:
   push:
     branches: [main]
     paths: ['site/**', '.github/workflows/pages.yml']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +29,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Flatpak repository (from the latest release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download --repo "$GITHUB_REPOSITORY" --pattern Vexel-flatpak-repo.tar.gz --dir "$RUNNER_TEMP"; then
+            mkdir -p site/repo && tar -xzf "$RUNNER_TEMP/Vexel-flatpak-repo.tar.gz" -C site/repo
+            echo "Flatpak repository: $(du -sh site/repo | cut -f1)"
+          else
+            echo "The latest release has no Flatpak repository yet"
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

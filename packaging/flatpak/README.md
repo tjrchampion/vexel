@@ -1,6 +1,13 @@
-# Vexel on Flathub
+# Vexel's Flatpak
 
-`io.github.tjrchampion.Vexel`: Vexel for Linux desktops and the Steam Deck (Discover, in Desktop Mode).
+`io.github.tjrchampion.Vexel`: Vexel for Linux desktops and the Steam Deck (Discover, in Desktop Mode), from Vexel's
+own Flatpak repository at https://tjrchampion.github.io/vexel/repo/. People install it with
+https://tjrchampion.github.io/vexel/vexel.flatpakref (the website's "Install with Discover"), which also adds the
+repository, so Discover updates it with every release.
+
+Not on Flathub: Flathub doesn't accept manifests written with AI help, or AI-made submissions
+(https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy). A Flathub submission would have to
+be written and submitted by hand, with the AI-written parts of Vexel disclosed.
 
 | File | What it is |
 |---|---|
@@ -8,6 +15,7 @@
 | `nuget-sources.json` | The NuGet packages Vexel needs (`scripts/flatpak-nuget-sources.sh` writes it) |
 | `io.github.tjrchampion.Vexel.metainfo.xml` | The store listing: description, screenshots, releases |
 | `io.github.tjrchampion.Vexel.desktop`, `vexel.sh`, `icon-512.png` | Menu entry, launcher, icon |
+| `vexel-repo.gpg` | The repository's public signing key (also inside `site/vexel.flatpakref` and `site/vexel.flatpakrepo`) |
 
 ## Inside the Flatpak
 
@@ -19,16 +27,24 @@
 
 ## Each release
 
-1. If a `PackageReference` changed: `scripts/flatpak-nuget-sources.sh`.
-2. In the manifest: the new `tag:` (and add `commit:`), and `-p:Version=`. In the metainfo: a new `<release>` at the top.
-3. CI (`.github/workflows/flatpak.yml`) builds and lints it.
-4. Copy the manifest and `nuget-sources.json` to the Flathub repo (github.com/flathub/io.github.tjrchampion.Vexel
-   once accepted) and open a PR there; Flathub builds it and publishes on merge.
+Pushing the tag does it: `.github/workflows/flatpak.yml` builds x86_64 and aarch64, `scripts/flatpak-publish-repo.sh`
+signs them into the repository with the key in the `FLATPAK_GPG_PRIVATE_KEY` secret, and adds
+`Vexel-flatpak-repo.tar.gz` and `Vexel.flatpak` to the release. When `finish-release.sh` publishes the release, the
+website's workflow puts that repository at `/repo/`.
+
+- If a `PackageReference` changed: `scripts/flatpak-nuget-sources.sh` first.
+- Each release, add a `<release>` to the metainfo, and set the manifest's `tag:` and `-p:Version=` (used by builds
+  from the manifest itself; Vexel's CI builds the checkout).
+- To redo one release's Flatpak: Actions › Flatpak › Run workflow on main, with the tag.
+
+The signing key is in `~/.xstream-release/flatpak-signing/` with the release key: **back it up and never commit or
+share it.** If it's lost, everyone who installed the Flatpak has to install it again from a new `.flatpakref`.
 
 ## Trying it locally (Linux)
 
 ```sh
 flatpak install -y flathub org.freedesktop.Sdk//25.08 org.freedesktop.Sdk.Extension.dotnet10//25.08
-flatpak-builder --user --install --force-clean build-dir packaging/flatpak/io.github.tjrchampion.Vexel.yml
+scripts/flatpak-build.sh repo      # this checkout, into ./repo
+flatpak install --user --no-gpg-verify ./repo io.github.tjrchampion.Vexel   # (or flatpak-builder --install)
 flatpak run io.github.tjrchampion.Vexel
 ```

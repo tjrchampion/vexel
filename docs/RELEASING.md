@@ -48,6 +48,13 @@ XSTREAM_RELEASE_NOTES="What changed" scripts/finish-release.sh v0.3.0
     tr -d '\n' < ~/.xstream-release/mac-signing/p12-password.txt | gh secret set MAC_SIGNING_P12_PASSWORD
     ```
     The workflow refuses to build the Mac app without them (`XS_MAC_SIGNING_REQUIRED`).
+- **Flatpak repository signing key:** Vexel's own Flatpak repository (Linux, Steam Deck's Discover; see
+  `packaging/flatpak/README.md`) is signed with a GPG key in `~/.xstream-release/flatpak-signing/`
+  (`flatpak-signing-private.asc`). **Back it up with the release key and never commit or share it.** Its public half
+  is `packaging/flatpak/vexel-repo.gpg` and is inside `site/vexel.flatpakref`. For GitHub's build, add it once:
+  ```bash
+  gh secret set FLATPAK_GPG_PRIVATE_KEY < ~/.xstream-release/flatpak-signing/flatpak-signing-private.asc
+  ```
 - **Windows code signing (not set up):** SignPath declined Vexel in November 2026 and there's no paid certificate, so
   Windows builds ship unsigned and the signing steps in the workflow are skipped. The steps are kept here in case that
   changes.

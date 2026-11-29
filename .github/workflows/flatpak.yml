@@ -1,46 +1,83 @@
-# Builds the Flathub package (packaging/flatpak) from this checkout, the way Flathub's own builders do, and runs
-# Flathub's linter on it. The .flatpak bundle is kept as an artifact: `flatpak install --user Vexel.flatpak` to try it.
+# Vexel's Flatpak (packaging/flatpak), built from this checkout for x86_64 (PCs, the Steam Deck) and aarch64.
+# - On main and pull requests: just builds it, to catch packaging problems early.
+# - On a version tag (or run by hand for one): also signs both into Vexel's Flatpak repository and adds
+#   Vexel-flatpak-repo.tar.gz and Vexel.flatpak to that release. The website (pages.yml) serves the repository at
+#   https://tjrchampion.github.io/vexel/repo/, which site/vexel.flatpakref installs from.
+# Needs the repository secret FLATPAK_GPG_PRIVATE_KEY (docs/RELEASING.md) for the signing step.
 name: Flatpak
 
 on:
   push:
-    branches: [main, flatpak]
-    paths: ['packaging/flatpak/**', 'src/**', 'helpers/vexel-ps/**', '.github/workflows/flatpak.yml']
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['site/**', 'docs/**', '*.md']
   pull_request:
-    paths: ['packaging/flatpak/**', '.github/workflows/flatpak.yml']
+    paths: ['packaging/flatpak/**', 'scripts/flatpak-*.sh', '.github/workflows/flatpak.yml']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to add this build to (e.g. v0.7.3); empty: just build'
+        required: false
+
+permissions:
+  contents: write   # add the files to the release
+  actions: write    # start the website's workflow
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      image: fedora:42
       options: --privileged
     steps:
+      - name: Tools
+        run: dnf install -y -q flatpak flatpak-builder git rsync python3 unzip
+      # A by-hand run builds the branch it's run on (main), and publishes it as the given release's Flatpak.
       - uses: actions/checkout@v4
-      # Build this commit, not the release tag the manifest names (that's what Flathub builds).
-      - name: Use this checkout
-        run: |
-          python3 - <<'PY'
-          p = "packaging/flatpak/io.github.tjrchampion.Vexel.yml"
-          s = open(p).read()
-          old = "type: git\n        url: https://github.com/tjrchampion/vexel.git\n"
-          i = s.index(old); j = s.index("\n", s.index("tag:", i))
-          s = s[:i] + "type: dir\n        path: ../..\n        skip: [.flatpak-builder, flatpak_app, repo, .cache, dist]" + s[j:]
-          open(p, "w").write(s)
-          PY
-          grep -n -A2 "&vexel-source" packaging/flatpak/io.github.tjrchampion.Vexel.yml
-      - name: Check the store listing
-        run: |
-          flatpak install -y --noninteractive flathub org.flatpak.Builder || true
-          flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream packaging/flatpak/io.github.tjrchampion.Vexel.metainfo.xml || true
-          desktop-file-validate packaging/flatpak/io.github.tjrchampion.Vexel.desktop || true
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+      - name: Build
+        run: scripts/flatpak-build.sh repo-${{ matrix.arch }}
+      - name: Keep the build
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+        run: tar -czf repo-${{ matrix.arch }}.tar.gz repo-${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
         with:
-          bundle: Vexel.flatpak
-          manifest-path: packaging/flatpak/io.github.tjrchampion.Vexel.yml
-          cache-key: flatpak-builder-${{ github.sha }}
-      - name: Flathub linter (manifest and build)
+          name: repo-${{ matrix.arch }}
+          path: repo-${{ matrix.arch }}.tar.gz
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:42
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Tools
+        run: dnf install -y -q flatpak ostree gnupg2 gh git
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+      - name: Sign the repository
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
         run: |
-          flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest packaging/flatpak/io.github.tjrchampion.Vexel.yml || true
-          flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo || true
+          for a in x86_64 aarch64; do tar -xzf repo-$a/repo-$a.tar.gz; done
+          scripts/flatpak-publish-repo.sh out repo-x86_64 repo-aarch64
+      - name: Add to the release
+        run: |
+          # The Release workflow creates the (draft) release; wait for it if this got here first.
+          for i in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 30; done
+          gh release upload "$TAG" out/Vexel-flatpak-repo.tar.gz out/Vexel.flatpak --clobber
+          # Already published (a by-hand run): put the new repository on the website now.
+          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = "false" ]; then gh workflow run pages.yml --ref main; fi
