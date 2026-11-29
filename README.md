@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/tjrchampion/vexel/releases/latest"><b>Download Vexel</b></a> ·
+  <a href="https://tjrchampion.github.io/vexel/">Website</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#features">Features</a> ·
   <a href="https://github.com/tjrchampion/vexel/discussions">Discussions</a>

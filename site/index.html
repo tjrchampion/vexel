@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vexel: every game you play, one app</title>
+<meta name="description" content="Stream your Xbox, play Xbox Cloud Gaming, stream your gaming PC and your PlayStation from one controller-first app for Windows, Mac, Linux and the Steam Deck. Free and open source.">
+<meta property="og:title" content="Vexel">
+<meta property="og:description" content="Every game you play, one app: Xbox remote play, Xbox Cloud Gaming, PC streaming and PlayStation Remote Play. Free and open source.">
+<meta property="og:image" content="https://tjrchampion.github.io/vexel/img/social-preview.png">
+<meta property="og:url" content="https://tjrchampion.github.io/vexel/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0e12">
+<link rel="icon" href="img/icon.png">
+<style>
+  /* Layout: a product page in the app's own look: hero with download, then one feature per row (text beside its
+     screenshot), install steps, questions. System fonts only: no third-party requests. */
+  :root {
+    --bg: #0b0e12;
+    --band: #0f1419;
+    --panel: #141a21;
+    --line: #222b35;
+    --fg: #eceef1;
+    --muted: #9aa3ae;
+    --accent: #3ddc97;
+    --accent-ink: #062016;
+    --display: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  img { max-width: 100%; height: auto; display: block; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+
+  /* Top bar */
+  .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font-family: var(--display); font-weight: 700; font-size: 1.15rem; }
+  .brand img { width: 30px; height: 30px; border-radius: 8px; }
+  .top nav { display: flex; gap: 22px; align-items: center; font-size: 0.95rem; }
+  .top nav a { color: var(--muted); text-decoration: none; }
+  .top nav a:hover, .top nav a:focus-visible { color: var(--fg); }
+  @media (max-width: 640px) { .top nav .opt { display: none; } }
+
+  /* Hero */
+  .hero { padding-block: 72px 40px; text-align: center; }
+  .hero h1 { font-family: var(--display); font-size: clamp(2.4rem, 6.5vw, 4.4rem); line-height: 1.04; letter-spacing: -0.02em; margin: 0 auto; max-width: 15ch; text-wrap: balance; }
+  .hero h1 span { color: var(--accent); }
+  .hero .lede { color: var(--muted); font-size: clamp(1.05rem, 2vw, 1.25rem); max-width: 60ch; margin: 22px auto 0; text-wrap: balance; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 32px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 12px; font-weight: 650; font-size: 1rem; text-decoration: none; border: 1px solid var(--line); color: var(--fg); background: var(--panel); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .fine { color: var(--muted); font-size: 0.88rem; margin-top: 14px; }
+  .shot-hero { margin-top: 48px; }
+  .sources { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+  .sources span { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.9rem; color: var(--fg); background: var(--band); }
+
+  /* Features */
+  section { padding-block: 72px; }
+  .band { background: var(--band); border-block: 1px solid var(--line); }
+  .eyebrow { color: var(--accent); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+  h2 { font-family: var(--display); font-size: clamp(1.8rem, 3.6vw, 2.6rem); line-height: 1.12; letter-spacing: -0.015em; margin: 8px 0 0; text-wrap: balance; }
+  .feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; }
+  .feature.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .feature.flip .text { order: 2; }
+  .text { min-width: 0; }
+  .text p { color: var(--muted); margin: 16px 0 0; }
+  .text ul { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .text li { padding-left: 26px; position: relative; }
+  .text li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 12px; height: 12px; border-radius: 4px; background: var(--accent); }
+  .pair { display: grid; gap: 18px; }
+  @media (max-width: 860px) {
+    .feature, .feature.flip { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+    .feature.flip .text { order: 0; }
+  }
+
+  /* Everything else, in brief */
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 36px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+  .card h3 { font-family: var(--display); font-size: 1.1rem; margin: 0; }
+  .card p { color: var(--muted); margin: 8px 0 0; font-size: 0.95rem; }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+  /* Install */
+  .installs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 36px; }
+  .installs .card { display: grid; gap: 12px; align-content: start; }
+  .installs ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 0.95rem; display: grid; gap: 6px; }
+  .installs .btn { justify-content: center; }
+  .cmd { position: relative; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-family: var(--mono); font-size: 0.8rem; color: var(--fg); overflow-x: auto; white-space: pre; }
+  .copy { position: absolute; top: 6px; right: 6px; font: 600 0.75rem var(--body); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; cursor: pointer; }
+  .copy:focus-visible { outline: 2px solid var(--accent); }
+  .label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+  @media (max-width: 900px) { .installs { grid-template-columns: minmax(0, 1fr); } }
+
+  /* Questions */
+  .faq { display: grid; gap: 12px; margin-top: 32px; max-width: 820px; }
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; }
+  summary { cursor: pointer; font-weight: 650; }
+  summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+
+  footer { border-top: 1px solid var(--line); padding-block: 40px 56px; color: var(--muted); font-size: 0.88rem; }
+  footer .wrap { display: grid; gap: 10px; }
+  footer p { margin: 0; max-width: 90ch; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="img/icon.png" alt="" width="30" height="30">Vexel</a>
+    <nav aria-label="Site">
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#install">Install</a>
+      <a class="opt" href="#questions">Questions</a>
+      <a href="https://github.com/tjrchampion/vexel">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero wrap">
+    <h1>Every game you play, <span>one app.</span></h1>
+    <p class="lede">Stream your Xbox, play Xbox Cloud Gaming, stream your gaming PC and your PlayStation, all from one app made for a controller. Free and open source, for Windows, Mac, Linux and the Steam Deck.</p>
+    <div class="actions">
+      <a class="btn primary" id="download" href="https://github.com/tjrchampion/vexel/releases/latest">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 3h2v10.2l3.6-3.6L18 11l-6 6-6-6 1.4-1.4 3.6 3.6V3zM5 19h14v2H5z"/></svg>
+        <span id="download-label">Download Vexel</span>
+      </a>
+      <a class="btn" href="#install">Other systems</a>
+    </div>
+    <p class="fine" id="download-note">Free. No account needed to start.</p>
+    <div class="sources" aria-label="What Vexel streams">
+      <span>Xbox remote play</span><span>Xbox Cloud Gaming</span><span>Gaming PC (Sunshine)</span><span>PlayStation (preview)</span>
+    </div>
+    <img class="shot-hero" src="img/home.jpg" alt="Vexel's Home page: Halo Infinite in the banner, then Jump back in with an Xbox game, a cloud game and a PC game, with filters for Xbox, Cloud, PC and PlayStation" width="1600" height="1103">
+  </div>
+
+  <section id="features" class="band">
+    <div class="wrap feature">
+      <div class="text">
+        <span class="eyebrow">Home</span>
+        <h2>All your games on one page</h2>
+        <p>Your Xbox games, Xbox Cloud Gaming, your PC's games and your PlayStation, artwork first. Pick one and press Play: Vexel wakes the device if it needs to.</p>
+        <ul>
+          <li>Jump back in to what you played last, on any device</li>
+          <li>A row for each console, PC and PlayStation</li>
+          <li>Filters and search across all of them</li>
+        </ul>
+      </div>
+      <img src="img/cloud.jpg" alt="The Cloud page: Halo Infinite featured with Play and Play on Living Room, then Recently played" width="1600" height="1103" loading="lazy">
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap feature flip">
+      <div class="text">
+        <span class="eyebrow">Couch mode</span>
+        <h2>Made for the TV and a controller</h2>
+        <p>Big rows you can read from the sofa, with the game you're on in a spotlight and its artwork behind everything. It opens by itself from Steam Big Picture and the Steam Deck's Game Mode.</p>
+        <ul>
+          <li>Every device's games, D-pad all the way</li>
+          <li>Search with an on-screen keyboard</li>
+          <li>Wake, stream and turn off consoles from the sofa</li>
+        </ul>
+      </div>
+      <div class="pair">
+        <img src="img/couch-mode.jpg" alt="Couch mode: Forza Horizon 5 in the spotlight over its artwork, Jump back in, and the Living Room's games" width="1600" height="1103" loading="lazy">
+        <img src="img/couch-search.jpg" alt="Couch mode search: an on-screen keyboard and matching games from every device" width="1600" height="1103" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap feature">
+      <div class="text">
+        <span class="eyebrow">Every device</span>
+        <h2>Your Xbox, your gaming PC, your PlayStation</h2>
+        <p>Xbox consoles come with your Microsoft account. Gaming PCs running Sunshine pair once with a PIN, and the picture matches your screen's resolution. PlayStation 5 and 4 Remote Play is in preview, with DualSense haptics and adaptive triggers.</p>
+        <ul>
+          <li>Home network or away from home</li>
+          <li>Consoles wake from sleep by themselves</li>
+          <li>No Xbox account needed for PCs and PlayStations</li>
+        </ul>
+      </div>
+      <img src="img/devices.jpg" alt="The Devices page: gaming PCs (one playing Cyberpunk 2077, one to pair, one offline) and PlayStations on the network" width="1600" height="1103" loading="lazy">
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap feature flip">
+      <div class="text">
+        <span class="eyebrow">Play together</span>
+        <h2>A friend at another house joins as Player 2</h2>
+        <p>They see your game, hear it and talk to you, and their controller joins your console. They need Vexel, not Game Pass or an Xbox. Nothing goes through a server: your Vexel and theirs connect directly, encrypted with a key that's only in the invite.</p>
+      </div>
+      <img src="img/together-page.jpg" alt="Play together: an invite to copy, three players with ping and volume, and voice chat" width="1600" height="1103" loading="lazy">
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <span class="eyebrow">And everything a stream needs</span>
+      <h2>Smooth, sharp and quick to answer</h2>
+      <div class="grid">
+        <div class="card"><h3>Stable streaming</h3><p>Adaptive bitrate that backs off before the picture freezes, lost-packet recovery and automatic reconnects.</p></div>
+        <div class="card"><h3>Low latency</h3><p>Hardware decoding drawn straight from the GPU, controller input sent the instant it changes, no frames queued.</p></div>
+        <div class="card"><h3>Sharper picture</h3><p>1440p or 4K where offered, an edge-aware upscale when the stream is smaller than your screen, and a clarity boost.</p></div>
+        <div class="card"><h3>Stream menu</h3><p>Hold View + Menu for bitrate, picture, sound, rumble, mic, stats and more, without leaving the game.</p></div>
+        <div class="card"><h3>Your controls</h3><p>Remap any button per game, turbo and toggle, stick curves, macros, gyro aiming, keyboard and mouse, touch controls.</p></div>
+        <div class="card"><h3>Clips and going live</h3><p>Instant replay, achievement clips that save themselves, and broadcasting to Twitch or YouTube without re-encoding.</p></div>
+        <div class="card"><h3>Friends and messages</h3><p>Who's online, achievements in the stream menu, and Xbox messages that pop up while you play.</p></div>
+        <div class="card"><h3>Colour filters</h3><p>For red-green and blue-yellow colour blindness, done on the GPU and switchable mid-game.</p></div>
+        <div class="card"><h3>Private sign-ins</h3><p>Sign in on your phone with a QR code; sign-ins stay in your system's secret store, with no password prompts.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <span class="eyebrow">Install</span>
+      <h2>Free, for Windows, Mac and Linux</h2>
+      <div class="installs">
+        <div class="card">
+          <h3>Windows 10 and 11</h3>
+          <a class="btn primary" href="https://github.com/tjrchampion/vexel/releases/latest/download/Vexel-Setup.exe">Download for Windows</a>
+          <ol>
+            <li>Run Vexel-Setup.exe. No admin prompt.</li>
+            <li>Windows may say it protected your PC: choose <b>More info</b>, then <b>Run anyway</b>.</li>
+          </ol>
+          <span class="label">Or with Scoop</span>
+          <div class="cmd"><button class="copy" type="button">Copy</button>scoop bucket add vexel https://github.com/tjrchampion/vexel
+scoop install vexel/vexel</div>
+        </div>
+        <div class="card">
+          <h3>Mac (Apple Silicon)</h3>
+          <a class="btn primary" href="https://github.com/tjrchampion/vexel/releases/latest/download/Vexel.dmg">Download for Mac</a>
+          <ol>
+            <li>Open Vexel.dmg and drag Vexel to Applications.</li>
+            <li>The first time, choose <b>Open Anyway</b> in System Settings › Privacy &amp; Security.</li>
+          </ol>
+          <span class="label">Or with Homebrew</span>
+          <div class="cmd"><button class="copy" type="button">Copy</button>brew tap tjrchampion/vexel https://github.com/tjrchampion/vexel
+brew trust tjrchampion/vexel
+brew install --cask vexel</div>
+        </div>
+        <div class="card">
+          <h3>Linux and Steam Deck</h3>
+          <a class="btn primary" href="https://github.com/tjrchampion/vexel/releases/latest/download/Vexel-x86_64.AppImage">Download the AppImage</a>
+          <ol>
+            <li>On a Steam Deck, download in Desktop Mode.</li>
+            <li>Make it executable (Properties › Permissions), then open it.</li>
+            <li>Add it to Steam from Vexel's Settings to play from Game Mode.</li>
+          </ol>
+        </div>
+      </div>
+      <p class="fine">Vexel updates itself, and every update is checked against its signature first. All downloads: <a href="https://github.com/tjrchampion/vexel/releases/latest">latest release</a>.</p>
+    </div>
+  </section>
+
+  <section id="questions" class="band">
+    <div class="wrap">
+      <span class="eyebrow">Questions</span>
+      <h2>Good to know</h2>
+      <div class="faq">
+        <details><summary>Is it really free?</summary><p>Yes. Vexel is open source under the MIT licence, with no ads, no account of its own and no telemetry.</p></details>
+        <details><summary>What do I need?</summary><p>For your Xbox: a Series X|S or One with remote features on, and a Microsoft account. For Xbox Cloud Gaming: Game Pass Ultimate (some games are free to play). For a PC: Sunshine running on it. For a PlayStation: a PS5 or PS4 and your PSN account ID to pair it.</p></details>
+        <details><summary>Why does Windows warn me about it?</summary><p>Code-signing certificates cost money every year, so the Windows builds aren't signed. Every release is built from the public source code by GitHub, and Vexel only installs updates that carry its own signature.</p></details>
+        <details><summary>Does PlayStation streaming work?</summary><p>It's a preview: built and tested against a pretend console, but not yet on many real ones. If you have a PS5 or PS4, please <a href="https://github.com/tjrchampion/vexel/issues/new?title=PlayStation%20preview%3A%20&amp;labels=playstation">say how it went</a>.</p></details>
+        <details><summary>Is it made by Microsoft or Sony?</summary><p>No. Vexel is an independent project. It uses the same streaming service as the Xbox web player, which Microsoft can change at any time.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><a href="https://github.com/tjrchampion/vexel">Vexel on GitHub</a> · MIT licence · <a href="https://github.com/tjrchampion/vexel#privacy">Privacy</a></p>
+    <p>PlayStation streaming uses vexel-ps, a separate program under the GNU AGPL 3.0 based on chiaki-ng; its source is in the repository. Xbox is a trademark of Microsoft; PlayStation, PS4 and PS5 are trademarks of Sony Interactive Entertainment. Vexel isn't made, endorsed or supported by either. Game names and artwork in the screenshots belong to their publishers.</p>
+  </div>
+</footer>
+
+<script>
+  // The download button points at this visitor's system.
+  (function () {
+    var ua = navigator.userAgent || "", plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+    var base = "https://github.com/tjrchampion/vexel/releases/latest/download/";
+    var pick = null;
+    if (/Win/i.test(plat) || /Windows/i.test(ua)) pick = ["Vexel-Setup.exe", "Download for Windows", "Windows 10 and 11, x64. Free."];
+    else if (/Mac/i.test(plat) || /Macintosh/i.test(ua)) pick = ["Vexel.dmg", "Download for Mac", "Apple Silicon Macs, macOS 13 or later. Free."];
+    else if (/Linux|X11/i.test(plat + ua) && !/Android/i.test(ua)) pick = ["Vexel-x86_64.AppImage", "Download for Linux", "x64 Linux and the Steam Deck. Free."];
+    if (!pick) return;
+    document.getElementById("download").href = base + pick[0];
+    document.getElementById("download-label").textContent = pick[1];
+    document.getElementById("download-note").textContent = pick[2];
+  })();
+  // Copy buttons on the install commands.
+  document.querySelectorAll(".copy").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = b.parentElement.textContent.replace(b.textContent, "").trim();
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {}); else done();
+    });
+  });
+</script>
+</body>
+</html>
