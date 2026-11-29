@@ -12,6 +12,23 @@ public partial class HomeView : UserControl
         // XSTREAM_DEMO_HOME_SCROLL=900 (testing): start scrolled down, so a screenshot shows the lower rows.
         if (double.TryParse(System.Environment.GetEnvironmentVariable("XSTREAM_DEMO_HOME_SCROLL"), out double y))
             Avalonia.Threading.DispatcherTimer.RunOnce(() => Scroller.Offset = new Avalonia.Vector(0, y), System.TimeSpan.FromSeconds(4));
+        // XSTREAM_DEMO_HOME_HOVER="Game title" (testing): give that game's visible tiles their hover look (zoom,
+        // ring and glow), for a screenshot.
+        if (System.Environment.GetEnvironmentVariable("XSTREAM_DEMO_HOME_HOVER") is { Length: > 0 } hover)
+            Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+            {
+                foreach (var tile in System.Linq.Enumerable.OfType<Button>(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this)))
+                {
+                    if (!tile.Classes.Contains("hometile") || !tile.IsEffectivelyVisible || (tile.DataContext as HomeTileViewModel)?.Title != hover) continue;
+                    tile.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse("scale(1.03)");
+                    foreach (var ring in System.Linq.Enumerable.OfType<Border>(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(tile)))
+                        if (ring.Classes.Contains("ring"))
+                        {
+                            ring.BorderBrush = (Avalonia.Media.IBrush?)this.FindResource("Accent");
+                            ring.BoxShadow = Avalonia.Media.BoxShadows.Parse("0 0 24 4 #B33DDC97");
+                        }
+                }
+            }, System.TimeSpan.FromSeconds(4.5));
     }
 
     // The banner stays on its game while the pointer is over it.

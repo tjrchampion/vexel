@@ -12,6 +12,7 @@
     <Style Selector="Button.hometile">
       <Setter Property="Padding" Value="0" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" /><!-- the theme clips buttons, which cut the glow off square -->
       <Setter Property="RenderTransform" Value="scale(1)" />
       <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" /></Transitions></Setter>
     </Style>
@@ -27,11 +28,24 @@
     <Style Selector="Border.ring">
       <Setter Property="CornerRadius" Value="14" /><Setter Property="BorderThickness" Value="3" /><Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="IsHitTestVisible" Value="False" />
-      <Setter Property="Transitions"><Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.12" /></Transitions></Setter>
+      <Setter Property="BoxShadow" Value="0 0 0 0 #003DDC97" />
+      <Setter Property="Transitions"><Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+        <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.18" />
+      </Transitions></Setter>
     </Style>
-    <Style Selector="Button.hometile:pointerover Border.ring, Button.hometile:focus Border.ring"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Style>
+    <!-- Focused or under the pointer: the green ring, with a soft green glow around it. -->
+    <Style Selector="Button.hometile:pointerover Border.ring, Button.hometile:focus Border.ring">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="BoxShadow" Value="0 0 24 4 #B33DDC97" />
+    </Style>
     <Style Selector="TextBlock.tile-name"><Setter Property="Transitions"><Transitions><BrushTransition Property="Foreground" Duration="0:0:0.12" /></Transitions></Setter></Style>
     <Style Selector="Button.hometile:pointerover TextBlock.tile-name, Button.hometile:focus TextBlock.tile-name"><Setter Property="Foreground" Value="{StaticResource Accent}" /></Style>
+    <!-- A row that scrolls sideways: room inside it for a tile's hover zoom, green ring and glow, so neither is clipped by
+         the row's edges; the negative margin keeps the tiles lined up with the headings. -->
+    <!-- The theme makes every ItemsControl clip to its own edges, which cut a zoomed tile's corners and ring at the row
+         (and at the page column, for the list of rows). Only the rows' scroll areas clip here, with room left inside. -->
+    <Style Selector="ItemsControl"><Setter Property="ClipToBounds" Value="False" /></Style>
+    <Style Selector="ScrollViewer.tilerow"><Setter Property="Margin" Value="-26,-22,-26,-20" /></Style>
     <Style Selector="ItemsControl.big Button.hometile"><Setter Property="Width" Value="360" /></Style>
     <Style Selector="ItemsControl.small Button.hometile"><Setter Property="Width" Value="250" /></Style>
 
@@ -77,12 +91,15 @@
     <Style Selector="Button.device">
       <Setter Property="Width" Value="250" /><Setter Property="Padding" Value="0" /><Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
     </Style>
     <Style Selector="Button.device /template/ ContentPresenter#PART_ContentPresenter, Button.device:pointerover /template/ ContentPresenter#PART_ContentPresenter,
                      Button.device:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.device:focus /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
     </Style>
-    <Style Selector="Button.device:pointerover Border.ring, Button.device:focus Border.ring"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Style>
+    <Style Selector="Button.device:pointerover Border.ring, Button.device:focus Border.ring">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="BoxShadow" Value="0 0 24 4 #B33DDC97" />
+    </Style>
   </UserControl.Styles>
 
   <UserControl.DataTemplates>
@@ -135,8 +152,8 @@
           <PathIcon Data="{Binding Icon, Converter={x:Static vm:HomeIcons.ToGeometry}}" Width="18" Height="18" Foreground="{StaticResource Muted}" />
           <TextBlock Classes="h2" Text="{Binding Title}" />
         </StackPanel>
-        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-          <ItemsControl Classes="small" ItemsSource="{Binding Tiles}" Margin="2,6,2,10">
+        <ScrollViewer Classes="tilerow" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+          <ItemsControl Classes="small" ItemsSource="{Binding Tiles}" Margin="28,28,28,30">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           </ItemsControl>
         </ScrollViewer>
@@ -262,8 +279,8 @@
         <!-- Jump back in: the last games you played, from everywhere -->
         <StackPanel Spacing="12" IsVisible="{Binding HasJumpBackIn}">
           <TextBlock Classes="h2" Text="Jump back in" />
-          <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-            <ItemsControl Classes="big" ItemsSource="{Binding JumpBackIn}" Margin="2,6,2,10">
+          <ScrollViewer Classes="tilerow" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+            <ItemsControl Classes="big" ItemsSource="{Binding JumpBackIn}" Margin="28,28,28,30">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="20" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             </ItemsControl>
           </ScrollViewer>
@@ -284,8 +301,8 @@
             <TextBlock Classes="h2" Text="Your devices" />
             <Button Grid.Column="1" Classes="ghost" Command="{Binding OpenDevicesCommand}" Content="Manage devices" />
           </Grid>
-          <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-            <StackPanel Orientation="Horizontal" Spacing="18" Margin="2,6,2,10">
+          <ScrollViewer Classes="tilerow" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+            <StackPanel Orientation="Horizontal" Spacing="18" Margin="28,28,28,30">
               <ItemsControl ItemsSource="{Binding Consoles.Consoles}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
