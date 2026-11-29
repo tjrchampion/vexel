@@ -446,34 +446,23 @@ public sealed partial class HomeViewModel : ObservableObject
     }
 
     /// <summary>
-    /// XSTREAM_DEMO_HOME=art (README and launch pictures): made-up games with original drawn art (<paramref name="art"/>:
-    /// title -> file), so no real game's name or artwork appears.
+    /// README and launch pictures: sample games with art (title -> file, in order): the first five on the "Living Room"
+    /// Xbox, the next three in the cloud, three on a PC and one on a PS5. XSTREAM_DEMO_HOME=art uses made-up games with
+    /// drawn art; XSTREAM_DEMO_CATALOG uses real games with art from the public catalogue.
     /// </summary>
     public void DemoOriginal(IReadOnlyDictionary<string, string> art)
     {
         var now = DateTimeOffset.Now;
-        HomeGame G(string title, GameSourceKind k, string dev, double? hoursAgo, string? status = null)
-            => new($"{k}:{title}", title, k, dev, hoursAgo is { } h ? now.AddHours(-h) : null, art.GetValueOrDefault(title), null, true, status, () => Task.CompletedTask);
-        AddSource(new FixedSource(GameSourceKind.Xbox,
-        [
-            G("Skyline Rally", GameSourceKind.Xbox, "Living Room", 3), G("Hollow Keep", GameSourceKind.Xbox, "Living Room", 30),
-            G("Neon Drift", GameSourceKind.Xbox, "Living Room", 80), G("Tidebreaker", GameSourceKind.Xbox, "Living Room", 200),
-            G("Emberwood", GameSourceKind.Xbox, "Living Room", 300),
-        ]));
-        AddSource(new FixedSource(GameSourceKind.XboxCloud,
-        [
-            G("Starfall Tactics", GameSourceKind.XboxCloud, "Cloud", 20), G("Dune Sea", GameSourceKind.XboxCloud, "Cloud", null),
-            G("Glasshouse", GameSourceKind.XboxCloud, "Cloud", null),
-        ]));
-        AddSource(new FixedSource(GameSourceKind.Pc,
-        [
-            G("Overclock City", GameSourceKind.Pc, "Gaming PC", 12), G("Pine Hollow", GameSourceKind.Pc, "Gaming PC", 50),
-            G("Sunspire", GameSourceKind.Pc, "Gaming PC", null),
-        ]));
-        AddSource(new FixedSource(GameSourceKind.PlayStation,
-        [
-            G("Reef Runners", GameSourceKind.PlayStation, "PS5", 6, status: "In rest mode – will wake"),
-        ]));
+        var games = art.ToList();
+        double?[] played = [3, 30, 80, 200, 300, 20, null, null, 12, 50, null, 6];
+        HomeGame G(int i, GameSourceKind k, string dev, string? status = null) =>
+            new($"{k}:{games[i].Key}", games[i].Key, k, dev, played[i] is { } h ? now.AddHours(-h) : null, games[i].Value, games[i].Value,
+                true, status, () => Task.CompletedTask);
+        if (games.Count < 12) return;
+        AddSource(new FixedSource(GameSourceKind.Xbox, [.. Enumerable.Range(0, 5).Select(i => G(i, GameSourceKind.Xbox, "Living Room"))]));
+        AddSource(new FixedSource(GameSourceKind.XboxCloud, [.. Enumerable.Range(5, 3).Select(i => G(i, GameSourceKind.XboxCloud, "Cloud"))]));
+        AddSource(new FixedSource(GameSourceKind.Pc, [.. Enumerable.Range(8, 3).Select(i => G(i, GameSourceKind.Pc, "Gaming PC"))]));
+        AddSource(new FixedSource(GameSourceKind.PlayStation, [G(11, GameSourceKind.PlayStation, "PS5", "In rest mode – will wake")]));
     }
 
     private sealed class FixedSource(GameSourceKind kind, IReadOnlyList<HomeGame> games) : IHomeSource

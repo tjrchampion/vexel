@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="900" alt="Vexel's Home page: a large banner for the game you played last, then a Jump back in row mixing an Xbox game, a Cloud game and a PC game, with filters for Xbox, Cloud, PC and PlayStation (sample games with made-up artwork)" />
+  <img src="docs/screenshots/home.png" width="900" alt="Vexel's Home page: a large banner for the game you played last (Halo Infinite on the Living Room Xbox), then Jump back in mixing an Xbox game, a Cloud game and a PC game, with filters for Xbox, Cloud, PC and PlayStation" />
 </p>
 
 Vexel puts every game you can stream on one page, whatever it runs on: your Xbox, Microsoft's cloud, your gaming PC or your PlayStation. Pick one and press Play; Vexel wakes the device if it needs to. It's built for a controller: it opens full screen, every menu works with the D-pad, and the in-game menu is one button combo away. Adaptive bitrate, hardware decoding and automatic reconnects keep the picture smooth and the latency low, and it tells you plainly when the connection is struggling.
@@ -34,10 +34,12 @@ Free and open source (MIT). Your sign-ins stay on your computer, in the system k
 
 ## Features
 
+- **Every game you play, in one place:** **Home** puts your Xbox games, Xbox Cloud Gaming, your gaming PC's games and your PlayStation together, artwork first. **Jump back in** has what you played last on any device, then there's a row per console, PC and PlayStation, with filters and search across all of them. Press Play and Vexel wakes the device if it needs to. Consoles, PCs and PlayStations are set up on the **Devices** page.
+- **Look around before you sign in:** without an Xbox account, Home shows what's in Xbox Cloud Gaming (new releases and genre rows, from Microsoft's public catalogue), and pressing Play asks you to sign in. PCs and PlayStations don't need an Xbox account at all.
 - **Play together:** a friend at another house joins your stream. They see the picture, hear the game, and their controller becomes Player 2 on your console, like Steam Remote Play Together. Talk to each other with built-in voice chat. They need Vexel, not Game Pass or an Xbox. [How it works](#play-together)
 - **Your console and the cloud:** stream your own Xbox, or play **Xbox Cloud Gaming** games with Game Pass Ultimate, no console needed. Both get the same player, menu and controls.
 - **Controller-first:** full screen on handhelds, D-pad navigation everywhere, and controller and connection status at a glance.
-- **Couch mode:** a full-screen layout for the TV with big rows and big text, made for a controller. It opens by itself from Steam Big Picture and the Steam Deck's Game Mode. [More](#couch-mode)
+- **Couch mode:** a full-screen layout for the TV, made for a controller: every device's games in big rows, the game you're on in a spotlight with its artwork behind everything, and search with an on-screen keyboard. It opens by itself from Steam Big Picture and the Steam Deck's Game Mode. [More](#couch-mode)
 - **Add to Steam:** one button puts Vexel in your Steam library, with artwork. Consoles and games can have their own tiles that go straight into a stream.
 - **Your games, front and centre:** each console card shows the game running on it (or your last played game), and the connecting screen fills the display with art from your library.
 - **In-game stream menu:** hold <kbd>View</kbd> + <kbd>Menu</kbd> (or tap the screen) to change bitrate, picture, clarity, volume, rumble and microphone without leaving the game. It has four tabs (**Game**, **Picture**, **Sound & controls** and **Stream**) switched with <kbd>LB</kbd> / <kbd>RB</kbd> (<kbd>Tab</kbd> or <kbd>Q</kbd> / <kbd>E</kbd> on a keyboard), with **Disconnect** along the bottom.
@@ -66,7 +68,7 @@ Free and open source (MIT). Your sign-ins stay on your computer, in the system k
 - **Play from anywhere:** at home or away. Vexel finds a direct path to your console over the internet, and shows which route it's using.
 - **Type on the console:** type with a keyboard, or the touch keyboard on a handheld, and the text goes straight into the console's text box (search, sign-ins, messages), updating as you type.
 - **Console control:** turn your Xbox off or restart it from its card, or end a stream with "End and turn off Xbox".
-- **Start a game from Vexel:** **Your games** on the Consoles page lists the games installed on your console, the ones you played last first. Pick one and Vexel wakes the console, starts the game and opens the stream as it loads. With more than one console, choose whose games to show. Needs remote features on the console. Right-click a game to copy a shortcut that goes straight into it.
+- **Start a game from Vexel:** **Your games** on the Devices page lists the games installed on your console, the ones you played last first. Pick one and Vexel wakes the console, starts the game and opens the stream as it loads. With more than one console, choose whose games to show. Needs remote features on the console. Right-click a game to copy a shortcut that goes straight into it.
 - **One library, console and cloud:** games under **Your games** that are also in the cloud get a **Cloud** button, so you can stream them without waking the console. Recently played games that aren't installed show below, ready to play in the cloud. Filter by **All**, **On console** or **Cloud**, and search both at once. On the Cloud page, games installed on one of your consoles say so ("On Living Room") with **Play on console**.
 - **Picks up after sleep:** put a handheld to sleep mid-game and the stream reconnects by itself when it wakes, once Wi-Fi is back.
 - **Instant replay:** keep the last 30 seconds and save them as an MP4 clip (F10, or the stream menu). Off by default.
@@ -98,7 +100,8 @@ Free and open source (MIT). Your sign-ins stay on your computer, in the system k
   - turns off Wi-Fi background scans while streaming
   - warns when the battery is low
 - **Discord status:** "Playing *game* via Vexel" with the game's art while you stream, the party size when you play together, and a **Get Vexel** button for friends who want to join in.
-- **Safe updates:** new versions install themselves on Windows and Mac, and every update is checked against Vexel's signature first.
+- **Safe updates:** new versions install themselves on Windows, Mac and Linux, and every update is checked against Vexel's signature first. Or install with [Scoop](#install-windows) or [Homebrew](#install-mac).
+- **Private sign-ins, no password prompts:** your sign-ins are kept in the system's own secret store (the Keychain on a Mac, encrypted for your account on Windows, the keyring on Linux), and Vexel never makes it ask for your password. [Details](docs/ACCOUNTS.md#where-sign-ins-are-kept)
 
 ## Screenshots
 
@@ -110,15 +113,19 @@ Free and open source (MIT). Your sign-ins stay on your computer, in the system k
 |---|---|
 | <img src="docs/screenshots/stream-toast.png" alt="A short in-game message about network trouble" /> | <img src="docs/screenshots/stream-reconnecting.png" alt="Reconnecting screen over the last frame, with a Disconnect button" /> |
 
-| Settings | Sign in |
+| Settings | Sign in with your phone |
 |---|---|
-| <img src="docs/screenshots/settings.png" alt="Settings page with stream profiles and bitrate" /> | <img src="docs/screenshots/sign-in.png" alt="Sign-in screen using a short code" /> |
+| <img src="docs/screenshots/settings.png" alt="Settings page with stream profiles, quality and bitrate" /> | <img src="docs/screenshots/phone-sign-in.png" alt="Connect Microsoft / Xbox: a QR code to scan with your phone, or microsoft.com/link and a short code" /> |
+
+| Devices | Couch mode search |
+|---|---|
+| <img src="docs/screenshots/devices.png" alt="The Devices page: gaming PCs running Sunshine (one playing Cyberpunk 2077, one to pair, one offline) and PlayStations on the network (on, in rest mode, not paired yet)" /> | <img src="docs/screenshots/couch-search.png" alt="Couch mode's search: an on-screen keyboard on the left and matching games from every device on the right" /> |
 
 | Mini player | Colour filter (red-green) |
 |---|---|
 | <img src="docs/screenshots/mini-player.png" alt="The stream in a small always-on-top window in the bottom-right corner, over another app" /> | <img src="docs/screenshots/colour-filter.png" alt="A test card before and after the deuteranopia colour filter, and both as seen with deuteranopia: the hidden digit shows after correction" /> |
 
-<sub>Screenshots use placeholder artwork. In the app you see art from your own game library.</sub>
+<sub>Home and couch mode show games from Microsoft's public Xbox Cloud Gaming catalogue, with the catalogue's own artwork; in the app you see your own games. Clips and Play together use sample content. Game names and artwork belong to their publishers.</sub>
 
 ## Getting started
 
@@ -135,8 +142,8 @@ Free and open source (MIT). Your sign-ins stay on your computer, in the system k
 
 1. Download **Vexel-Setup.exe** from the [latest release](../../releases/latest) and run it. It installs Vexel for you only, so there's no admin prompt, adds it to the Start menu (and the desktop, if you tick the box), and you can remove it from **Settings › Apps** like any other app. Rather not install anything? Download **Vexel.exe** instead: it's the whole app in one file and runs from anywhere.
 2. Open Vexel. The first launch unpacks its video libraries, which takes a few seconds, behind a progress window.
-3. Sign in with your Microsoft account. Vexel shows a short code that you approve on your phone or computer, so your password never goes through Vexel.
-4. Pick your console and press **Stream**.
+3. Press **Connect** on Home to sign in with your Microsoft account: scan the QR code with your phone (or go to microsoft.com/link and type the code) and approve. Your password never goes through Vexel. Only streaming your gaming PC or PlayStation? Skip this and add them on **Devices**.
+4. Your games show up on Home: pick one and press **Play**.
 
 From then on, Vexel updates itself: new versions download in the background and install when you restart.
 
@@ -253,7 +260,7 @@ A friend at another house can join the game you're streaming. They see your pict
 **Invite a friend:**
 
 1. Start a stream as usual.
-2. Open the stream menu (hold <kbd>View</kbd> + <kbd>Menu</kbd>, or press <kbd>Esc</kbd>) and choose **Play together…**. Or, in Vexel's main window, open **Play together** in the sidebar (or **Play together** on the Consoles page's stream header) and press **Share this stream**.
+2. Open the stream menu (hold <kbd>View</kbd> + <kbd>Menu</kbd>, or press <kbd>Esc</kbd>) and choose **Play together…**. Or, in Vexel's main window, open **Play together** in the sidebar (or **Play together** on the Devices page's stream header) and press **Share this stream**.
 3. The invite (a code starting `VX1-`) is copied for you. Send it to your friend in any message.
 
 The panel shows who's in, with their ping and loss, a **Remove** button for each friend, and **Stop sharing**. You get a message when a friend joins or leaves.
@@ -295,7 +302,7 @@ PlayStation, PS4 and PS5 are trademarks of Sony Interactive Entertainment. Vexel
 ### Couch mode
 
 <p align="center">
-  <img src="docs/screenshots/couch-mode.png" width="860" alt="Couch mode: a spotlight on the focused game (its name, where it is, when you last played and a big A Play button) over its blurred artwork, then rows for Jump back in (Xbox, Cloud, PC and PlayStation games) and each console's games (sample games with made-up artwork)" />
+  <img src="docs/screenshots/couch-mode.png" width="860" alt="Couch mode: Forza Horizon 5 in the spotlight (on the Living Room Xbox, played yesterday, a big A Play button) over its artwork, then Jump back in with Xbox, Cloud, PC and PlayStation games and the Living Room's games" />
 </p>
 
 A layout for playing from the sofa, in big type you can read from across the room. It has every game you can stream, whatever it runs on: **Jump back in** first, then a row for each console, PC and PlayStation, the Xbox Cloud Gaming library, your consoles with their power state, and the friends who are online. The game you're on fills the top of the screen (its name, where it is, when you last played it) with its artwork behind everything.
@@ -361,9 +368,9 @@ Add Vexel as a game in Steam ("Add a non-Steam game"), Armoury Crate or Playnite
 | `--game 9NKX70BBCDRN --stream "Living Room"` | Starts that game (its Microsoft Store id) on the console, then streams it |
 | `--cloud FORTNITE` | Plays that Xbox Cloud Gaming title |
 
-**Settings → Launcher → Shortcuts** shows the app's path and copies the options for you. For a game, right-click it under **Your games** on the Consoles page and choose **Copy shortcut options**.
+**Settings → Launcher → Shortcuts** shows the app's path and copies the options for you. For a game, right-click it under **Your games** on the Devices page and choose **Copy shortcut options**.
 
-Or let Vexel do it: **Settings → Launcher → Add to Steam** adds Vexel itself, and right-clicking a console or a game on the Consoles page (or <kbd>X</kbd> in couch mode) gives **Add to Steam** for a tile that goes straight into it. Each gets its own artwork. Restart Steam to see them. Vexel keeps a copy of Steam's list as `shortcuts.vdf.bak` before changing it, and never adds the same shortcut twice.
+Or let Vexel do it: **Settings → Launcher → Add to Steam** adds Vexel itself, and right-clicking a console or a game on the Devices page (or <kbd>X</kbd> in couch mode) gives **Add to Steam** for a tile that goes straight into it. Each gets its own artwork. Restart Steam to see them. Vexel keeps a copy of Steam's list as `shortcuts.vdf.bak` before changing it, and never adds the same shortcut twice.
 
 ### Tips for the smoothest stream
 
@@ -374,11 +381,11 @@ Or let Vexel do it: **Settings → Launcher → Add to Steam** adds Vexel itself
 
 ## Privacy
 
-- **Sign-in:** your sign-in is stored only on your device, in `~/.xstream` (`%USERPROFILE%\.xstream` on Windows), along with your settings, session logs and cached game art. Signing out deletes the sign-in and the cached art.
+- **Sign-in:** your sign-ins are stored only on your device, in the system's secret store: the Keychain on a Mac, files encrypted for your Windows account, or the keyring on Linux (a private file on a Steam Deck, or when the keyring is locked). Settings, session logs and cached game art are in `~/.xstream` (`%USERPROFILE%\.xstream` on Windows). **Disconnect** on the Accounts page deletes the sign-in and everything fetched with it. [Details](docs/ACCOUNTS.md#where-sign-ins-are-kept)
 - **Services Vexel talks to:**
   - Microsoft's sign-in and Xbox services: the console list, streaming, your recently played games and what's playing now, and the console remote-control service when you type, turn the console off or start a game
   - public STUN servers (Google, Cloudflare), which only see your internet address. They tell Vexel that address so it can connect to the console from away from home. The game stream doesn't pass through them.
-  - the Microsoft Store image service and the Game Pass catalogue, for game names and art
+  - the Microsoft Store image service and the Game Pass catalogue, for game names and art (also before you sign in, for the games Home shows then; only your language and country are sent)
   - the update feed
   - the Discord app on your own device, if it's running and the Discord setting is on
   - **Play together:** while you share a stream, the picture, sound and your friend's controller go directly between your Vexel and theirs, encrypted with a key that's only in the invite. To let your friend reach you, Vexel asks your home router to open a port (UPnP or NAT-PMP) while you share, and closes it when you stop. The invite contains your internet and home-network addresses, so only send it to people you're playing with.

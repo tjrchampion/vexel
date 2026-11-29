@@ -321,7 +321,13 @@ public partial class App : Application
                 // XSTREAM_DEMO_HOME=1|<art folder> (testing): Home with sample games from an Xbox, the cloud, a PC and a PS5
                 // (no network); give a folder of .jpg/.png files to use them as the art.
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_HOME") is { Length: > 0 } demoHome)
-                    DispatcherTimer.RunOnce(() => { vm.DemoSignIn(); vm.SelectedNav = vm.Nav[0]; if (demoHome == "art") vm.Home.DemoOriginal(Services.ClipsDemo.HomeArt(Path.Combine(Path.GetTempPath(), "vexel-demo-art"))); else vm.Home.Demo(demoHome == "1" ? null : demoHome); }, TimeSpan.FromSeconds(1));
+                    DispatcherTimer.RunOnce(() =>
+                    {
+                        vm.DemoSignIn(); vm.SelectedNav = vm.Nav[0];
+                        if (DemoCatalog() is { } real) vm.Home.DemoOriginal(real.Hero);
+                        else if (demoHome == "art") vm.Home.DemoOriginal(Services.ClipsDemo.HomeArt(Path.Combine(Path.GetTempPath(), "vexel-demo-art")));
+                        else vm.Home.Demo(demoHome == "1" ? null : demoHome);
+                    }, TimeSpan.FromSeconds(1));
                 // XSTREAM_DEMO_COUCH=1 (testing): couch mode with sample consoles, games, cloud games and friends (no network,
                 // nothing started); "exit", "menu" or "options" also opens that panel; "art" uses made-up games with drawn art; "search" opens search with those. "steam" adds Vexel and the first game to
                 // Steam: only ever use it with XSTREAM_STEAM_ROOT set to a test folder.
@@ -329,7 +335,8 @@ public partial class App : Application
                     DispatcherTimer.RunOnce(() =>
                     {
                         vm.DemoSignIn();
-                        vm.Couch.Demo(demoCouch is "art" or "search" ? Services.ClipsDemo.HomeArt(Path.Combine(Path.GetTempPath(), "vexel-demo-art")) : null);
+                        if (DemoCatalog() is { } real) vm.Couch.Demo(real.Hero, real.Posters);
+                        else vm.Couch.Demo(demoCouch is "art" or "search" ? Services.ClipsDemo.HomeArt(Path.Combine(Path.GetTempPath(), "vexel-demo-art")) : null);
                         vm.Couch.IsOn = true;
                         _pad.FocusDefaultSoon();
                         DispatcherTimer.RunOnce(() =>
@@ -492,6 +499,20 @@ public partial class App : Application
             };
             return window;
         }
+    }
+
+    /// <summary>
+    /// XSTREAM_DEMO_CATALOG=folder (README pictures): real games for the Home and couch demos, from a folder of art
+    /// downloaded from the public catalogue: order.txt (titles, in order), hero/&lt;title&gt;.jpg and poster/&lt;title&gt;.jpg.
+    /// The first twelve are the demo's games; all of them fill couch mode's cloud row.
+    /// </summary>
+    private static (Dictionary<string, string> Hero, Dictionary<string, string> Posters)? DemoCatalog()
+    {
+        if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_CATALOG") is not { Length: > 0 } dir || !File.Exists(Path.Combine(dir, "order.txt"))) return null;
+        var names = File.ReadAllLines(Path.Combine(dir, "order.txt")).Where(n => n.Length > 0).ToList();
+        var hero = names.Where(n => File.Exists(Path.Combine(dir, "hero", n + ".jpg"))).ToDictionary(n => n, n => Path.Combine(dir, "hero", n + ".jpg"));
+        var posters = names.Skip(5).Where(n => File.Exists(Path.Combine(dir, "poster", n + ".jpg"))).ToDictionary(n => n, n => Path.Combine(dir, "poster", n + ".jpg"));
+        return (hero, posters);
     }
 
     /// <summary>Mac app menu › About Vexel: the project page (version, releases, help).</summary>

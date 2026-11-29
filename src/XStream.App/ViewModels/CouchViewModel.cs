@@ -404,13 +404,14 @@ public sealed partial class CouchViewModel : ObservableObject
 
     /// <summary>XSTREAM_DEMO_COUCH=1 (testing): sample consoles, games, cloud games and friends; nothing is fetched or started.</summary>
     /// <param name="art">Made-up games with drawn art (title -> file) instead of sample real ones, for pictures.</param>
-    public void Demo(IReadOnlyDictionary<string, string>? art = null)
+    /// <param name="posters">Cover art for the cloud library row (title -> file); else the games in <paramref name="art"/>.</param>
+    public void Demo(IReadOnlyDictionary<string, string>? art = null, IReadOnlyDictionary<string, string>? posters = null)
     {
         // With art: the consoles only, and the Home page's made-up games on every device (with their drawn art); the
         // sample cloud library goes in the cloud row. Without: sample real games, plus a PC and a PlayStation.
         Consoles.DemoGames(art is not null ? "remote-off" : "1", art);
         if (art is not null) Home.DemoOriginal(art); else Home.Demo(null, xbox: false);
-        string[] cloud = art is not null ? [.. art.Keys.Reverse()]
+        string[] cloud = posters is not null ? [.. posters.Keys] : art is not null ? [.. art.Keys.Reverse()]
             : ["Fortnite", "Forza Horizon 5", "Halo Infinite", "Starfield", "Sea of Thieves", "Hellblade II", "Avowed", "Palworld"];
         var into = art is not null ? Cloud.Games : Cloud.Recent;
         Cloud.Recent.Clear();
@@ -418,7 +419,7 @@ public sealed partial class CouchViewModel : ObservableObject
         {
             var vm = new CloudGameViewModel(new CloudGame($"DEMO{i}", $"9DEMO{i:D7}", n, "Xbox Game Studios", null, null, null, true, i == 0),
                 Cloud.Library, Cloud.StartStreamCommand);
-            if (art?.GetValueOrDefault(n) is { } path)
+            if ((posters ?? art)?.GetValueOrDefault(n) is { } path)
                 try { using var f = File.OpenRead(path); vm.Poster = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 480); } catch { }
             into.Add(vm);
         }
