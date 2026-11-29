@@ -1,8 +1,12 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+> **Windows releases aren't code-signed at the moment.** SignPath's free open-source programme declined Vexel, and a
+> paid certificate isn't in place, so Windows shows "Windows protected your PC" the first time (choose **More info ›
+> Run anyway**). Every release is built from this repository by GitHub Actions, and Vexel only installs updates whose
+> manifest is signed with the project's own release key. Mac builds are signed with Vexel's own certificate (see
+> [RELEASING.md](RELEASING.md)). The policy below is what applies if Windows signing is set up later.
 
-Windows releases of Vexel (`Vexel.exe` on the [releases page](../../../releases)) are code-signed so that Windows can
+Windows releases of Vexel (`Vexel.exe` on the [releases page](../../../releases)) would be code-signed so that Windows can
 verify they come from this project and haven't been changed.
 
 ## What gets signed

@@ -7,7 +7,7 @@ This is for maintainers. Players just download `Vexel.exe` from the [releases pa
 1. **GitHub builds it.** Pushing a version tag runs [.github/workflows/release.yml](../.github/workflows/release.yml) on a free
    GitHub-hosted runner:
    - it builds the minimal FFmpeg and the patched WebRTC library, runs the tests and builds `Vexel.exe`
-   - it code-signs the exe through SignPath (once set up)
+   - it would code-sign the exe through SignPath if that were set up (it isn't: see below, so Windows builds are unsigned)
    - it attaches the exe to a **draft** release, with the Mac build, the Windows installer and the Linux AppImage
      (`Vexel-x86_64.AppImage`, built by `scripts/publish-linux.sh` in an Ubuntu 22.04 container)
 2. **You finish it.** `scripts/finish-release.sh <tag>` downloads that exact exe, signs `latest.json` for it with your
@@ -48,6 +48,9 @@ XSTREAM_RELEASE_NOTES="What changed" scripts/finish-release.sh v0.3.0
     tr -d '\n' < ~/.xstream-release/mac-signing/p12-password.txt | gh secret set MAC_SIGNING_P12_PASSWORD
     ```
     The workflow refuses to build the Mac app without them (`XS_MAC_SIGNING_REQUIRED`).
+- **Windows code signing (not set up):** SignPath declined Vexel in November 2026 and there's no paid certificate, so
+  Windows builds ship unsigned and the signing steps in the workflow are skipped. The steps are kept here in case that
+  changes.
 - **Code signing (SignPath, free for open source):**
   1. Apply at [signpath.org](https://signpath.org). The project's policy is in [CODE_SIGNING.md](CODE_SIGNING.md).
   2. Once approved, create the SignPath project `xstream` with signing policy `release-signing`, linked to this
