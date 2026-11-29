@@ -18,10 +18,11 @@ public sealed class CouchAction(string title, string icon, Action run)
 }
 
 /// <summary>
-/// Couch mode: the launcher as big rows for a TV (consoles, your games, cloud, friends online), driven by a
-/// controller. It holds no logic of its own for streaming or the lists: the rows are the Consoles, Cloud and
-/// Friends pages' own collections and commands, so both layouts always agree. This adds only what's couch-only:
-/// on or off, the options and menu panels, and "Exit couch mode?".
+/// Couch mode: the launcher as big rows for a TV, driven by a controller. The rows are the Home page's (every device:
+/// jump back in, then each console, PC and PlayStation), the cloud library, your consoles and friends online; it holds
+/// no logic of its own for streaming or the lists, so both layouts always agree. This adds only what's couch-only: on
+/// or off, the spotlight on the focused item, search with an on-screen keyboard, the options and menu panels, and
+/// "Exit couch mode?".
 /// </summary>
 public sealed partial class CouchViewModel : ObservableObject
 {
@@ -51,6 +52,7 @@ public sealed partial class CouchViewModel : ObservableObject
     }
 
     public ConsolesViewModel Consoles => _main.Consoles;
+    public Home.HomeViewModel Home => _main.Home;
     public CloudViewModel Cloud => _main.Cloud;
     public FriendsViewModel Friends => _main.Friends;
     public StreamViewModel Stream => _main.Stream;
@@ -102,6 +104,7 @@ public sealed partial class CouchViewModel : ObservableObject
         Reason = why;
         Peeking = false;
         CloseOverlays();
+        Home.ShowEverything();
         IsOn = true;
         if (_main.IsSignedIn) LoadRows();
     }
@@ -128,6 +131,8 @@ public sealed partial class CouchViewModel : ObservableObject
         if (!Consoles.Loaded && !Consoles.IsLoading) _ = Consoles.RefreshAsync();
         if (!Cloud.Loaded && !Cloud.IsLoading) _ = Cloud.RefreshAsync();
         Friends.Opened();
+        _main.Pc.Setup.Opened();          // PCs and PlayStations: their games are rows too
+        _main.PlayStation.Setup.Opened();
         FillCloud();
     }
 
@@ -156,7 +161,7 @@ public sealed partial class CouchViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool MenuOpen { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay), nameof(HasOptions))] public partial string OptionsTitle { get; set; } = "";
     public bool HasOptions => OptionsTitle.Length > 0;
-    public bool HasOverlay => AskingExit || MenuOpen || HasOptions;
+    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen;
     public ObservableCollection<CouchAction> Options { get; } = [];
     public ObservableCollection<CouchAction> MenuItems { get; private set; } = [];
 
@@ -184,6 +189,7 @@ public sealed partial class CouchViewModel : ObservableObject
     private void CloseOverlays()
     {
         AskingExit = false;
+        SearchOpen = false;
         MenuOpen = false;
         OptionsTitle = "";
         Options.Clear();
@@ -197,6 +203,8 @@ public sealed partial class CouchViewModel : ObservableObject
         CloseOverlays();
         MenuItems =
         [
+            new("Search", "Icon.Search", OpenSearch),
+            new("Refresh", "Icon.Refresh", () => { CloseOverlays(); Refresh(); }),
             new("Settings", "Icon.Settings", () => { CloseOverlays(); Peeking = true; _main.SelectedNav = _main.Nav.First(n => n.Page == _main.SettingsPage); }),
             new("Exit couch mode", "Icon.Grid", Leave),
             new("Quit Vexel", "Icon.Power", () => { CloseOverlays(); _main.ExitCommand.Execute(null); }),
@@ -232,6 +240,10 @@ public sealed partial class CouchViewModel : ObservableObject
                 if (Consoles.GamesConsole is { } on)
                     list.Add(new("Add to Steam", "Icon.OpenLink", () => Steam(SteamLibrary.AddGameAsync(on.Name, g.ProductId, g.Name, g.ArtPath))));
                 break;
+            case Home.HomeTileViewModel t:
+                title = t.Title;
+                list.Add(new("Play", "Icon.Play", () => Run(t.PlayCommand, t)));
+                break;
             case CloudGameViewModel cg:
                 title = cg.Name;
                 list.Add(new("Play", "Icon.Play", () => Run(Cloud.StartStreamCommand, cg)));
@@ -257,20 +269,159 @@ public sealed partial class CouchViewModel : ObservableObject
         Consoles.Say(await adding);
     }
 
+    // ---- Spotlight: the focused item, large, across the top -------------------------------------------------------
+
+    private object? _spotItem;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSpot))] public partial string SpotTitle { get; set; } = "";
+    [ObservableProperty] public partial string SpotSource { get; set; } = "";
+    [ObservableProperty] public partial string SpotIcon { get; set; } = "Icon.Gamepad";
+    [ObservableProperty] public partial string SpotLine { get; set; } = "";
+    [ObservableProperty] public partial string SpotAction { get; set; } = "";
+    public bool HasSpot => SpotTitle.Length > 0;
+    public bool HasSpotAction => SpotAction.Length > 0;
+    partial void OnSpotActionChanged(string value) => OnPropertyChanged(nameof(HasSpotAction));
+
+    /// <summary>The view calls this as focus moves: the spotlight shows that tile.</summary>
+    public void Spot(object? item)
+    {
+        _spotItem = item;
+        switch (item)
+        {
+            case Home.HomeTileViewModel t:
+                SpotTitle = t.Title; SpotSource = t.SourceLabel; SpotIcon = t.SourceIcon;
+                var played = t.Game.LastPlayed is { } at ? "Played " + Ago(at) : "";
+                SpotLine = t.HasStatus && !t.Ready ? t.Status! : string.Join("  ·  ", new[] { t.IsCloud ? "" : t.DeviceName, played }.Where(x => x.Length > 0));
+                SpotAction = "Play";
+                // An Xbox or cloud game with no Xbox account connected (the public preview, or an expired sign-in).
+                if (Home.NeedsSignIn?.Invoke(t) == true) { SpotLine = "Connect your Xbox account to play"; SpotAction = "Sign in"; }
+                break;
+            case CloudGameViewModel c:
+                SpotTitle = c.Name; SpotSource = "Xbox Cloud Gaming"; SpotIcon = "Icon.Cloud";
+                SpotLine = c.Game.Publisher; SpotAction = "Play";
+                break;
+            case ConsoleItemViewModel c:
+                SpotTitle = c.Name; SpotSource = c.TypeLabel; SpotIcon = "Icon.Console";
+                SpotLine = c.GameName.Length > 0 ? $"{c.PowerLabel}  ·  {(c.IsPlayingNow ? "Playing" : "Last played")} {c.GameName}" : c.PowerLabel;
+                SpotAction = "Stream";
+                break;
+            case FriendViewModel f:
+                SpotTitle = f.Gamertag; SpotSource = "Friend online"; SpotIcon = "Icon.Friends";
+                SpotLine = f.Status; SpotAction = "";
+                break;
+            default:
+                SpotTitle = ""; SpotLine = ""; SpotAction = "";
+                break;
+        }
+    }
+
+    /// <summary>The spotlight's Play (for a mouse; A on the tile does the same).</summary>
+    [RelayCommand]
+    private void PlaySpot()
+    {
+        switch (_spotItem)
+        {
+            case Home.HomeTileViewModel t: Run(t.PlayCommand, t); break;
+            case CloudGameViewModel c: Run(Cloud.StartStreamCommand, c); break;
+            case ConsoleItemViewModel c: Run(Consoles.StartStreamCommand, c); break;
+        }
+    }
+
+    /// <summary>"3 hours ago", "yesterday", "12 Nov".</summary>
+    public static string Ago(DateTimeOffset at)
+    {
+        var d = DateTimeOffset.Now - at;
+        if (d.TotalMinutes < 2) return "just now";
+        if (d.TotalHours < 1) return $"{(int)d.TotalMinutes} minutes ago";
+        if (d.TotalHours < 24) return (int)d.TotalHours == 1 ? "an hour ago" : $"{(int)d.TotalHours} hours ago";
+        if (d.TotalDays < 2) return "yesterday";
+        if (d.TotalDays < 7) return $"{(int)d.TotalDays} days ago";
+        return at.ToLocalTime().ToString("d MMM");
+    }
+
+    // ---- Search: an on-screen keyboard and results from every device ------------------------------------------------
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool SearchOpen { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSearchText))] public partial string SearchText { get; set; } = "";
+    public bool HasSearchText => SearchText.Length > 0;
+    /// <summary>Your games on every device that match.</summary>
+    public ObservableCollection<Home.HomeTileViewModel> SearchResults { get; } = [];
+    /// <summary>Cloud library games that match and aren't already in <see cref="SearchResults"/>.</summary>
+    public ObservableCollection<CloudGameViewModel> SearchCloud { get; } = [];
+    public bool HasSearchResults => SearchResults.Count > 0;
+    public bool HasSearchCloud => SearchCloud.Count > 0;
+    public bool NoSearchResults => HasSearchText && !HasSearchResults && !HasSearchCloud;
+
+    /// <summary>The on-screen keyboard's letter rows (space, delete and clear are their own buttons).</summary>
+    public IReadOnlyList<IReadOnlyList<string>> KeyRows { get; } =
+    [
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", "'"],
+        ["Z", "X", "C", "V", "B", "N", "M", "-", ":", "&"],
+    ];
+
+    partial void OnSearchOpenChanged(bool value) => FocusRequested?.Invoke();
+    partial void OnSearchTextChanged(string value) => FindNow();
+
+    /// <summary>Y (or Menu › Search): the keyboard, with the last search still there.</summary>
+    [RelayCommand]
+    public void OpenSearch()
+    {
+        if (!ShowCouch) return;
+        CloseOverlays();
+        SearchOpen = true;
+        FindNow();
+    }
+
+    [RelayCommand] private void Type(string? key) { if (key is { Length: > 0 } && SearchText.Length < 40) SearchText += key.ToLowerInvariant(); }
+    [RelayCommand] public void Space() { if (SearchText.Length > 0 && !SearchText.EndsWith(' ')) SearchText += " "; }
+    [RelayCommand] public void Backspace() { if (SearchText.Length > 0) SearchText = SearchText[..^1]; }
+    [RelayCommand] private void ClearSearch() => SearchText = "";
+
+    private void FindNow()
+    {
+        var mine = Home.Find(SearchText, 30);
+        SyncList(SearchResults, mine);
+        var names = new HashSet<string>(mine.Select(t => t.Title), StringComparer.OrdinalIgnoreCase);
+        var cloud = SearchText.Trim().Length == 0 ? [] : Cloud.Recent.Concat(Cloud.Games).Distinct()
+            .Where(g => GameLibrary.Matches(g.Name, SearchText.Trim()) && !names.Contains(g.Name)).Take(24).ToList();
+        SyncList(SearchCloud, cloud);
+        foreach (var g in cloud) g.LoadArt();
+        OnPropertyChanged(nameof(HasSearchResults)); OnPropertyChanged(nameof(HasSearchCloud)); OnPropertyChanged(nameof(NoSearchResults));
+    }
+
+    private static void SyncList<T>(ObservableCollection<T> target, IReadOnlyList<T> want)
+    {
+        if (target.SequenceEqual(want)) return;
+        target.Clear();
+        foreach (var x in want) target.Add(x);
+    }
+
     // ---- Clock -----------------------------------------------------------------------------------------------
     private readonly Avalonia.Threading.DispatcherTimer _clock;
     [ObservableProperty] public partial string Clock { get; set; } = "";
     private void Tick() => Clock = DateTime.Now.ToString("HH:mm");
 
     /// <summary>XSTREAM_DEMO_COUCH=1 (testing): sample consoles, games, cloud games and friends; nothing is fetched or started.</summary>
-    public void Demo()
+    /// <param name="art">Made-up games with drawn art (title -> file) instead of sample real ones, for pictures.</param>
+    public void Demo(IReadOnlyDictionary<string, string>? art = null)
     {
-        Consoles.DemoGames("1");
-        string[] cloud = ["Fortnite", "Forza Horizon 5", "Halo Infinite", "Starfield", "Sea of Thieves", "Hellblade II", "Avowed", "Palworld"];
+        // With art: the consoles only, and the Home page's made-up games on every device (with their drawn art); the
+        // sample cloud library goes in the cloud row. Without: sample real games, plus a PC and a PlayStation.
+        Consoles.DemoGames(art is not null ? "remote-off" : "1", art);
+        if (art is not null) Home.DemoOriginal(art); else Home.Demo(null, xbox: false);
+        string[] cloud = art is not null ? [.. art.Keys.Reverse()]
+            : ["Fortnite", "Forza Horizon 5", "Halo Infinite", "Starfield", "Sea of Thieves", "Hellblade II", "Avowed", "Palworld"];
+        var into = art is not null ? Cloud.Games : Cloud.Recent;
         Cloud.Recent.Clear();
         foreach (var (n, i) in cloud.Select((n, i) => (n, i)))
-            Cloud.Recent.Add(new CloudGameViewModel(new CloudGame($"DEMO{i}", $"9DEMO{i:D7}", n, "Xbox Game Studios", null, null, null, true, i == 0),
-                Cloud.Library, Cloud.StartStreamCommand));
+        {
+            var vm = new CloudGameViewModel(new CloudGame($"DEMO{i}", $"9DEMO{i:D7}", n, "Xbox Game Studios", null, null, null, true, i == 0),
+                Cloud.Library, Cloud.StartStreamCommand);
+            if (art?.GetValueOrDefault(n) is { } path)
+                try { using var f = File.OpenRead(path); vm.Poster = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 480); } catch { }
+            into.Add(vm);
+        }
         Friends.Online.Clear();
         var now = DateTimeOffset.UtcNow;
         Friends.Online.Add(new FriendViewModel(new Friend("1", "PixelPilot", null, true, true, "1", "Forza Horizon 5", "Racing in Mexico", "", null), now));

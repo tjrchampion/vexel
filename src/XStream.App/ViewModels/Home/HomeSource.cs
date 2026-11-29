@@ -17,6 +17,9 @@ public enum GameSourceKind { Xbox, XboxCloud, Pc, PlayStation }
 /// <param name="Ready">It can start now: the device is paired or registered, and on or wakeable.</param>
 /// <param name="Status">One short line under the title when not ready, e.g. "PC offline", "Pair this PC first".</param>
 /// <param name="Play">Starts the stream (waking the device or launching the game as needed).</param>
+/// <param name="Row">The row it goes in, if not its device's ("New in Xbox Cloud Gaming").</param>
+/// <param name="Preview">A game from the public catalogue, shown before an Xbox account is connected: never in "Jump back
+/// in", and playing it asks you to sign in.</param>
 public sealed record HomeGame(
     string Key,
     string Title,
@@ -27,7 +30,9 @@ public sealed record HomeGame(
     string? HeroPath,
     bool Ready,
     string? Status,
-    Func<Task> Play);
+    Func<Task> Play,
+    string? Row = null,
+    bool Preview = false);
 
 /// <summary>A source of games for the Home page (Xbox consoles, Xbox Cloud, PCs, PlayStations).</summary>
 public interface IHomeSource

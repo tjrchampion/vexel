@@ -144,9 +144,10 @@ jobs:
             --notes "**Windows 10/11 (x64):** download **Vexel-Setup.exe** below to install Vexel (or **Vexel.exe** to run it without installing). **Mac (Apple Silicon):** download **Vexel.dmg** and drag Vexel to Applications. **Linux / Steam Deck (x64):** download **Vexel-x86_64.AppImage**, make it executable and open it. The Windows builds aren't code-signed: if Windows says it protected your PC, choose **More info → Run anyway**."
           echo "Draft release created. Finish it with: scripts/finish-release.sh $GITHUB_REF_NAME"
 
-  # Apple Silicon Macs: Vexel.app in Vexel-mac.zip, added to the same draft release. Ad-hoc signed, not notarized
-  # (that needs a paid Apple Developer ID): the first launch is right-click > Open. macOS doesn't self-update yet;
-  # the app links to the release page when there's a new version.
+  # Apple Silicon Macs: Vexel.app in Vexel-mac.zip and Vexel.dmg, added to the same draft release. Signed with Vexel's
+  # own self-made certificate (repository secrets MAC_SIGNING_P12_BASE64 and MAC_SIGNING_P12_PASSWORD, see
+  # docs/RELEASING.md), so every build has the same identity and macOS lets updates read the saved sign-in without a
+  # Keychain prompt. Not notarized (that needs a paid Apple Developer ID): the first launch needs "Open Anyway".
   mac:
     needs: build
     runs-on: macos-latest   # Apple Silicon (macos-14 has been retired)
@@ -180,7 +181,17 @@ jobs:
       - name: Build Vexel.app
         env:
           XS_REQUIRE_PS_HELPER: '1'
-        run: ./scripts/publish-macos.sh
+          XS_MAC_SIGNING_REQUIRED: '1'   # never ship an ad-hoc build: it would bring back the Keychain prompts
+          MAC_SIGNING_P12_BASE64: ${{ secrets.MAC_SIGNING_P12_BASE64 }}
+          XS_MAC_SIGNING_P12_PASSWORD: ${{ secrets.MAC_SIGNING_P12_PASSWORD }}
+        run: |
+          if [ -n "$MAC_SIGNING_P12_BASE64" ]; then
+            export XS_MAC_SIGNING_P12="$RUNNER_TEMP/vexel-signing.p12"
+            echo "$MAC_SIGNING_P12_BASE64" | base64 --decode > "$XS_MAC_SIGNING_P12"
+            export XS_MAC_SIGNING_KEYCHAIN="$RUNNER_TEMP/vexel-signing.keychain-db"
+            export XS_MAC_SIGNING_KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          fi
+          ./scripts/publish-macos.sh
 
       - name: Upload Mac build
         uses: actions/upload-artifact@v4

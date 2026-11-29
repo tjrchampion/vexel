@@ -34,6 +34,20 @@ XSTREAM_RELEASE_NOTES="What changed" scripts/finish-release.sh v0.3.0
   ```
   Its public half is built into the app (`src/XStream.Core/Update/UpdateManifest.cs`). **Back up the private key
   somewhere safe and never commit or share it.** Without it, existing installs can't be updated automatically.
+- **Mac signing certificate (free, self-made):** Mac builds are signed with Vexel's own certificate so every build has
+  the same identity. macOS ties a saved sign-in in the Keychain to the app's signature: with an ad-hoc signature (a new
+  one every build) each update would have to ask for the password before reading it. It doesn't make Gatekeeper trust
+  Vexel (that needs Apple's paid notarization), so the first launch still needs "Open Anyway".
+  - It lives in `~/.xstream-release/mac-signing/` (`vexel-signing.p12`, `p12-password.txt`; the key and certificate as
+    PEM too). **Back it up with the release key and never commit or share it.** If it's lost, the next build gets a new
+    identity and everyone signs in again once.
+  - `scripts/publish-macos.sh` uses it automatically (through `scripts/mac-signing-keychain.sh`, a keychain of its own).
+  - For GitHub's build, add two repository secrets once:
+    ```bash
+    base64 -i ~/.xstream-release/mac-signing/vexel-signing.p12 | tr -d '\n' | gh secret set MAC_SIGNING_P12_BASE64
+    tr -d '\n' < ~/.xstream-release/mac-signing/p12-password.txt | gh secret set MAC_SIGNING_P12_PASSWORD
+    ```
+    The workflow refuses to build the Mac app without them (`XS_MAC_SIGNING_REQUIRED`).
 - **Code signing (SignPath, free for open source):**
   1. Apply at [signpath.org](https://signpath.org). The project's policy is in [CODE_SIGNING.md](CODE_SIGNING.md).
   2. Once approved, create the SignPath project `xstream` with signing policy `release-signing`, linked to this

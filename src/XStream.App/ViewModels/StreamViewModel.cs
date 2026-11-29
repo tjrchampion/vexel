@@ -473,7 +473,9 @@ public sealed partial class StreamViewModel : ObservableObject
 
     private void Begin(string serverId, string name, StreamProfile profile, bool consoleOnWifi = false, Action? launch = null, string game = "")
     {
-        if (IsRunning) return;
+        StreamLauncher.Trace($"App: start {name} ({(IsCloud ? "cloud" : IsGuest ? "guest" : IsPc ? "PC" : launch is not null ? "other" : "console")})"
+            + $" running={IsRunning} streaming={IsStreaming} stopping={IsStopping} failed={StartFailed} result={HasResult}");
+        if (IsRunning) { StreamLauncher.Trace("App:   not started: a stream is already marked as running"); return; }
         Reset();
         StartingGame = game;
         GameProblem = "";
@@ -498,6 +500,8 @@ public sealed partial class StreamViewModel : ObservableObject
         try { if (launch is not null) launch(); else _launcher.Start(serverId, name); }
         catch (Exception ex)
         {
+            StreamLauncher.Trace("App:   couldn't start: " + ex);
+            _progressTimer.Stop();
             IsRunning = false;
             HasResult = true;
             Error = "Couldn't start the stream: " + ex.Message;
@@ -534,6 +538,7 @@ public sealed partial class StreamViewModel : ObservableObject
     [RelayCommand]
     private void StreamAgain()
     {
+        StreamLauncher.Trace($"App: stream again pressed (running={IsRunning}, server={(ServerId.Length > 0 ? "set" : "none")}, pc={IsPc}, guest={IsGuest})");
         if (IsRunning) return;
         if (IsGuest && _lastJoin is { } j) { StartFailed = false; StartGuest(j.invite, j.name); return; }
         if (IsPc && _lastPc is { } pc) { StartFailed = false; StartPc(pc.Host, pc.Pc, pc.App, pc.Name); return; }
@@ -667,6 +672,7 @@ public sealed partial class StreamViewModel : ObservableObject
 
     private void OnExited(bool failed)
     {
+        StreamLauncher.Trace($"App: stream ended (failed={failed}, streamed={_everStreamed}, cancelled={_cancelled}, stage={_stage}, error=\"{Error}\")");
         _clock.Stop();
         _progressTimer.Stop();
         IsAway = false;

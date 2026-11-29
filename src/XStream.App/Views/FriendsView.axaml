@@ -47,7 +47,7 @@
       <Setter Property="Background" Value="{StaticResource Surface}" /><Setter Property="BorderBrush" Value="{StaticResource Line}" />
     </Style>
     <Style Selector="Button.item:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="BorderThickness" Value="2.5" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
     </Style>
     <Style Selector="Button.item.offline Grid.body"><Setter Property="Opacity" Value="0.72" /></Style>
     <Style Selector="Button.item.locked Grid.body"><Setter Property="Opacity" Value="0.7" /></Style>

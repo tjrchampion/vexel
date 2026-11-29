@@ -295,10 +295,18 @@ PlayStation, PS4 and PS5 are trademarks of Sony Interactive Entertainment. Vexel
 ### Couch mode
 
 <p align="center">
-  <img src="docs/screenshots/couch-mode.png" width="860" alt="Couch mode: big rows for Consoles (each with its power state) and Your games, with the focused game tile enlarged and outlined, and A Select, B Back, X Options, Y Refresh and Menu along the bottom" />
+  <img src="docs/screenshots/couch-mode.png" width="860" alt="Couch mode: a spotlight on the focused game (its name, where it is, when you last played and a big A Play button) over its blurred artwork, then rows for Jump back in (Xbox, Cloud, PC and PlayStation games) and each console's games (sample games with made-up artwork)" />
 </p>
 
-A layout for playing from the sofa: your consoles with their power state, the games installed on them, your cloud games and the friends who are online, in big rows you can read from across the room. Move with the D-pad or stick, <kbd>A</kbd> to stream or play, <kbd>X</kbd> for more (turn off, restart, Add to Steam), <kbd>Y</kbd> to refresh, <kbd>LB</kbd> / <kbd>RB</kbd> to jump between rows and <kbd>Menu</kbd> for Settings or to quit.
+A layout for playing from the sofa, in big type you can read from across the room. It has every game you can stream, whatever it runs on: **Jump back in** first, then a row for each console, PC and PlayStation, the Xbox Cloud Gaming library, your consoles with their power state, and the friends who are online. The game you're on fills the top of the screen (its name, where it is, when you last played it) with its artwork behind everything.
+
+Move with the D-pad or stick, <kbd>A</kbd> to play or stream, <kbd>X</kbd> for more (turn a console off or restart it, Add to Steam), <kbd>Y</kbd> to search, <kbd>LB</kbd> / <kbd>RB</kbd> to jump between rows and <kbd>Menu</kbd> for Refresh, Settings or to quit.
+
+<p align="center">
+  <img src="docs/screenshots/couch-search.png" width="860" alt="Couch mode's search: an on-screen keyboard on the left and the matching games from every device on the right" />
+</p>
+
+**Search** opens an on-screen keyboard: type with <kbd>A</kbd> (<kbd>X</kbd> deletes, <kbd>Y</kbd> adds a space, or just type on a keyboard) and games from every device and the cloud show up beside it.
 
 - Turn it on in **Settings → Launcher → Couch mode**, or start Vexel with `--couch`.
 - It comes on by itself when Steam Big Picture or the Steam Deck's Game Mode starts Vexel (turn off **Couch mode from Steam** if you'd rather it didn't).

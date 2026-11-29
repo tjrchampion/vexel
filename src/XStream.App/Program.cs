@@ -58,6 +58,9 @@ internal static class Program
         .UsePlatformDetect()
         .WithInterFont()
         .With(new FontManagerOptions { DefaultFamilyName = "fonts:Inter#Inter" })
+        // Linux: the window class docks and taskbars match to the desktop file (StartupWMClass=Vexel), so Vexel's window
+        // gets its name and icon (the Mac app menu's name is Application.Name in App.axaml).
+        .With(new X11PlatformOptions { WmClass = "Vexel" })
         .LogToTrace();
 }
 

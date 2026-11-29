@@ -5,8 +5,8 @@
 #
 # The app is self-contained (.NET runtime inside) and carries SDL2, libopus and vexel-ps (the PlayStation helper, if
 # scripts/build-ps-helper.sh mac has been run) next to its executable, where Vexel looks first. Video is decoded by macOS itself (VideoToolbox), so FFmpeg isn't needed. The bundle is
-# ad-hoc signed, not notarized: the first time, people right-click Vexel and choose Open (or run
-# `xattr -dr com.apple.quarantine /Applications/Vexel.app`).
+# signed with Vexel's own self-made certificate (ad-hoc without it), not notarized: the first time, people allow it in
+# System Settings › Privacy & Security (or run `xattr -dr com.apple.quarantine /Applications/Vexel.app`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -92,9 +92,36 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Ad-hoc signature over the whole bundle (Apple Silicon refuses to run unsigned code).
-codesign --force --deep --sign - "$APP" >/dev/null
-codesign --verify --deep "$APP" && echo "Signed (ad-hoc)"
+# Signature over the whole bundle (Apple Silicon refuses to run unsigned code). With Vexel's own certificate when
+# there is one: every build then has the same identity, so macOS lets a new build read the sign-in the last one saved
+# in the Keychain without asking. (An ad-hoc signature is a different identity every build.) The certificate comes from
+# ~/.xstream-release/mac-signing locally, or XS_MAC_SIGNING_P12 + XS_MAC_SIGNING_P12_PASSWORD (GitHub secrets).
+SIGN_DIR="$HOME/.xstream-release/mac-signing"
+P12="${XS_MAC_SIGNING_P12:-$SIGN_DIR/vexel-signing.p12}"
+P12_PASS="${XS_MAC_SIGNING_P12_PASSWORD:-$(cat "$SIGN_DIR/p12-password.txt" 2>/dev/null || true)}"
+KC="${XS_MAC_SIGNING_KEYCHAIN:-$SIGN_DIR/vexel-signing.keychain-db}"
+KC_PASS="${XS_MAC_SIGNING_KEYCHAIN_PASSWORD:-$(cat "$SIGN_DIR/keychain-password.txt" 2>/dev/null || echo vexel-signing)}"
+if [ -f "$P12" ] && [ -n "$P12_PASS" ]; then
+  mkdir -p "$(dirname "$KC")"
+  IDENTITY="$(scripts/mac-signing-keychain.sh "$KC" "$P12" "$P12_PASS" "$KC_PASS")"
+  [ -n "$IDENTITY" ] || { echo "No Vexel signing identity in $KC"; exit 1; }
+  # codesign only looks in keychains on the search list: add ours while signing, then put the list back.
+  OLD_KEYCHAINS="$(security list-keychains -d user | tr -d '"')"
+  # shellcheck disable=SC2086
+  security list-keychains -d user -s "$KC" $OLD_KEYCHAINS
+  # shellcheck disable=SC2086
+  trap 'security list-keychains -d user -s $OLD_KEYCHAINS' EXIT
+  codesign --force --deep --timestamp=none --keychain "$KC" --sign "$IDENTITY" "$APP" >/dev/null
+  # shellcheck disable=SC2086
+  security list-keychains -d user -s $OLD_KEYCHAINS; trap - EXIT
+  codesign --verify --deep "$APP" && echo "Signed with the Vexel certificate ($IDENTITY)"
+else
+  [ -z "${XS_MAC_SIGNING_REQUIRED:-}" ] || { echo "XS_MAC_SIGNING_REQUIRED is set but there's no Vexel signing certificate"; exit 1; }
+  echo "Note: no Vexel signing certificate, so this build is ad-hoc signed: macOS will ask before it reads a sign-in"
+  echo "      saved by another build. See docs/RELEASING.md (Mac signing certificate)."
+  codesign --force --deep --sign - "$APP" >/dev/null
+  codesign --verify --deep "$APP" && echo "Signed (ad-hoc)"
+fi
 
 rm -f dist/Vexel-mac.zip
 (cd "$OUT" && ditto -c -k --keepParent Vexel.app ../Vexel-mac.zip)

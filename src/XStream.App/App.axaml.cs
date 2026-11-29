@@ -75,7 +75,8 @@ public partial class App : Application
                 if (vm.Couch.ShowCouch) vm.Couch.ToggleMenu(); // couch mode: its menu
                 else if (vm.IsSignedIn && vm.CurrentPage == vm.Consoles) vm.Consoles.StreamDefault();
             };
-            _pad.Options += item => vm.Couch.ShowOptions(item);
+            // X: a tile's options; in couch search, delete a letter.
+            _pad.Options += item => { if (vm.Couch.SearchOpen) vm.Couch.Backspace(); else vm.Couch.ShowOptions(item); };
             vm.Couch.FocusRequested += _pad.FocusDefaultSoon;
             vm.Couch.PropertyChanged += (_, e) =>
             {
@@ -85,7 +86,9 @@ public partial class App : Application
             };
             _pad.Refresh += () =>
             {
-                if (vm.Couch.ShowCouch) { vm.Couch.Refresh(); return; }
+                // Y in couch mode: search (a space while typing). Refresh is in its menu.
+                if (vm.Couch.SearchOpen) { vm.Couch.Space(); return; }
+                if (vm.Couch.ShowCouch) { if (!vm.Couch.HasOverlay) vm.Couch.OpenSearch(); return; }
                 if (vm.IsSignedIn && vm.CurrentPage == vm.Consoles) vm.Consoles.RefreshCommand.Execute(null);
                 else if (vm.IsSignedIn && vm.CurrentPage == vm.Friends) vm.Friends.RefreshCommand.Execute(null);
                 else if (vm.CurrentPage == vm.SettingsPage) { vm.SettingsPage.Section = "System"; vm.SettingsPage.RunChecksCommand.Execute(null); }
@@ -320,18 +323,19 @@ public partial class App : Application
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_HOME") is { Length: > 0 } demoHome)
                     DispatcherTimer.RunOnce(() => { vm.DemoSignIn(); vm.SelectedNav = vm.Nav[0]; if (demoHome == "art") vm.Home.DemoOriginal(Services.ClipsDemo.HomeArt(Path.Combine(Path.GetTempPath(), "vexel-demo-art"))); else vm.Home.Demo(demoHome == "1" ? null : demoHome); }, TimeSpan.FromSeconds(1));
                 // XSTREAM_DEMO_COUCH=1 (testing): couch mode with sample consoles, games, cloud games and friends (no network,
-                // nothing started); "exit", "menu" or "options" also opens that panel. "steam" adds Vexel and the first game to
+                // nothing started); "exit", "menu" or "options" also opens that panel; "art" uses made-up games with drawn art; "search" opens search with those. "steam" adds Vexel and the first game to
                 // Steam: only ever use it with XSTREAM_STEAM_ROOT set to a test folder.
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_COUCH") is { Length: > 0 } demoCouch)
                     DispatcherTimer.RunOnce(() =>
                     {
                         vm.DemoSignIn();
-                        vm.Couch.Demo();
+                        vm.Couch.Demo(demoCouch is "art" or "search" ? Services.ClipsDemo.HomeArt(Path.Combine(Path.GetTempPath(), "vexel-demo-art")) : null);
                         vm.Couch.IsOn = true;
                         _pad.FocusDefaultSoon();
                         DispatcherTimer.RunOnce(() =>
                         {
-                            if (demoCouch == "exit") vm.Back();
+                            if (demoCouch == "search") { vm.Couch.OpenSearch(); vm.Couch.SearchText = "s"; }
+                            else if (demoCouch == "exit") vm.Back();
                             else if (demoCouch == "menu") vm.Couch.ToggleMenu();
                             else if (demoCouch == "options") vm.Couch.ShowOptions(vm.Consoles.Games.FirstOrDefault());
                             else if (demoCouch == "steam" && Environment.GetEnvironmentVariable("XSTREAM_STEAM_ROOT") is { Length: > 0 })
@@ -453,7 +457,7 @@ public partial class App : Application
                         if (demoAccounts == "signin") _ = vm.PhoneSignIn.ConnectAsync(vm.Accounts.Xbox.Provider);
                         _pad.FocusDefaultSoon();
                     }, TimeSpan.FromSeconds(1.2));
-                // XSTREAM_DEMO_SHOT=file.png (testing): save the window as it looks after a few seconds, then quit.
+                // XSTREAM_DEMO_SHOT=file.png (testing): save the window as it looks after a few seconds (XSTREAM_DEMO_SHOT_DELAY), then quit.
                 // XSTREAM_DEMO_SCROLL=pixels (testing): scroll the page down that far first (e.g. to Mapping's DualSense card).
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SHOT") is { Length: > 0 } shot)
                     DispatcherTimer.RunOnce(() =>
@@ -470,7 +474,7 @@ public partial class App : Application
                         rtb.Render(window);
                         rtb.Save(shot);
                         desktop.Shutdown();
-                    }, TimeSpan.FromSeconds(8));
+                    }, TimeSpan.FromSeconds(double.TryParse(Environment.GetEnvironmentVariable("XSTREAM_DEMO_SHOT_DELAY"), out var delay) ? delay : 8));
                 // XSTREAM_DEMO_SIZE=1400x1200 (testing): open the window at this size, so a screenshot shows a whole page.
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SIZE")?.Split('x') is [var dw, var dh] && double.TryParse(dw, out double ww) && double.TryParse(dh, out double wh))
                 { window.Width = ww; window.Height = wh; }
@@ -489,4 +493,7 @@ public partial class App : Application
             return window;
         }
     }
+
+    /// <summary>Mac app menu › About Vexel: the project page (version, releases, help).</summary>
+    private void OnAboutClicked(object? sender, EventArgs e) => Services.Platform.Open("https://github.com/tjrchampion/vexel");
 }

@@ -74,10 +74,22 @@ public sealed partial class MainViewModel : ObservableObject
         };
         // Home: every game from every device, artwork first. Devices (the old Consoles page) is where they're set up.
         Home = new Home.HomeViewModel(Stream, Consoles);
-        Home.AddSource(new Home.XboxHomeSource(Consoles));
-        Home.AddSource(new Home.CloudHomeSource(Cloud));
+        var xboxHome = new Home.XboxHomeSource(Consoles);
+        var cloudHome = new Home.CloudHomeSource(Cloud);
+        Home.AddSource(xboxHome);
+        Home.AddSource(cloudHome);
         Home.AddSource(Pc.Home);
         Home.AddSource(PlayStation.Home);
+        // Before an Xbox account is connected (and with none of your own Xbox or cloud games to show): games from the
+        // public cloud catalogue, so Home isn't empty. Xbox and cloud games ask you to sign in when you press Play.
+        _preview = new Home.PreviewCloudHomeSource(xbox, Cloud.Library,
+            () => !IsSignedIn && xboxHome.Games.Count == 0 && cloudHome.Games.Count == 0, () => settings.Current.Locale);
+        Home.AddSource(_preview);
+        _preview.LoadingChanged += loading => Home.LoadingGames = loading;
+        xboxHome.Changed += _preview.Update;
+        cloudHome.Changed += _preview.Update;
+        Home.NeedsSignIn = t => (t.IsXbox || t.IsCloud) && !IsSignedIn;
+        Home.SignInRequested += () => { if (Accounts.Xbox.ConnectCommand.CanExecute(null)) Accounts.Xbox.ConnectCommand.Execute(null); };
         PlayStation.Home.SetupRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
         Home.DevicesRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
         Home.CloudRequested += () => SelectedNav = Nav.First(n => n.Page == Cloud);
@@ -115,12 +127,14 @@ public sealed partial class MainViewModel : ObservableObject
         _art.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!Stream.IsRunning) Stream.Art = _art.Items; });
         // The Microsoft account: connected, expired (Reconnect, nothing else signs out) or disconnected.
         xbox.Account.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(SyncXbox);
+        xbox.Account.Disconnected += () => Avalonia.Threading.Dispatcher.UIThread.Post(ForgetXbox);
         Consoles.SignInExpired += SyncXbox;
         PhoneSignIn.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PhoneSignInViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
         Accounts.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AccountsViewModel.IsFirstRun)) OnPropertyChanged(nameof(ShellEnabled)); };
         Stream.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StreamViewModel.ShowStartScreen)) OnPropertyChanged(nameof(ShellEnabled)); };
         Stream.RunningChanged += running => { if (!running) Sessions.Refresh(); };
         IsSignedIn = xbox.SignedIn;
+        _preview.Update(); // signed out from the start: IsSignedIn never changes, so look once now
         Couch = new CouchViewModel(this);
     }
 
@@ -194,6 +208,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// is hidden behind it any more; it only decides what's fetched and where the connect card shows.
     /// </summary>
     [ObservableProperty] public partial bool IsSignedIn { get; set; }
+    partial void OnIsSignedInChanged(bool value) { _preview?.Update(); Home?.SignInChanged(); }
+    private readonly Home.PreviewCloudHomeSource? _preview;
     /// <summary>The sidebar item that's selected; none while the Accounts page (not in the list) is showing.</summary>
     [ObservableProperty] public partial NavItem? SelectedNav { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAccountsPage))] public partial ObservableObject? CurrentPage { get; set; }
@@ -246,7 +262,8 @@ public sealed partial class MainViewModel : ObservableObject
             if (CurrentPage == Cloud) _ = Cloud.RefreshAsync();
             if (CurrentPage == Friends) Friends.Opened();
         }
-        else if (!IsSignedIn && _xbox.Account.State == XStream.Core.Accounts.AccountState.NotConnected) ForgetXbox();
+        // Not connected any more keeps the cached library, art and friends (only Disconnect clears them: see ForgetXbox).
+        // A sign-in that can't be read (a new build, a locked keyring) must not wipe what Home shows.
     }
 
     public async Task StartupAsync()

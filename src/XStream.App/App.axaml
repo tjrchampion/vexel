@@ -2,7 +2,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:XStream.App.Controls"
              x:Class="XStream.App.App"
+             Name="Vexel"
              RequestedThemeVariant="Dark">
+
+  <!-- The Mac app menu: "Vexel" (from Name above) instead of "Avalonia Application", and our own About item in place
+       of Avalonia's. macOS adds Hide, Hide Others, Show All and Quit itself. -->
+  <NativeMenu.Menu>
+    <NativeMenu>
+      <NativeMenuItem Header="About Vexel" Click="OnAboutClicked" />
+    </NativeMenu>
+  </NativeMenu.Menu>
 
   <Application.Resources>
     <ResourceDictionary>
@@ -166,6 +175,11 @@
       </Style.Animations>
     </Style>
 
+    <!-- Text boxes: single-line ones keep their text (and watermark) centred in the field; multi-line ones stay at the top -->
+    <Style Selector="TextBox[AcceptsReturn=False]">
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
     <!-- Buttons -->
     <Style Selector="Button">
       <Setter Property="CornerRadius" Value="10" />
@@ -325,30 +339,58 @@
 
     <Style Selector="Grid.row > StackPanel"><Setter Property="Margin" Value="0,0,24,0" /></Style>
 
-    <!-- Focus: a clear accent outline wherever the controller / keyboard is (replaces Fluent's thin adorner) -->
+    <!-- Focus: a clear accent outline wherever the controller / keyboard is (replaces Fluent's thin adorner). It must
+         take no space: a thicker border resized the focused control and shifted everything around it, and Avalonia's
+         adorner layer can draw it in the wrong place. So buttons get a ring laid over them in their own template
+         (Fluent's template plus Border#FocusRing), and other controls trade padding for the thicker border. -->
     <Style Selector="Button, ToggleButton, ToggleSwitch, Slider, ComboBox, ListBoxItem, RadioButton">
       <Setter Property="FocusAdorner" Value="{x:Null}" />
     </Style>
-    <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-      <Setter Property="BorderThickness" Value="2.5" />
+    <Style Selector="Button">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <ContentPresenter Name="PART_ContentPresenter"
+                              Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              Padding="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            <Border Name="FocusRing" BorderThickness="2.5" BorderBrush="Transparent" IsHitTestVisible="False"
+                    CornerRadius="{TemplateBinding CornerRadius}" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
     </Style>
+    <Style Selector="Button:focus-visible /template/ Border#FocusRing"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Style>
+    <!-- On green the ring is light, so it shows. -->
+    <Style Selector="Button.primary:focus-visible /template/ Border#FocusRing"><Setter Property="BorderBrush" Value="{StaticResource Text}" /></Style>
     <Style Selector="Button.primary:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BorderBrush" Value="{StaticResource Text}" />
       <Setter Property="Background" Value="{StaticResource AccentHover}" />
     </Style>
+    <!-- Buttons that draw their own focus look (game and device tiles, Couch mode, Mapping's controller): no ring. -->
+    <Style Selector="Button.hometile /template/ Border#FocusRing, Button.device /template/ Border#FocusRing, Button.capture /template/ Border#FocusRing,
+                     Button.tile-game /template/ Border#FocusRing, Button.game /template/ Border#FocusRing, Button.slot /template/ Border#FocusRing,
+                     Button.ctile /template/ Border#FocusRing, Button.cbig /template/ Border#FocusRing">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- Profile cards: border 1.5 -> 2.5, padding 16 -> 15, same size. -->
     <Style Selector="RadioButton.profile:focus-visible /template/ Border#card">
       <Setter Property="BorderBrush" Value="{StaticResource Text}" />
-      <Setter Property="BorderThickness" Value="2.5" />
+      <Setter Property="BorderThickness" Value="2.5" /><Setter Property="Padding" Value="15" />
     </Style>
+    <!-- Sidebar: border 0 -> 2, padding 12,10 -> 10,8, same size. -->
     <Style Selector="ListBox.nav ListBoxItem:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderThickness" Value="2" /><Setter Property="Padding" Value="10,8" />
     </Style>
+    <!-- ComboBox: Border#Background is a layer behind the content, so its thickness doesn't move anything. -->
     <Style Selector="ComboBox:focus-visible /template/ Border#Background">
       <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
       <Setter Property="BorderThickness" Value="2.5" />
     </Style>
+    <!-- ToggleSwitch: the track has a fixed size. -->
     <Style Selector="ToggleSwitch:focus-visible /template/ Border#OuterBorder">
       <Setter Property="BorderBrush" Value="{StaticResource Text}" />
       <Setter Property="BorderThickness" Value="2.5" />
@@ -358,10 +400,6 @@
     </Style>
     <Style Selector="Slider:focus-visible">
       <Setter Property="Background" Value="{StaticResource Surface3}" />
-    </Style>
-    <Style Selector="Expander:focus-within /template/ ToggleButton#ExpanderHeader:focus-visible">
-      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-      <Setter Property="BorderThickness" Value="2" />
     </Style>
 
     <Style Selector="c|Sparkline"><Setter Property="Height" Value="34" /></Style>

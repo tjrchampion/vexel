@@ -37,7 +37,11 @@ public sealed partial class HomeTileViewModel : ObservableObject
     public string SubText => HasStatus && !Ready ? Status! : Game.Source == GameSourceKind.XboxCloud ? "Xbox Cloud Gaming" : Game.DeviceName;
 
     /// <summary>Art for a tile: wide art fills it; tall box art sits in the middle over a dimmed copy of itself.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasArt))] public partial Bitmap? Art { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasArt), nameof(ArtPending), nameof(ShowIcon))] public partial Bitmap? Art { get; set; }
+    /// <summary>A preview game whose art is still on its way: the tile pulses (a skeleton) instead of showing an icon.</summary>
+    public bool ArtPending => Game.Preview && Art is null;
+    /// <summary>No art, and none coming: the source's icon.</summary>
+    public bool ShowIcon => Art is null && !Game.Preview;
     [ObservableProperty] public partial bool ArtIsTall { get; set; }
     public bool HasArt => Art is not null;
     [ObservableProperty] public partial bool IsFeatured { get; set; }
@@ -67,6 +71,9 @@ public sealed class HomeRowViewModel(string title, string icon, GameSourceKind k
     public string Title { get; } = title;
     public string Icon { get; } = icon;
     public GameSourceKind Kind { get; } = kind;
+    /// <summary>The cloud games you've played (couch mode shows the whole cloud library in its own row instead); not the
+    /// preview's rows ("New in Xbox Cloud Gaming", genres), which it shows like any other.</summary>
+    public bool IsCloud => Kind == GameSourceKind.XboxCloud && Title == "Xbox Cloud Gaming";
     public ObservableCollection<HomeTileViewModel> Tiles { get; } = [];
 }
 
@@ -129,14 +136,21 @@ public sealed partial class HomeViewModel : ObservableObject
     public bool HasGames => _sources.Any(s => s.Games.Count > 0);
     public bool HasDevices => Consoles.Consoles.Count > 0 || _sources.Any(s => s.Kind is GameSourceKind.Pc or GameSourceKind.PlayStation && s.Games.Count > 0);
     /// <summary>Nothing to show yet: the "set up a device" welcome.</summary>
-    public bool IsEmpty => !HasGames && !Consoles.IsLoading;
+    public bool IsEmpty => !HasGames && !Consoles.IsLoading && !LoadingGames;
+    /// <summary>The first list of games is on its way (the public preview's first fetch): "Loading games…", not the empty card.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEmpty), nameof(ShowLoadingGames))] public partial bool LoadingGames { get; set; }
+    public bool ShowLoadingGames => LoadingGames && !HasGames;
     public bool HasFilters => Filters.Count > 2;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNoMatches))] public partial bool Filtering { get; set; }
     public bool HasNoMatches => Filtering && JumpBackIn.Count == 0 && Rows.Count == 0;
 
     // ---- Banner ------------------------------------------------------------------------------------------------
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHero))] public partial HomeTileViewModel? Hero { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHero), nameof(HeroPlayText))] public partial HomeTileViewModel? Hero { get; set; }
+    /// <summary>The banner's button: "Play", or "Sign in to play" when the game needs an Xbox account that isn't connected.</summary>
+    public string HeroPlayText => Hero is { } h && NeedsSignIn?.Invoke(h) == true ? "Sign in to play" : "Play";
+    /// <summary>The sign-in changed: the banner's button may need different words.</summary>
+    public void SignInChanged() => OnPropertyChanged(nameof(HeroPlayText));
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHeroArt))] public partial Bitmap? HeroArt { get; set; }
     public bool HasHero => Hero is not null;
     public bool HasHeroArt => HeroArt is not null;
@@ -197,13 +211,25 @@ public sealed partial class HomeViewModel : ObservableObject
     private async Task Play(HomeTileViewModel? t)
     {
         if (t is null) return;
+        // An Xbox or cloud game with no Xbox account connected (the public preview, or what an expired sign-in left):
+        // sign in first rather than start a stream that can't connect.
+        if (NeedsSignIn?.Invoke(t) == true) { SignInRequested?.Invoke(); return; }
         _history.Played(t.Key);
         try { await t.Game.Play(); }
-        catch (Exception ex) { Console.Error.WriteLine($"Home: couldn't start {t.Title}: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            Services.StreamLauncher.Trace($"App: Home couldn't start {t.Title}: {ex}");
+            Consoles.Say($"Couldn't start {t.Title}: {ex.Message}");
+        }
         QueueRebuild();
     }
 
     private bool CanPlay(HomeTileViewModel? t) => !Stream.IsRunning;
+
+    /// <summary>Set by the shell: this game can't play until an account is connected.</summary>
+    public Func<HomeTileViewModel, bool>? NeedsSignIn { get; set; }
+    /// <summary>Playing needs a sign-in: the shell opens the phone sign-in.</summary>
+    public event Action? SignInRequested;
 
     [RelayCommand] private void OpenDevices() => DevicesRequested?.Invoke();
     [RelayCommand] private void OpenCloud() => CloudRequested?.Invoke();
@@ -244,12 +270,35 @@ public sealed partial class HomeViewModel : ObservableObject
                 while (q.Count > 0 && !seen.Add(q.Peek().Key)) q.Dequeue();
                 if (q.Count == 0) continue;
                 var g = q.Dequeue();
-                // Installed but never played isn't "jump back in".
-                if (g.LastPlayed is null && g.Source == GameSourceKind.Xbox) continue;
+                // Installed but never played isn't "jump back in", nor is a game from the public preview.
+                if (g.Preview || (g.LastPlayed is null && g.Source == GameSourceKind.Xbox)) continue;
                 picked.Add(g);
                 if (picked.Count >= count) break;
             }
         return picked.Take(count).ToList();
+    }
+
+    /// <summary>
+    /// Every device's games whose title matches (Couch mode's search): played most recently first, then by name. Ignores
+    /// the Home page's own search and filter.
+    /// </summary>
+    public IReadOnlyList<HomeTileViewModel> Find(string query, int max = 40)
+    {
+        string q = query.Trim();
+        if (q.Length == 0) return [];
+        return _sources.SelectMany(s => s.Games)
+            .Where(g => GameLibrary.Matches(g.Title, q))
+            .GroupBy(g => g.Key).Select(x => x.First())
+            .OrderByDescending(g => _history.LastPlayed(g.Key) ?? g.LastPlayed ?? DateTimeOffset.MinValue)
+            .ThenBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase)
+            .Take(max).Select(Tile).ToList();
+    }
+
+    /// <summary>Clears the Home page's search and filter (Couch mode shows its rows, which they would narrow).</summary>
+    public void ShowEverything()
+    {
+        Search = "";
+        if (Filters.FirstOrDefault(f => f.Kind is null) is { IsOn: false } all) SetFilter(all);
     }
 
     private HomeTileViewModel Tile(HomeGame g)
@@ -289,13 +338,16 @@ public sealed partial class HomeViewModel : ObservableObject
         Sync(JumpBackIn, jump.Select(Tile).ToList());
 
         var heroes = jump.Where(g => g.Ready).Take(HeroCount).Select(Tile).ToList();
+        // Nothing played yet (no account connected): the banner shows the public preview's first games instead.
+        if (heroes.Count == 0)
+            heroes = lists.SelectMany(l => l).Where(g => g.Preview && g.HeroPath is not null).Take(HeroCount).Select(Tile).ToList();
         Sync(HeroItems, heroes);
         if (Hero is null || !HeroItems.Contains(Hero)) Feature(HeroItems.FirstOrDefault());
         else if (HeroArt is null) Feature(Hero);
 
         // A row per device: Xbox consoles, the cloud, each PC, each PlayStation (newest played first in each).
         var rows = new List<HomeRowViewModel>();
-        static string RowTitle(HomeGame g) => g.Source switch
+        static string RowTitle(HomeGame g) => g.Row ?? g.Source switch
         {
             GameSourceKind.XboxCloud => "Xbox Cloud Gaming",
             GameSourceKind.PlayStation => "PlayStation",
@@ -318,7 +370,7 @@ public sealed partial class HomeViewModel : ObservableObject
         OnPropertyChanged(nameof(HasJumpBackIn));
         OnPropertyChanged(nameof(HasGames));
         OnPropertyChanged(nameof(HasDevices));
-        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(ShowLoadingGames));
         OnPropertyChanged(nameof(HasFilters));
         OnPropertyChanged(nameof(HasHeroChoice));
         OnPropertyChanged(nameof(HasNoMatches));

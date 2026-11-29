@@ -75,10 +75,31 @@ public static class SecretStore
         var file = new FileSecretStore(Path.Combine(root, "secrets"));
         if (Environment.GetEnvironmentVariable("XSTREAM_SECRETS") is "file") return file;
         string service = ServiceName(root);
-        if (OperatingSystem.IsMacOS()) return new LayeredSecretStore(new KeychainSecretStore(service), file);
-        if (OperatingSystem.IsLinux() && SecretToolStore.Available) return new LayeredSecretStore(new SecretToolStore(service), file);
+        // Mac: "Vexel sign-ins", not "Vexel": 0.7.1's ad-hoc signed builds left items under "Vexel" that builds signed with
+        // Vexel's certificate may neither read nor replace without a prompt (see KeychainSecretStore).
+        if (OperatingSystem.IsMacOS()) return new LayeredSecretStore(new KeychainSecretStore(service + " sign-ins"), file);
+        if (OperatingSystem.IsLinux())
+        {
+            // SteamOS: the private file first. People sign in in Desktop Mode, where KDE's wallet is open, and play in
+            // Game Mode, where it usually isn't running: a sign-in kept in the wallet would vanish there. Saving goes
+            // to the file (and clears any wallet copy); reading falls back to the wallet when it's open, so a sign-in
+            // an older version saved there is still found and moves to the file on the next save.
+            if (IsSteamOS(ReadOsRelease()))
+                return SecretToolStore.Usable ? new LayeredSecretStore(file, new SecretToolStore(service)) : file;
+            // Other desktops: the keyring only when it's running and unlocked (a locked one would prompt); else the file.
+            if (SecretToolStore.Usable) return new LayeredSecretStore(new SecretToolStore(service), file);
+        }
         return file; // Windows: the file is DPAPI-protected (see FileSecretStore)
     }
+
+    private static string ReadOsRelease()
+    {
+        try { return File.Exists("/etc/os-release") ? File.ReadAllText("/etc/os-release") : ""; } catch (Exception) { return ""; }
+    }
+
+    /// <summary>SteamOS (the Steam Deck), from /etc/os-release ("ID=steamos"). Public for tests.</summary>
+    public static bool IsSteamOS(string osRelease) =>
+        osRelease.Split('\n').Any(l => l.Trim() is "ID=steamos" or "ID=\"steamos\"");
 
     /// <summary>
     /// The name items get in the system store: "Vexel" for the usual data folder (~/.xstream), with a short tag for
@@ -129,5 +150,5 @@ public sealed class LayeredSecretStore(ISecretStore primary, ISecretStore fallba
         fallback.Delete(key);
     }
 
-    private void Note(Exception ex) => Console.Error.WriteLine($"Secrets: {primary.Name} unavailable ({ex.Message}); using a private file");
+    private void Note(Exception ex) => Console.Error.WriteLine($"Secrets: {primary.Name} unavailable ({ex.Message}); using {fallback.Name}");
 }

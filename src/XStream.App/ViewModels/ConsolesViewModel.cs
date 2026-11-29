@@ -172,6 +172,8 @@ public sealed partial class ConsolesViewModel : ObservableObject
         {
             var c = Consoles.FirstOrDefault(c => c.ServerId == id);
             if (c is not null && StartStreamCommand.CanExecute(c)) StartStreamCommand.Execute(c);
+            else if (!id.StartsWith(PlayerHost.CloudPrefix))
+                StreamLauncher.Trace($"App: stream again {id}: not started (console found={c is not null}, stream running={Stream.IsRunning}, connection check running={Check.IsRunning})");
         };
         stream.RunningChanged += _ => { SyncCards(); StartStreamCommand.NotifyCanExecuteChanged(); PlayGameCommand.NotifyCanExecuteChanged(); PlayInCloudCommand.NotifyCanExecuteChanged(); CheckConnectionCommand.NotifyCanExecuteChanged(); };
         Consoles.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(ShowYourGames)); OnPropertyChanged(nameof(HasConsoleChoice)); };
@@ -408,7 +410,12 @@ public sealed partial class ConsolesViewModel : ObservableObject
     /// <summary>From the Cloud page: start a game on the console it's installed on, and stream it.</summary>
     public async Task PlayOnConsoleAsync(string serverId, ConsoleGame game)
     {
-        if (Consoles.FirstOrDefault(c => c.ServerId == serverId) is not { } c) return;
+        if (Consoles.FirstOrDefault(c => c.ServerId == serverId) is not { } c)
+        {
+            StreamLauncher.Trace($"App: play {game.Name}: console {serverId} isn't in the list ({Consoles.Count} consoles)");
+            ShowNotice($"Couldn't find the console for {game.Name}. Refresh Devices and try again.", 9000);
+            return;
+        }
         string? art = null;
         try { art = await _art.TileArtAsync(game); } catch { /* the connecting screen has other art */ }
         await PlayOnAsync(c, game.ProductId, game.TitleId, game.Name, art);
@@ -553,7 +560,7 @@ public sealed partial class ConsolesViewModel : ObservableObject
     }
 
     /// <summary>XSTREAM_DEMO_GAMES=1|remote-off|starting|cloud|search:text (testing): sample consoles and games, no network; nothing is started.</summary>
-    public void DemoGames(string mode)
+    public void DemoGames(string mode, IReadOnlyDictionary<string, string>? art = null)
     {
         Consoles.Clear();
         Consoles.Add(new ConsoleItemViewModel(new XboxConsole("Living Room", "F4000ABC0001", "ConnectedStandby", "XboxSeriesX", false, false), true, StartStreamCommand));
@@ -564,13 +571,20 @@ public sealed partial class ConsolesViewModel : ObservableObject
         foreach (var x in Consoles) x.IsGamesTarget = x == c;
         GamesConsole = c;
         OnPropertyChanged(nameof(GamesTitle));
+        if (art is not null)
+        {
+            Consoles[0].ShowGame("1000", art.Keys.First(), art.Values.First(), now: false);
+            Consoles[1].ShowGame("1002", art.Keys.ElementAt(2), art.Values.ElementAt(2), now: true);
+        }
         if (mode == "remote-off")
         {
             GamesStatus = $"To start games from here, turn on remote features on {c.Name}: Settings › Devices & connections › Remote features.";
             return;
         }
-        string[] names = ["Forza Horizon 5", "Halo Infinite", "Starfield", "Sea of Thieves", "Minecraft", "Microsoft Flight Simulator",
-            "Gears 5", "Hi-Fi Rush", "Grounded", "Ori and the Will of the Wisps", "Pentiment", "Psychonauts 2", "Age of Empires II", "Halo MCC"];
+        // With art (couch mode's picture): made-up games with drawn art, so no real game's name or artwork appears.
+        string[] names = art is not null ? [.. art.Keys]
+            : ["Forza Horizon 5", "Halo Infinite", "Starfield", "Sea of Thieves", "Minecraft", "Microsoft Flight Simulator",
+               "Gears 5", "Hi-Fi Rush", "Grounded", "Ori and the Will of the Wisps", "Pentiment", "Psychonauts 2", "Age of Empires II", "Halo MCC"];
         var games = names.Select((n, i) => new ConsoleGame((1000 + i).ToString(), $"9DEMO{i:D7}", n, null, null)).ToList();
         // A sample cloud library too: some of these games are in it, and some recently played ones aren't installed.
         _cloud?.Demo();
@@ -579,6 +593,8 @@ public sealed partial class ConsolesViewModel : ObservableObject
         if (mode == "cloud") Filter = LibraryFilter.Cloud;
         if (mode.StartsWith("search:")) Search = mode["search:".Length..];
         FillGames(c, games);
+        if (art is not null)
+            foreach (var tile in Games) if (art.TryGetValue(tile.Name, out var path)) _ = tile.LoadAsync(path);
         if (mode == "starting") Stream.Demo("starting", c.ServerId, c.Name);
     }
 
@@ -604,7 +620,7 @@ public sealed partial class ConsolesViewModel : ObservableObject
     /// </summary>
     public async Task PlayOnAsync(ConsoleItemViewModel c, string productId, string titleId, string name, string? artPath = null)
     {
-        if (Stream.IsRunning) return;
+        if (Stream.IsRunning) { StreamLauncher.Trace($"App: play {name}: not started, a stream is marked as running"); return; }
         _settings.Update(s => s with { LastServerId = c.ServerId });
         var art = _art.StartingWith(titleId);
         if (artPath is not null && art.FirstOrDefault()?.Path != artPath) art = [new GameArt(name, artPath, titleId), .. art.Where(a => a.Path != artPath)];

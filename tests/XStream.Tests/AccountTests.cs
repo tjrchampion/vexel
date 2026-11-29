@@ -266,6 +266,57 @@ static class AccountTests
             finally { k.Delete("probe"); }
             Eq(null, k.Get("probe"));
         }),
+        ("Secret store: an item another program saved reads as missing without a Keychain prompt; saving it goes to the private file", () =>
+        {
+            if (!OperatingSystem.IsMacOS()) return;
+            string service = "Vexel test " + Guid.NewGuid().ToString("N")[..8];
+            // Saved by macOS's own `security` tool, so only that tool may read it without asking (like a sign-in saved by
+            // a Vexel build with another signature).
+            var add = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/bin/security",
+                ["add-generic-password", "-s", service, "-a", "probe", "-w", "from another app"]) { RedirectStandardError = true })!;
+            add.WaitForExit();
+            Eq(0, add.ExitCode, "security add-generic-password");
+            var k = new KeychainSecretStore(service);
+            var layered = new LayeredSecretStore(k, new FileSecretStore(Path.Combine(TempRoot(), "secrets")));
+            try
+            {
+                var read = Task.Run(() => k.Get("probe"));
+                True(read.Wait(TimeSpan.FromSeconds(10)), "no prompt waiting for an answer");
+                Eq(null, read.Result, "another program's item counts as missing");
+                var save = Task.Run(() => layered.Set("probe", "ours"));
+                True(save.Wait(TimeSpan.FromSeconds(10)), "saving doesn't wait on a prompt either");
+                Eq("ours", layered.Get("probe"), "saved (to the private file, as macOS keeps the other item)");
+                layered.Delete("probe");
+                Eq(null, layered.Get("probe"), "and deleted again without an error");
+            }
+            finally
+            {
+                System.Diagnostics.Process.Start("/usr/bin/security", ["delete-generic-password", "-s", service, "-a", "probe"])!.WaitForExit();
+            }
+        }),
+        ("Secret store: Linux uses the keyring only when it's unlocked (a locked one would prompt)", () =>
+        {
+            True(SecretToolStore.IsUnlocked("b false\n"), "unlocked");
+            True(!SecretToolStore.IsUnlocked("b true\n"), "locked: use the private file");
+            True(!SecretToolStore.IsUnlocked(""), "no answer (no keyring running): use the private file");
+            True(!SecretToolStore.IsUnlocked("Failed to get property Locked: The name is not activatable"), "not running");
+        }),
+        ("Secret store: on a Steam Deck the private file comes first, so a sign-in survives Desktop Mode to Game Mode", () =>
+        {
+            True(SecretStore.IsSteamOS("NAME=\"SteamOS\"\nID=steamos\nID_LIKE=arch\n"), "SteamOS");
+            True(SecretStore.IsSteamOS("ID=\"steamos\"\n"), "quoted");
+            True(!SecretStore.IsSteamOS("NAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\n"), "Ubuntu");
+            True(!SecretStore.IsSteamOS("ID=arch\nID_LIKE=steamos\n"), "only like it");
+            // File first, wallet behind it: an old wallet copy is found, and the next save moves it to the file.
+            var file = new FileSecretStore(Path.Combine(TempRoot(), "secrets"));
+            var wallet = new FileSecretStore(Path.Combine(TempRoot(), "wallet"));
+            wallet.Set("xbox-tokens", "saved by 0.7.1");
+            var deck = new LayeredSecretStore(file, wallet);
+            Eq("saved by 0.7.1", deck.Get("xbox-tokens"), "found in the wallet");
+            deck.Set("xbox-tokens", "refreshed");
+            Eq("refreshed", file.Get("xbox-tokens"), "now in the file");
+            Eq(null, wallet.Get("xbox-tokens"), "and gone from the wallet");
+        }),
         ("Secret store: a locked system store falls back to the private file", () =>
         {
             var file = new FileSecretStore(Path.Combine(TempRoot(), "secrets"));

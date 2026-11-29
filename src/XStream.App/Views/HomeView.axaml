@@ -21,6 +21,24 @@
                      Button.hometile:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.hometile:focus /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
     </Style>
+    <!-- Skeleton: grey shapes where the games will be, pulsing gently while they load -->
+    <Style Selector="Border.skel">
+      <Setter Property="Background" Value="{StaticResource Surface2}" /><Setter Property="CornerRadius" Value="10" />
+      <Style.Animations>
+        <Animation Duration="0:0:1.4" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.45" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Border.cover.pending">
+      <Style.Animations>
+        <Animation Duration="0:0:1.4" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.5" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
     <Style Selector="Button.hometile:disabled"><Setter Property="Opacity" Value="0.55" /></Style>
     <Style Selector="Border.cover">
       <Setter Property="CornerRadius" Value="14" /><Setter Property="ClipToBounds" Value="True" /><Setter Property="Background" Value="{StaticResource Surface2}" />
@@ -110,10 +128,10 @@
         <StackPanel Spacing="8">
           <c:AspectBox Ratio="0.5625">
             <Panel>
-              <Border Classes="cover">
+              <Border Classes="cover" Classes.pending="{Binding ArtPending}">
                 <Panel>
                   <PathIcon Data="{Binding SourceIcon, Converter={x:Static vm:HomeIcons.ToGeometry}}" Width="34" Height="34"
-                            Foreground="{StaticResource Faint}" IsVisible="{Binding !HasArt}" />
+                            Foreground="{StaticResource Faint}" IsVisible="{Binding ShowIcon}" />
                   <Image Source="{Binding Art}" Stretch="UniformToFill" IsVisible="{Binding HasArt}" Opacity="{Binding ArtIsTall, Converter={x:Static vm:HomeIcons.TallFillOpacity}}">
                     <Image.Effect><BlurEffect Radius="{Binding ArtIsTall, Converter={x:Static vm:HomeIcons.TallBlur}}" /></Image.Effect>
                   </Image>
@@ -165,6 +183,15 @@
     <StackPanel>
       <!-- Banner: the game you played last (moves through the last few), whichever device it's on -->
       <Panel>
+        <!-- Skeleton banner while the first games load -->
+        <Panel Height="540" IsVisible="{Binding ShowLoadingGames}">
+          <Border Classes="skel" CornerRadius="0" />
+          <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="36,0,36,44" Spacing="14">
+            <Border Classes="skel" HorizontalAlignment="Left" Width="110" Height="22" CornerRadius="11" Background="{StaticResource Surface3}" />
+            <Border Classes="skel" HorizontalAlignment="Left" Width="420" Height="52" Background="{StaticResource Surface3}" />
+            <Border Classes="skel" HorizontalAlignment="Left" Width="150" Height="46" Background="{StaticResource Surface3}" Margin="0,8,0,0" />
+          </StackPanel>
+        </Panel>
         <Panel Height="540" IsVisible="{Binding HasHero}" PointerEntered="OnHeroEnter" PointerExited="OnHeroLeave">
           <Panel.Background><SolidColorBrush Color="#0C0E12" /></Panel.Background>
           <Image Classes="hero-art" Source="{Binding HeroArt}" Stretch="UniformToFill"
@@ -201,7 +228,7 @@
               <Button Classes="primary focus-first" Padding="30,13" Command="{Binding PlayHeroCommand}" IsVisible="{Binding !Stream.IsRunning}">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <PathIcon Data="{StaticResource Icon.Play}" Width="16" Height="16" />
-                  <TextBlock Text="Play" FontSize="16" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding HeroPlayText}" FontSize="16" FontWeight="SemiBold" />
                 </StackPanel>
               </Button>
             </StackPanel>
@@ -349,6 +376,24 @@
         </StackPanel>
 
         <!-- Nothing yet -->
+        <!-- The first list of games is on its way (signed out, first launch: the public cloud catalogue) -->
+        <StackPanel IsVisible="{Binding ShowLoadingGames}" Spacing="40" ClipToBounds="True">
+          <StackPanel Spacing="16">
+            <Border Classes="skel" Width="240" Height="24" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Spacing="20">
+              <Border Classes="skel" Width="360" Height="202" CornerRadius="14" /><Border Classes="skel" Width="360" Height="202" CornerRadius="14" />
+              <Border Classes="skel" Width="360" Height="202" CornerRadius="14" /><Border Classes="skel" Width="360" Height="202" CornerRadius="14" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Spacing="16">
+            <Border Classes="skel" Width="180" Height="24" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Spacing="18">
+              <Border Classes="skel" Width="250" Height="141" CornerRadius="14" /><Border Classes="skel" Width="250" Height="141" CornerRadius="14" />
+              <Border Classes="skel" Width="250" Height="141" CornerRadius="14" /><Border Classes="skel" Width="250" Height="141" CornerRadius="14" />
+              <Border Classes="skel" Width="250" Height="141" CornerRadius="14" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
         <Border Classes="card" Padding="40" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" MaxWidth="560" Margin="0,80,0,0">
           <StackPanel Spacing="12" HorizontalAlignment="Center">
             <PathIcon Data="{StaticResource Icon.Devices}" Width="40" Height="40" Foreground="{StaticResource Accent}" />

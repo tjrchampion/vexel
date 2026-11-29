@@ -23,6 +23,7 @@ public partial class CouchView : UserControl
     {
         InitializeComponent();
         Rows.AddHandler(GotFocusEvent, OnTileFocused, RoutingStrategies.Bubble);
+        AddHandler(TextInputEvent, OnTextInput, RoutingStrategies.Tunnel);
         Rows.AddHandler(ContextRequestedEvent, OnContextRequested, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
     }
@@ -30,9 +31,19 @@ public partial class CouchView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_vm is not null) _vm.RowJumpRequested -= JumpRow;
+        if (_vm is not null)
+        {
+            _vm.RowJumpRequested -= JumpRow;
+            _vm.Home.JumpBackIn.CollectionChanged -= OnJumpBackInChanged;
+            _vm.Home.Rows.CollectionChanged -= OnJumpBackInChanged;
+        }
         _vm = DataContext as CouchViewModel;
-        if (_vm is not null) _vm.RowJumpRequested += JumpRow;
+        if (_vm is not null)
+        {
+            _vm.RowJumpRequested += JumpRow;
+            _vm.Home.JumpBackIn.CollectionChanged += OnJumpBackInChanged;
+            _vm.Home.Rows.CollectionChanged += OnJumpBackInChanged; // signed out there's no "Jump back in": the first row
+        }
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -49,10 +60,82 @@ public partial class CouchView : UserControl
     /// <summary>The tile with focus becomes the one the controller returns to (GamepadNavigator looks for "focus-first").</summary>
     private void OnTileFocused(object? sender, GotFocusEventArgs e)
     {
-        if (e.Source is not Button { } b || !b.Classes.Contains("ctile") || b == _last) return;
+        if (e.Source is not Button { } b || !b.Classes.Contains("ctile")) return;
+        if (_last is not null && b != _last && !_placing) _moved = true;
+        ShowBackdrop(ArtOf(b.DataContext));
+        WatchArt(b.DataContext);
+        _vm?.Spot(b.DataContext);
+        // A focused tile grows (and glows): scroll it into view with room around it, after the navigator's own scroll.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => b.BringIntoView(new Rect(b.Bounds.Size).Inflate(new Thickness(0, 56))),
+            Avalonia.Threading.DispatcherPriority.Loaded);
+        if (b == _last) return;
         _last?.Classes.Remove("focus-first");
         b.Classes.Add("focus-first");
         _last = b;
+    }
+
+    /// <summary>
+    /// "Jump back in" fills a moment after couch mode opens, when the controller has already landed in whichever row was
+    /// there first (the cloud, your consoles), and the rows above push it down the page. Until you've moved, start on
+    /// your most recent game instead (or, signed out, the first game in the first row).
+    /// </summary>
+    private void OnJumpBackInChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_vm is not { ShowCouch: true, HasOverlay: false } || (_vm.Home.JumpBackIn.Count == 0 && _vm.Home.Rows.Count == 0)) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_moved) return;
+            // The first row on screen is "Jump back in"; its first tile is the game you played last.
+            var row = Rows.GetVisualDescendants().OfType<ItemsControl>().FirstOrDefault(r => r.Classes.Contains("crow") && r.IsEffectivelyVisible);
+            var first = row?.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("ctile") && b.IsEffectivelyVisible);
+            if (first is null) return;
+            _placing = true;
+            try { first.Focus(NavigationMethod.Directional); } finally { _placing = false; }
+            Rows.Offset = default;
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>The controller or keyboard has moved focus since couch mode opened (not us placing it).</summary>
+    private bool _moved, _placing;
+
+    /// <summary>A tile's picture for the backdrop: the console's game, the game's art, the cloud game's poster.</summary>
+    private static Avalonia.Media.IImage? ArtOf(object? item) => item switch
+    {
+        ConsoleItemViewModel c => c.GameArt,
+        ViewModels.Home.HomeTileViewModel t => t.Art,
+        RecentGameViewModel g => g.Art,
+        CloudGameViewModel t => t.Poster,
+        _ => null,
+    };
+
+    private System.ComponentModel.INotifyPropertyChanged? _watched;
+
+    /// <summary>The focused tile's art may still be downloading: show it in the backdrop when it arrives.</summary>
+    private void WatchArt(object? item)
+    {
+        if (_watched is not null) _watched.PropertyChanged -= OnWatchedChanged;
+        _watched = item as System.ComponentModel.INotifyPropertyChanged;
+        if (_watched is not null) _watched.PropertyChanged += OnWatchedChanged;
+    }
+
+    private void OnWatchedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is "Art" or "GameArt" or "Poster" && sender == _watched)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (sender == _watched) ShowBackdrop(ArtOf(sender)); });
+    }
+
+    private bool _backAFront;
+    private Avalonia.Media.IImage? _backdrop;
+
+    /// <summary>Crossfades the backdrop to a picture (or away, for a tile without one, so the old game doesn't linger).</summary>
+    private void ShowBackdrop(Avalonia.Media.IImage? art)
+    {
+        if (ReferenceEquals(art, _backdrop)) return;
+        _backdrop = art;
+        var (front, back) = _backAFront ? (BackB, BackA) : (BackA, BackB);
+        _backAFront = !_backAFront;
+        if (art is not null) { front.Source = art; front.Opacity = 1; }
+        back.Opacity = 0;
     }
 
     /// <summary>Right-click (or the menu key) on a tile: its options, as X does on a controller.</summary>
@@ -64,9 +147,22 @@ public partial class CouchView : UserControl
         e.Handled = true;
     }
 
+    /// <summary>A real keyboard types into the search too.</summary>
+    private void OnTextInput(object? sender, TextInputEventArgs e)
+    {
+        if (_vm is not { SearchOpen: true } || string.IsNullOrEmpty(e.Text)) return;
+        foreach (char ch in e.Text) if (ch == ' ') _vm.Space(); else if (!char.IsControl(ch)) _vm.TypeCommand.Execute(ch.ToString());
+        e.Handled = true;
+    }
+
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (_vm is null || !_vm.ShowCouch) return;
+        if (_vm.SearchOpen)
+        {
+            if (e.Key == Key.Back) { _vm.Backspace(); e.Handled = true; }
+            return; // letters arrive as text input; arrows, Enter and Escape navigate as usual
+        }
         // Keyboard: X for options (like the controller), F1 / the menu key for the menu.
         if (e.Key == Key.X && !_vm.HasOverlay && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Control { DataContext: { } item })
         { _vm.ShowOptions(item); e.Handled = true; }
@@ -78,7 +174,8 @@ public partial class CouchView : UserControl
     /// <summary>LB / RB: to the row above or below (its first tile, or the one you were on in it).</summary>
     private void JumpRow(int delta)
     {
-        ItemsControl[] rows = [ConsoleRow, GameRow, CloudRow, FriendRow];
+        // Every row on screen, top to bottom ("crow": jump back in, each device's games, cloud, consoles, friends).
+        var rows = Rows.GetVisualDescendants().OfType<ItemsControl>().Where(r => r.Classes.Contains("crow") && r.IsEffectivelyVisible).ToArray();
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
         int at = Array.FindIndex(rows, r => focused is not null && (focused == r || focused.GetVisualAncestors().Contains(r)));
         if (at < 0) at = delta > 0 ? -1 : rows.Length;

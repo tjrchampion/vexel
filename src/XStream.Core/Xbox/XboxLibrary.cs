@@ -114,14 +114,63 @@ public static class XboxLibrary
     public static async Task<IReadOnlyList<CloudGame>> ResolveCloudGamesAsync(HttpClient http, IReadOnlyList<CloudTitle> titles,
         string locale, CancellationToken ct = default)
     {
-        string market = locale.Contains('-') ? locale[(locale.IndexOf('-') + 1)..].ToUpperInvariant() : "US";
-        var info = new Dictionary<string, JsonNode>(StringComparer.OrdinalIgnoreCase);
         // Only the games this account can play need names and art (Game Pass sees ~3,000 titles, most not playable).
         var ids = titles.Where(t => t.Entitled).Select(t => t.ProductId).Where(p => p.Length > 0).Distinct().ToList();
-        // Small batches, a few at a time, one retry each: the catalogue's CDN times out on big requests now and then.
-        // Names and art are nice-to-have: a batch that still fails keeps those titles' ids as names.
+        var info = await FetchProductsAsync(http, ids, locale, ct);
+        return MergeCloudGames(titles, info);
+    }
+
+    /// <summary>The public Game Pass list of every console game ("All games"), which xbox.com uses without a sign-in.</summary>
+    public const string AllGamesList = "29a81209-df6f-41fd-a528-2ae6b91f719c";
+
+    /// <summary>
+    /// The games anyone can see in Xbox Cloud Gaming, with names and art, no sign-in needed (Home's preview for people
+    /// who haven't connected an Xbox account): the public "All games" list, keeping the ones the catalogue marks as
+    /// streamable (an xCloud title id). Not "entitled": playing still needs a sign-in and Game Pass.
+    /// </summary>
+    /// <param name="partial">Called (from any thread) with the games found so far as each batch arrives: a cold
+    /// catalogue takes 10-20 s in all, so the first rows can show long before the last.</param>
+    public static async Task<IReadOnlyList<CloudGame>> GetPublicCloudGamesAsync(HttpClient http, string locale,
+        Action<IReadOnlyList<CloudGame>>? partial = null, CancellationToken ct = default)
+    {
+        string market = Market(locale);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(20));
+        var list = await XboxAuth.ReadJson(await http.GetAsync(
+            $"https://catalog.gamepass.com/sigls/v2?id={AllGamesList}&language={locale}&market={market}", cts.Token), cts.Token);
+        var ids = ParseList(list);
+        var info = await FetchProductsAsync(http, ids, locale, ct, parallel: 8,
+            batchDone: partial is null ? null : so => partial(PublicCloudGames(ids, so)));
+        return PublicCloudGames(ids, info);
+    }
+
+    /// <summary>Product ids from a Game Pass list (its first entry describes the list). Public for tests.</summary>
+    public static IReadOnlyList<string> ParseList(JsonNode? list) =>
+        (list as JsonArray)?.Select(n => n?["id"]?.GetValue<string>()).Where(id => !string.IsNullOrEmpty(id)).Select(id => id!).ToList() ?? [];
+
+    /// <summary>The products the catalogue marks as streamable, in the list's order. Public for tests.</summary>
+    public static IReadOnlyList<CloudGame> PublicCloudGames(IReadOnlyList<string> ids, IReadOnlyDictionary<string, JsonNode> info)
+    {
+        var titles = ids.Where(id => info.TryGetValue(id, out var p) && p["XCloudTitleId"]?.GetValue<string>() is { Length: > 0 })
+            .Select(id => new CloudTitle(info[id]["XCloudTitleId"]!.GetValue<string>(), id, Entitled: false, FreeToPlay: false))
+            .ToList();
+        return MergeCloudGames(titles, info);
+    }
+
+    private static string Market(string locale) => locale.Contains('-') ? locale[(locale.IndexOf('-') + 1)..].ToUpperInvariant() : "US";
+
+    /// <summary>
+    /// Catalogue entries (names, art, genres, release dates, streamability) by product id. Small batches, a few at a
+    /// time, one retry each: the catalogue's CDN times out on big requests now and then. Names and art are nice-to-have:
+    /// a batch that still fails is left out.
+    /// </summary>
+    private static async Task<Dictionary<string, JsonNode>> FetchProductsAsync(HttpClient http, IReadOnlyList<string> ids, string locale,
+        CancellationToken ct, int parallel = 4, Action<IReadOnlyDictionary<string, JsonNode>>? batchDone = null)
+    {
+        string market = Market(locale);
+        var info = new Dictionary<string, JsonNode>(StringComparer.OrdinalIgnoreCase);
         const int batch = 25;
-        using var gate = new SemaphoreSlim(4);
+        using var gate = new SemaphoreSlim(parallel);
         var tasks = Enumerable.Range(0, (ids.Count + batch - 1) / batch).Select(async n =>
         {
             var chunk = ids.Skip(n * batch).Take(batch).ToList();
@@ -146,6 +195,12 @@ public static class XboxLibrary
                         var j = await XboxAuth.ReadJson(await http.SendAsync(req, cts.Token), cts.Token);
                         if (j["Products"] is JsonObject products)
                             lock (info) foreach (var (pid, node) in products) if (node is not null) info[pid] = node.DeepClone();
+                        if (batchDone is not null)
+                        {
+                            Dictionary<string, JsonNode> soFar;
+                            lock (info) soFar = new(info, StringComparer.OrdinalIgnoreCase);
+                            batchDone(soFar);
+                        }
                         return;
                     }
                     catch (Exception ex) when (!ct.IsCancellationRequested && ex is XboxApiException or HttpRequestException or TaskCanceledException)
@@ -157,7 +212,7 @@ public static class XboxLibrary
             finally { gate.Release(); }
         });
         await Task.WhenAll(tasks);
-        return MergeCloudGames(titles, info);
+        return info;
     }
 
     public static IReadOnlyList<CloudGame> MergeCloudGames(IReadOnlyList<CloudTitle> titles, IReadOnlyDictionary<string, JsonNode> info)

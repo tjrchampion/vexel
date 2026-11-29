@@ -49,9 +49,26 @@ If none is set, the service shows **Not set up in this build**.
 
 Everything secret goes through one store (`src/XStream.Core/Security`):
 
-- **macOS**: the login Keychain, as generic passwords with the service "Vexel" (Security.framework).
-- **Windows**: files in `~/.xstream/secrets`, encrypted with DPAPI for your Windows account.
-- **Linux**: the keyring through `secret-tool` (libsecret) when it's installed, else owner-only files in `~/.xstream/secrets`.
+- **macOS**: the login Keychain, as generic passwords with the service "Vexel sign-ins" (Security.framework). The
+  Keychain lets the app that saved an item read it without asking, and "the app" is its code signature, so builds are
+  signed with Vexel's own certificate (docs/RELEASING.md) and every update can read what the last one saved.
+- **Windows**: files in `~/.xstream/secrets`, encrypted with DPAPI for your Windows account (tied to the account, not
+  the app, so updates read them too).
+- **Linux**: the keyring through `secret-tool` (libsecret) when it's installed, running and unlocked; else owner-only
+  files in `~/.xstream/secrets`.
+- **Steam Deck (SteamOS)**: the owner-only files first. You might sign in in Desktop Mode, where KDE's wallet is open,
+  and play in Game Mode, where it usually isn't running, so a sign-in kept in the wallet would disappear there. A
+  sign-in an older version saved in the wallet is still read while the wallet is open, and moves to the file the next
+  time it's saved.
+
+**No prompts, on any system.** Vexel never makes the system ask for a password to reach its own sign-in:
+
+- macOS: Keychain prompts are switched off; an item another build saved reads as missing (sign in again) and saving
+  it goes to the private file, since macOS won't let us replace it.
+- Windows: DPAPI is called with its "no UI" flag.
+- Linux: a locked keyring, or a KDE wallet nobody has set up, would open an unlock or setup dialog (unseen in the
+  Steam Deck's Game Mode), so the keyring is used only when D-Bus says it's already unlocked (checked without
+  starting it); otherwise the private file.
 
 A data folder other than `~/.xstream` (`XSTREAM_HOME`) gets its own Keychain/keyring name, so a test folder never
 touches your real sign-in. `XSTREAM_SECRETS=file` forces the private-file store.

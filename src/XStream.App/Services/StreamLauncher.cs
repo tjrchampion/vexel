@@ -25,7 +25,8 @@ public sealed class StreamLauncher
     // fails before the session's log opens leaves nothing else behind. logs/launcher.log, trimmed at 2 MB.
     private static readonly object LogGate = new();
     private static readonly string LogPath = Path.Combine(XStream.Core.Config.AppPaths.Logs, "launcher.log");
-    private static void Trace(string m)
+    /// <summary>Adds a line to logs/launcher.log (the app side of starting streams uses it too).</summary>
+    public static void Trace(string m)
     {
         lock (LogGate)
         {
@@ -38,6 +39,8 @@ public sealed class StreamLauncher
         }
     }
     private static string Id(Process? p) { try { return p is null ? "none" : $"pid {p.Id}"; } catch { return "?"; } }
+    /// <summary>A process's state for the log, never throwing (HasExited can, for a process object in a bad state).</summary>
+    private static string State(Process? p) { if (p is null) return "-"; try { return p.HasExited ? "exited" : "alive"; } catch (Exception e) { return "unknown (" + e.GetType().Name + ")"; } }
 
     public event Action<PlayerStage, string>? StageChanged;
     public event Action<LiveStats>? Stats;
@@ -124,7 +127,7 @@ public sealed class StreamLauncher
 
     public void Start(string serverId, string consoleName)
     {
-        Trace($"Start {consoleName}: current {Id(_proc)} running={Running}, standby {Id(_standby)} ready={_standbyReady} exited={(_standby is { } sb ? sb.HasExited.ToString() : "-")}");
+        Trace($"Start {consoleName}: current {Id(_proc)} {State(_proc)}, standby {Id(_standby)} {State(_standby)} ready={_standbyReady}");
         if (Running) throw new InvalidOperationException("A stream is already running.");
         _stopRequested = false;
         string place = Placement?.Invoke()?.ToString() ?? "";

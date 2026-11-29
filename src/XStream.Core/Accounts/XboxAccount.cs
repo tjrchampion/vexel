@@ -67,7 +67,14 @@ public sealed class XboxAccount : IAccountProvider
         }
     }
 
-    public void Disconnect() => _store.SignOut();
+    /// <summary>You chose Disconnect (not a sign-in that's gone missing or expired): what was fetched with it goes too.</summary>
+    public event Action? Disconnected;
+
+    public void Disconnect()
+    {
+        _store.SignOut();
+        Disconnected?.Invoke();
+    }
 
     public async Task RefreshAsync(CancellationToken ct = default)
     {

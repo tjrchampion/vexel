@@ -159,6 +159,11 @@ public sealed class XboxService : IDisposable
     /// <summary>Downloads a URL's bytes (game art).</summary>
     public Task<byte[]> DownloadAsync(string url, CancellationToken ct) => _http.GetByteArrayAsync(url, ct);
 
+    /// <summary>The games anyone can see in Xbox Cloud Gaming (public catalogue, no sign-in): Home's preview.</summary>
+    public Task<IReadOnlyList<XStream.Core.Xbox.CloudGame>> GetPublicCloudGamesAsync(string locale,
+        Action<IReadOnlyList<XStream.Core.Xbox.CloudGame>>? partial = null, CancellationToken ct = default) =>
+        XStream.Core.Xbox.XboxLibrary.GetPublicCloudGamesAsync(_http, locale, partial, ct);
+
     public void SignOut() { _controlled = null; _social = null; _messaging = null; Account.Disconnect(); }
 
     public void Dispose() => _http.Dispose();
