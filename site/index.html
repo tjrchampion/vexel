@@ -255,15 +255,18 @@ brew install --cask vexel</div>
         </div>
         <div class="card">
           <h3>Linux and Steam Deck</h3>
-          <a class="btn primary" href="https://github.com/tjrchampion/vexel/releases/latest/download/Vexel-x86_64.AppImage">Download the AppImage</a>
+          <a class="btn primary" href="vexel.flatpakref">Install with Discover</a>
           <ol>
-            <li>On a Steam Deck, download in Desktop Mode.</li>
-            <li>Make it executable (Properties › Permissions), then open it.</li>
+            <li>On a Steam Deck, open this page in Desktop Mode and click Install.</li>
+            <li>Discover (or GNOME Software) installs Vexel and keeps it up to date.</li>
             <li>Add it to Steam from Vexel's Settings to play from Game Mode.</li>
           </ol>
+          <span class="label">Or in a terminal</span>
+          <div class="cmd"><button class="copy" type="button">Copy</button>flatpak install --user https://tjrchampion.github.io/vexel/vexel.flatpakref</div>
+          <span class="label">Or the <a href="https://github.com/tjrchampion/vexel/releases/latest/download/Vexel-x86_64.AppImage">AppImage</a>: make it executable (Properties › Permissions), then open it.</span>
         </div>
       </div>
-      <p class="fine">Vexel updates itself, and every update is checked against its signature first. All downloads: <a href="https://github.com/tjrchampion/vexel/releases/latest">latest release</a>.</p>
+      <p class="fine">Vexel updates itself (the Linux Flatpak through Discover), and every update is checked against its signature first. All downloads: <a href="https://github.com/tjrchampion/vexel/releases/latest">latest release</a>.</p>
     </div>
   </section>
 
@@ -297,9 +300,9 @@ brew install --cask vexel</div>
     var pick = null;
     if (/Win/i.test(plat) || /Windows/i.test(ua)) pick = ["Vexel-Setup.exe", "Download for Windows", "Windows 10 and 11, x64. Free."];
     else if (/Mac/i.test(plat) || /Macintosh/i.test(ua)) pick = ["Vexel.dmg", "Download for Mac", "Apple Silicon Macs, macOS 13 or later. Free."];
-    else if (/Linux|X11/i.test(plat + ua) && !/Android/i.test(ua)) pick = ["Vexel-x86_64.AppImage", "Download for Linux", "x64 Linux and the Steam Deck. Free."];
+    else if (/Linux|X11/i.test(plat + ua) && !/Android/i.test(ua)) pick = ["vexel.flatpakref", "Install with Discover", "Linux and the Steam Deck (Desktop Mode). Free. Updates through Discover."];
     if (!pick) return;
-    document.getElementById("download").href = base + pick[0];
+    document.getElementById("download").href = /\.flatpakref$/.test(pick[0]) ? pick[0] : base + pick[0];
     document.getElementById("download-label").textContent = pick[1];
     document.getElementById("download-note").textContent = pick[2];
   })();
