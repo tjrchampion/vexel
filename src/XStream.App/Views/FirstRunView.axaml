@@ -76,7 +76,7 @@
             <Button Classes="ghost" Command="{Binding FinishFirstRunCommand}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Skip for now" />
-                <TextBlock Text="(B)" Foreground="{StaticResource Faint}" />
+                <TextBlock Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{StaticResource Faint}" />
               </StackPanel>
             </Button>
             <Button Classes="ghost" Content="Done" Command="{Binding FinishFirstRunCommand}" />

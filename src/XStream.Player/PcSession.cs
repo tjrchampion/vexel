@@ -48,6 +48,8 @@ public sealed class PcSession
     public event Action<string>? Log;
     public event Action<LiveStats>? Stats;
     public event Action? MoreSettingsRequested;
+    /// <summary>"Browse Vexel" in the stream menu: the launcher should come forward (the stream goes to the mini player).</summary>
+    public event Action? BrowseRequested;
     public event Action? ReturnedToGame;
     /// <summary>Raw numbers once a second (the CLI prints them).</summary>
     public event Action<PcStreamStats>? ClientStats;
@@ -64,6 +66,8 @@ public sealed class PcSession
     public void Stop() => _stop.Set();
     /// <summary>The launcher's Settings were closed: back to the game.</summary>
     public void ReturnToGame() => _overlay?.ComeBack();
+    /// <summary>Browsing Vexel: the launcher's controller focus is on (or off) the floating mini player.</summary>
+    public void PipFocus(bool on) => _overlay?.SetPipFocus(on);
     private StreamOverlay? _overlay;
 
     private void SetStage(PlayerStage s, string m) { Stage = s; StageChanged?.Invoke(s, m); }
@@ -149,6 +153,7 @@ public sealed class PcSession
                 window.Click = overlay.OnClick;
                 overlay.DisconnectRequested += Stop;
                 overlay.MoreSettingsRequested += () => MoreSettingsRequested?.Invoke();
+                overlay.BrowseRequested += () => BrowseRequested?.Invoke();
                 overlay.CameBack += () => ReturnedToGame?.Invoke();
                 video = new VideoPipeline(buffer, VideoDecoder.Create(o.HardwareDecode, window.D3D11Device), mailbox, () => client.NowMs);
                 var win = window; var ov = overlay;

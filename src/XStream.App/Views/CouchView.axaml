@@ -81,6 +81,17 @@
       <Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.hint"><Setter Property="FontSize" Value="26" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Margin" Value="14,0,44,0" /></Style>
+    <!-- Spotlight sizes: full on the first row, compact past it (the rows get the room), animated either way -->
+    <Style Selector="Panel.spot">
+      <Setter Property="Height" Value="280" />
+      <Setter Property="Transitions"><Transitions><DoubleTransition Property="Height" Duration="0:0:0.28" Easing="CubicEaseOut" /></Transitions></Setter>
+    </Style>
+    <Style Selector="Panel.spot.compact"><Setter Property="Height" Value="150" /></Style>
+    <Style Selector="Panel.spot TextBlock.spot-title">
+      <Setter Property="FontSize" Value="78" />
+      <Setter Property="Transitions"><Transitions><DoubleTransition Property="FontSize" Duration="0:0:0.28" Easing="CubicEaseOut" /></Transitions></Setter>
+    </Style>
+    <Style Selector="Panel.spot.compact TextBlock.spot-title"><Setter Property="FontSize" Value="52" /></Style>
     <!-- The spotlight's Play: a pill with the A glyph (A on the focused tile does the same) -->
     <Style Selector="Button.cplay">
       <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="{StaticResource OnAccent}" />
@@ -179,16 +190,15 @@
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="36" VerticalAlignment="Center" Margin="0,0,24,0">
             <TextBlock Text="{Binding Clock}" FontSize="40" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <!-- For a mouse; Y on the controller opens the same -->
-            <Button Classes="ghost" Focusable="False" Padding="22,12" Command="{Binding OpenSearchCommand}" VerticalAlignment="Center">
+            <!-- Up from the first row reaches these with a controller; Y and the Menu button are their shortcuts -->
+            <Button Classes="ghost ctop no-default" Padding="22,12" Command="{Binding OpenSearchCommand}" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" Spacing="12">
                 <PathIcon Data="{StaticResource Icon.Search}" Width="26" Height="26" />
                 <TextBlock Text="Search" FontSize="26" />
               </StackPanel>
             </Button>
           </StackPanel>
-          <!-- For a mouse; the controller's Menu button opens the same -->
-          <Button Grid.Column="3" Classes="ghost" Focusable="False" Padding="22,12" Command="{Binding ToggleMenuCommand}" VerticalAlignment="Center">
+          <Button Grid.Column="3" Classes="ghost ctop no-default" Padding="22,12" Command="{Binding ToggleMenuCommand}" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="12">
               <PathIcon Data="{StaticResource Icon.PadMenu}" Width="26" Height="26" />
               <TextBlock Text="Menu" FontSize="26" />
@@ -202,11 +212,11 @@
             <TextBlock Text="{Binding Consoles.Notice}" FontSize="26" Foreground="{StaticResource Accent}" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" Margin="0,0,40,0" />
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-              <Border Classes="glyph"><TextBlock Text="A" Foreground="#3DDC97" /></Border><TextBlock Classes="hint" Text="Select" />
-              <Border Classes="glyph"><TextBlock Text="B" Foreground="#FF6B6B" /></Border><TextBlock Classes="hint" Text="Back" />
-              <Border Classes="glyph"><TextBlock Text="X" Foreground="#6AB0FF" /></Border><TextBlock Classes="hint" Text="Options" />
-              <Border Classes="glyph"><TextBlock Text="Y" Foreground="#F5B841" /></Border><TextBlock Classes="hint" Text="Search" />
-              <Border Classes="glyph"><PathIcon Data="{StaticResource Icon.PadMenu}" Width="22" Height="22" /></Border><TextBlock Classes="hint" Text="Menu" Margin="14,0,0,0" />
+              <Border Classes="glyph"><TextBlock Text="{Binding A, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding AColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Select" />
+              <Border Classes="glyph"><TextBlock Text="{Binding B, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding BColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Back" />
+              <Border Classes="glyph"><TextBlock Text="{Binding X, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding XColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="More" />
+              <Border Classes="glyph"><TextBlock Text="{Binding Y, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding YColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Search" />
+              <Border Classes="glyph"><PathIcon Data="{StaticResource Icon.PadMenu}" Width="22" Height="22" /></Border><TextBlock Classes="hint" Text="{Binding Menu, Source={x:Static vm:PadGlyphs.Current}}" Margin="14,0,0,0" />
             </StackPanel>
           </Grid>
         </Border>
@@ -218,28 +228,37 @@
             <TextBlock Grid.Column="1" FontSize="30" FontWeight="SemiBold" VerticalAlignment="Center">
               <Run Text="Streaming " /><Run Text="{Binding Stream.ConsoleName}" /><Run Text="  ·  " Foreground="{StaticResource Muted}" /><Run Text="{Binding Stream.Elapsed}" Foreground="{StaticResource Muted}" />
             </TextBlock>
-            <Button Grid.Column="2" Classes="cbig" HorizontalAlignment="Right" Command="{Binding Stream.StopCommand}">
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <PathIcon Data="{StaticResource Icon.Stop}" />
-                <TextBlock Text="End stream" />
-              </StackPanel>
-            </Button>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="18" HorizontalAlignment="Right">
+              <!-- Browsing Vexel from the mini player: the way back (Menu does the same) -->
+              <Button Classes="cbig" Command="{Binding Stream.ReturnToGameCommand}" IsVisible="{Binding Stream.IsBrowsing}">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                  <PathIcon Data="{StaticResource Icon.Play}" />
+                  <TextBlock Text="Back to game" />
+                </StackPanel>
+              </Button>
+              <Button Classes="cbig" Command="{Binding Stream.StopCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                  <PathIcon Data="{StaticResource Icon.Stop}" />
+                  <TextBlock Text="End stream" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
           </Grid>
         </Border>
 
-        <!-- Spotlight: the focused item, large (fixed height, so the rows don't jump as it changes) -->
-        <Panel DockPanel.Dock="Top" Height="280" Margin="96,16,96,22">
+        <!-- Spotlight: the focused item, large on the first row; past it, a compact strip (animated) so two whole rows fit -->
+        <Panel DockPanel.Dock="Top" Classes="spot" Classes.compact="{Binding SpotCompact}" Margin="96,16,96,22">
           <StackPanel Spacing="8" VerticalAlignment="Bottom" IsVisible="{Binding HasSpot}">
             <StackPanel Orientation="Horizontal" Spacing="12">
               <PathIcon Data="{Binding SpotIcon, Converter={x:Static app:Conv.Icon}}" Width="26" Height="26" Foreground="{StaticResource Accent}" />
               <TextBlock Text="{Binding SpotSource}" FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource Accent}" />
             </StackPanel>
-            <TextBlock Text="{Binding SpotTitle}" FontSize="78" FontWeight="Bold" LetterSpacing="-1" TextTrimming="CharacterEllipsis" MaxWidth="1500" HorizontalAlignment="Left" />
+            <TextBlock Classes="spot-title" Text="{Binding SpotTitle}" FontWeight="Bold" LetterSpacing="-1" TextTrimming="CharacterEllipsis" MaxWidth="1500" HorizontalAlignment="Left" />
             <TextBlock Text="{Binding SpotLine}" FontSize="28" Foreground="#D9FFFFFF" TextTrimming="CharacterEllipsis" />
-            <Button Classes="cplay" Focusable="False" HorizontalAlignment="Left" Margin="0,14,0,0" Command="{Binding PlaySpotCommand}" IsVisible="{Binding HasSpotAction}">
+            <Button Classes="cplay" Focusable="False" HorizontalAlignment="Left" Margin="0,14,0,0" Command="{Binding PlaySpotCommand}" IsVisible="{Binding ShowSpotPlay}">
               <StackPanel Orientation="Horizontal" Spacing="14">
                 <Border Width="44" Height="44" CornerRadius="22" Background="#26000000">
-                  <TextBlock Text="A" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding A, Source={x:Static vm:PadGlyphs.Current}}" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <TextBlock Text="{Binding SpotAction}" VerticalAlignment="Center" />
               </StackPanel>
@@ -247,7 +266,7 @@
           </StackPanel>
         </Panel>
 
-        <ScrollViewer Name="Rows" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Name="Rows" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False">
           <StackPanel Spacing="18" Margin="0,10,0,40">
 
             <!-- Jump back in: the last games you played, on any device -->
@@ -419,10 +438,10 @@
               </StackPanel>
             </Border>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
-              <Border Classes="glyph"><TextBlock Text="A" Foreground="#3DDC97" /></Border><TextBlock Classes="hint" Text="Type or play" />
-              <Border Classes="glyph"><TextBlock Text="X" Foreground="#6AB0FF" /></Border><TextBlock Classes="hint" Text="Delete" />
-              <Border Classes="glyph"><TextBlock Text="Y" Foreground="#F5B841" /></Border><TextBlock Classes="hint" Text="Space" />
-              <Border Classes="glyph"><TextBlock Text="B" Foreground="#FF6B6B" /></Border><TextBlock Classes="hint" Text="Close" />
+              <Border Classes="glyph"><TextBlock Text="{Binding A, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding AColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Type or play" />
+              <Border Classes="glyph"><TextBlock Text="{Binding X, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding XColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Delete" />
+              <Border Classes="glyph"><TextBlock Text="{Binding Y, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding YColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Space" />
+              <Border Classes="glyph"><TextBlock Text="{Binding B, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding BColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Close" />
             </StackPanel>
             <Grid ColumnDefinitions="Auto,56,*">
               <StackPanel Spacing="12">

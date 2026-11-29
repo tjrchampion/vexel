@@ -31,7 +31,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     {
         Resume, XboxButton, Type,
         Profile, MaxBitrate, Tips,
-        Picture, Clarity, Enhance, ColorFilter, Fullscreen, MiniPlayer, Stats,
+        Picture, Clarity, Enhance, ColorFilter, Fullscreen, MiniPlayer, Browse, Stats,
         Volume, Microphone, Party, Rumble, TriggerRumble, MouseSpeed,
         Screenshot, SaveClip, MoreSettings, Disconnect, TurnOff,
         PlayTogether, VoiceChat, VoiceVolume, GoLive, Achievements, Messages,
@@ -58,6 +58,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         game.AddRange([Item.Party, Item.Screenshot]);
         if (clips) game.Add(Item.SaveClip);
         game.Add(Item.MiniPlayer);
+        game.Add(Item.Browse);
         var sound = new List<Item> { Item.Volume, Item.Microphone, Item.Rumble, Item.TriggerRumble };
         if (together == TogetherMode.Host) sound.InsertRange(2, [Item.VoiceChat, Item.VoiceVolume]); // Play together voice
         if (mouse) sound.Add(Item.MouseSpeed); // keyboard and mouse can play: tune the mouse while playing
@@ -111,6 +112,14 @@ public sealed partial class StreamOverlay : IVideoOverlay
     public event Action<Func<AppSettings, AppSettings>>? SettingsChanged;
     /// <summary>"More settings…": bring the launcher's Settings page forward.</summary>
     public event Action? MoreSettingsRequested;
+    /// <summary>"Browse Vexel": the stream shrinks to the mini player and the launcher comes forward with the controller.</summary>
+    public event Action? BrowseRequested;
+    private bool _pipFocus; // browsing: the launcher's controller focus is on the mini player (A zooms back in)
+    /// <summary>Browsing: the launcher moved the controller's focus onto (or off) this mini player. Any thread.</summary>
+    public void SetPipFocus(bool on) { lock (_gate) { if (_pipFocus == on) return; _pipFocus = on; _dirty = true; } }
+    private bool _swallowChord; // came back from browsing with View + Menu: the game doesn't see them until they're let go
+    private bool _browsing; // away, browsing the launcher (the window is the mini player, not covered by the "Settings" panel)
+    public bool Browsing { get { lock (_gate) return _browsing; } }
     /// <summary>"Xbox button": press the console's Xbox (Home) button (View + Menu opens this menu instead).</summary>
     public event Action? XboxButtonRequested;
     /// <summary>"Take screenshot" (or F12): the session captures the next picture and saves it.</summary>
@@ -174,7 +183,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     public bool Away { get { lock (_gate) return _away; } }
     /// <summary>The menu, typing, the launcher's settings or the reconnect screen has the input (keyboard-and-mouse play pauses).</summary>
     public bool HoldsInput { get { lock (_gate) return _menu || _typing is not null || _away || _reconnecting is not null; } }
-    public bool Visible { get { lock (_gate) return _mini ? _toastUntilMs > 0 || _reconnecting is not null : _typing is not null || _menu || _s.ShowStatsHud || _barUntilMs > 0 || _away || _toastUntilMs > 0 || _reconnecting is not null || MicShown || TalkingShown || LiveShown || MessageToastShown || TouchShown; } }
+    public bool Visible { get { lock (_gate) return _mini ? true /* its light edge */ : _typing is not null || _menu || _s.ShowStatsHud || _barUntilMs > 0 || (_away && !_browsing) || _toastUntilMs > 0 || _reconnecting is not null || MicShown || TalkingShown || LiveShown || MessageToastShown || TouchShown; } }
 
     /// <summary>Show (text) or hide (null) the "Reconnecting…" screen. While it's up, B or a tap on Disconnect ends the stream.</summary>
     public void SetReconnecting(string? detail)
@@ -237,17 +246,30 @@ public sealed partial class StreamOverlay : IVideoOverlay
         }
     }
 
-    /// <summary>The launcher's Settings page is open: hold the controller (console gets nothing) until resumed.</summary>
-    public void GoAway()
+    /// <summary>
+    /// The launcher has the controller (console gets nothing) until resumed: its Settings page is open over the stream, or
+    /// (<paramref name="browse"/>) you're browsing it while the stream plays on in the mini player.
+    /// </summary>
+    public void GoAway(bool browse = false)
     {
-        lock (_gate) { _away = true; _menu = false; _barUntilMs = 0; _dirty = true; }
+        lock (_gate)
+        {
+            _away = true; _browsing = browse; _menu = false; _barUntilMs = 0; _dirty = true;
+            if (browse) _pendingMini = true;
+        }
+        if (browse) ShowToast($"Browsing Vexel. {Btn("View")} + {Btn("Menu")} to come back", 3500);
     }
 
     /// <summary>Back from the launcher: give the controller back to the game and bring the video forward.</summary>
     public void ComeBack()
     {
         bool was;
-        lock (_gate) { was = _away; _away = false; _pendingRaise = true; _dirty = true; }
+        lock (_gate)
+        {
+            was = _away;
+            if (_browsing) _pendingMini = false; // back to the full window
+            _away = false; _browsing = false; _pipFocus = false; _pendingRaise = true; _dirty = true;
+        }
         if (was) CameBack?.Invoke();
     }
 
@@ -274,8 +296,10 @@ public sealed partial class StreamOverlay : IVideoOverlay
             fs = _pendingFullscreen; _pendingFullscreen = null;
             raise = _pendingRaise; _pendingRaise = false;
             mini = _pendingMini; _pendingMini = null;
-            if (_mini && (_menu || _typing is not null || _away)) mini = false; // the menu and typing need the full size
-            place = _s.MiniPlayerPlace;
+            if (_mini && (_menu || _typing is not null || (_away && !_browsing))) mini = false; // the menu, typing and Settings need the full size
+            // Browsing Vexel: the mini player floats bottom right, where moving right or down past the launcher's last
+            // control lands on it.
+            place = _browsing ? new ScreenSpot(1, 1) : _s.MiniPlayerPlace;
         }
         if (captured) InputCaptured?.Invoke();
         if (fs is { } on) window?.SetFullscreen(on);
@@ -287,13 +311,17 @@ public sealed partial class StreamOverlay : IVideoOverlay
         if (raise) window?.Raise();
         if (window is null) return;
         if (window.TakeMiniPlayerMoved() is { } moved) Set(s => s with { MiniPlayerPlace = new ScreenSpot(Math.Round(moved.X, 3), Math.Round(moved.Y, 3)) });
+        bool backFromBrowsing;
         lock (_gate)
         {
             // The window can change by itself (double-click on the mini player, leaving full screen for it).
             if (_mini != window.IsMiniPlayer || _fullscreen != window.IsFullscreen) _dirty = true;
+            // Browsing Vexel and the mini player was double-clicked back to full size: that's "back to the game".
+            backFromBrowsing = _browsing && _mini && !window.IsMiniPlayer && _pendingMini is null;
             _mini = window.IsMiniPlayer;
             _fullscreen = window.IsFullscreen;
         }
+        if (backFromBrowsing) ComeBack();
     }
 
     // ---- Input ----------------------------------------------------------------------------------
@@ -309,11 +337,21 @@ public sealed partial class StreamOverlay : IVideoOverlay
     }
 
     /// <summary>An Xbox button's name as the controller in use labels it: A ✕, B ○, X □, Y △, LB L1, RB R1, LT L2, RT R2, Menu Options, View Create.</summary>
-    public static string ButtonName(string xbox, XStream.Core.Input.PadKind kind) => kind != XStream.Core.Input.PadKind.PlayStation ? xbox : xbox switch
+    public static string ButtonName(string xbox, XStream.Core.Input.PadKind kind) => kind switch
     {
-        "A" => "\u2715", "B" => "\u25CB", "X" => "\u25A1", "Y" => "\u25B3",
-        "LB" => "L1", "RB" => "R1", "LT" => "L2", "RT" => "R2", "LS" => "L3", "RS" => "R3",
-        "Menu" => "Options", "View" => "Create",
+        XStream.Core.Input.PadKind.PlayStation => xbox switch
+        {
+            "A" => "\u2715", "B" => "\u25CB", "X" => "\u25A1", "Y" => "\u25B3",
+            "LB" => "L1", "RB" => "R1", "LT" => "L2", "RT" => "R2", "LS" => "L3", "RS" => "R3",
+            "Menu" => "Options", "View" => "Create",
+            _ => xbox,
+        },
+        // Switch Pro: SDL reports its buttons by their labels (A is the right-hand one), so A B X Y keep their names.
+        XStream.Core.Input.PadKind.Switch => xbox switch
+        {
+            "LB" => "L", "RB" => "R", "LT" => "ZL", "RT" => "ZR", "Menu" => "+", "View" => "\u2212",
+            _ => xbox,
+        },
         _ => xbox,
     };
 
@@ -375,7 +413,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
             if (pressed.HasFlag(GamepadButtons.B)) DisconnectRequested?.Invoke();
             return true;
         }
-        bool closeTyping = false;
+        bool closeTyping = false, comeBack = false;
         lock (_gate)
         {
             // Typing: B on the controller closes the typing bar (the rest of the pad still drives the console).
@@ -384,13 +422,24 @@ public sealed partial class StreamOverlay : IVideoOverlay
         if (closeTyping) { ShowToast("Typing closed", 1500); return true; }
         lock (_gate)
         {
-            if (_away) return true; // the launcher has the controller
-            // Start timing the hold; Apply (called continuously from the window loop) fires it.
-            if ((buttons & chord) == chord) { if (double.IsNaN(_chordSinceMs)) { _chordSinceMs = Now; _chordFired = false; } }
-            else _chordSinceMs = double.NaN;
-            if (!_menu) return false;
-            if (_chordFired && (buttons & chord) != 0) return true; // still releasing the hold that opened it
+            if (_away)
+            {
+                // Browsing the launcher: View + Menu (the stream menu's buttons) brings the game back. The hold counts as
+                // already used, so letting go doesn't open the menu.
+                if (!_browsing || (buttons & chord) != chord) return true; // the launcher has the controller
+                _chordSinceMs = Now; _chordFired = true; _swallowChord = true; comeBack = true;
+            }
+            else
+            {
+                // Start timing the hold; Apply (called continuously from the window loop) fires it.
+                if ((buttons & chord) == chord) { if (double.IsNaN(_chordSinceMs)) { _chordSinceMs = Now; _chordFired = false; } }
+                else _chordSinceMs = double.NaN;
+                if (_swallowChord) { if ((buttons & chord) != 0) return true; _swallowChord = false; } // still letting go after coming back
+                if (!_menu) return false;
+                if (_chordFired && (buttons & chord) != 0) return true; // still releasing the hold that opened it
+            }
         }
+        if (comeBack) { ComeBack(); return true; }
         if (pressed.HasFlag(GamepadButtons.LeftShoulder)) SwitchTab(-1);
         if (pressed.HasFlag(GamepadButtons.RightShoulder)) SwitchTab(+1);
         if (pressed.HasFlag(GamepadButtons.DPadUp)) Move(-1);
@@ -617,6 +666,8 @@ public sealed partial class StreamOverlay : IVideoOverlay
 
     /// <summary>The menu's tabs for this stream (tests, screenshots).</summary>
     public IReadOnlyList<string> MenuTabs => Tabs.Select(t => TabNames[(int)t.tab]).ToArray();
+    /// <summary>Every item's label, tab by tab (tests).</summary>
+    public IReadOnlyList<string> MenuLabels => Tabs.SelectMany(t => t.items).Select(ItemLabel).ToArray();
     /// <summary>The open tab's name.</summary>
     public string MenuTab { get { lock (_gate) return TabNames[(int)Tabs[_tab].tab]; } }
     /// <summary>The selected item's label ("Resume", "Disconnect"…).</summary>
@@ -674,6 +725,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
             case Item.Clarity: Set(s => s with { Clarity = (ClarityLevel)(activate ? Cycle((int)s.Clarity, 4, 1) : Math.Clamp((int)s.Clarity + dir, 0, 3)) }); break;
             case Item.Fullscreen: ToggleFullscreen(); break;
             case Item.MiniPlayer: if (activate) ToggleMini(); break;
+            case Item.Browse: if (activate) { GoAway(browse: true); BrowseRequested?.Invoke(); } break;
             case Item.ColorFilter:
                 Set(s => s with { ColorFilter = (ColorFilter)Cycle((int)s.ColorFilter, ColorFilterNames.Length, activate ? 1 : dir) });
                 break;
@@ -740,13 +792,15 @@ public sealed partial class StreamOverlay : IVideoOverlay
         string? reconnecting, typing;
         string? toast;
         ToastKind toastKind;
+        bool browsing, pip;
         int selected, tab;
         LiveStats? st;
         (int w, int h) size;
         AppSettings s;
         lock (_gate)
         {
-            menu = _menu; fullscreen = _fullscreen; mini = _mini; selected = _selected; tab = _tab; st = _stats; size = _videoSize; s = _s; away = _away;
+            pip = _browsing && _pipFocus;
+            menu = _menu; fullscreen = _fullscreen; mini = _mini; selected = _selected; tab = _tab; st = _stats; size = _videoSize; s = _s; away = _away; browsing = _browsing;
             if (_barUntilMs > 0 && Now >= _barUntilMs) _barUntilMs = 0;
             bar = _barUntilMs > 0;
             if (_toastUntilMs > 0 && Now >= _toastUntilMs) { _toastUntilMs = 0; _toast = null; }
@@ -765,6 +819,8 @@ public sealed partial class StreamOverlay : IVideoOverlay
             if (!menu) lock (_gate) { _togetherOpen = _achOpen = false; _mOpen = false; }
             if (mini)
             {
+                DrawMiniEdge(c);
+                if (pip) DrawPipFocus(c);
                 // The mini player is about a quarter of the canvas across: just the message, enlarged to stay readable.
                 if (reconnecting is not null) DrawToast(c, "Reconnecting…", ToastKind.Warn, big: true);
                 else if (toast is not null) DrawToast(c, toast, toastKind, big: true);
@@ -772,7 +828,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
                 return;
             }
             if (reconnecting is not null) { if (GuestStatusShown) DrawGuestStatus(c); else DrawReconnecting(c, reconnecting); }
-            else if (away) DrawAway(c);
+            else if (away && !browsing) DrawAway(c);
             else
             {
                 if (s.ShowStatsHud && !menu)
@@ -1067,6 +1123,33 @@ public sealed partial class StreamOverlay : IVideoOverlay
         _dirty = true; // keep the spinner moving
     }
 
+    /// <summary>
+    /// Browsing, and the launcher's controller focus is on the mini player: a green ring like a focused tile's and "A Back to
+    /// game". Drawn on the whole canvas, which the mini player shows at about a quarter of the size, so it's drawn big.
+    /// </summary>
+    private void DrawPipFocus(SKCanvas c)
+    {
+        using (var ring = new SKPaint { Color = Accent, IsStroke = true, StrokeWidth = 36, IsAntialias = true })
+            c.DrawRoundRect(18, 18, CanvasWidth - 36, CanvasHeight - 36, 48, 48, ring); // inside the window's rounded corners
+        using var f = Font(Bold, 76, OnAccentText);
+        string label = $"{Btn("A")}  Back to game";
+        float w = f.MeasureText(label) + 120, h = 150, x = (CanvasWidth - w) / 2, y = CanvasHeight - h - 90;
+        using (var bg = Fill(Accent)) c.DrawRoundRect(x, y, w, h, h / 2, h / 2, bg);
+        DrawHint(c, label, x + 60, y + h / 2 + 27, f);
+    }
+    private static readonly SKColor OnAccentText = new(0x07, 0x1A, 0x12);
+
+    /// <summary>
+    /// The mini player's thin light edge, following the rounded corners the window system gives it (FloatingLook): it
+    /// reads as a window floating over whatever's behind, even on a dark one (and is the edge on Linux, which has no
+    /// rounded windows). The canvas is shown at the mini player's size, so 64 here is about its 12-point corner.
+    /// </summary>
+    private static void DrawMiniEdge(SKCanvas c)
+    {
+        using var edge = new SKPaint { Color = new SKColor(0xFF, 0xFF, 0xFF, 0x38), IsStroke = true, StrokeWidth = 6, IsAntialias = true };
+        c.DrawRoundRect(3, 3, CanvasWidth - 6, CanvasHeight - 6, 64, 64, edge);
+    }
+
     /// <summary>Shown while the launcher's Settings page is open over the stream.</summary>
     private void DrawAway(SKCanvas c)
     {
@@ -1281,6 +1364,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         Item.Clarity => "Clarity boost",
         Item.Fullscreen => "Full screen",
         Item.MiniPlayer => "Mini player (F8)",
+        Item.Browse => "Browse Vexel",
         Item.ColorFilter => "Colour filter",
         Item.Enhance => "Enhance (sharper when enlarged)",
         Item.Stats => "Stats on screen",

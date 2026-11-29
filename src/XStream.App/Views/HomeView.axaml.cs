@@ -6,6 +6,18 @@ namespace XStream.App.Views;
 
 public partial class HomeView : UserControl
 {
+    static HomeView()
+    {
+        // One card selected at a time, as on a console: the mouse moving onto a game or device card selects it, so the
+        // pointer's card and the controller's (or keyboard's) are never two different ones lit up together.
+        InputElement.PointerEnteredEvent.AddClassHandler<Button>((b, _) =>
+        {
+            if ((b.Classes.Contains("hometile") || b.Classes.Contains("device")) && !b.IsFocused && b.IsEffectivelyEnabled
+                && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<HomeView>(b) is not null)
+                b.Focus(NavigationMethod.Pointer);
+        });
+    }
+
     public HomeView()
     {
         InitializeComponent();

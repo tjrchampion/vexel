@@ -153,12 +153,12 @@
           <Ellipse Classes="dot good pulse" VerticalAlignment="Center" Margin="0,0,12,0" />
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock FontWeight="SemiBold"><Run Text="Streaming " /><Run Text="{Binding Stream.ConsoleName}" /></TextBlock>
-            <TextBlock Classes="caption" Text="Your controller works Vexel until you go back. Changes apply to the stream straight away." />
+            <TextBlock Classes="caption" Text="{Binding Stream.AwayText}" />
           </StackPanel>
           <Button Grid.Column="2" Classes="primary" Command="{Binding Stream.ReturnToGameCommand}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <PathIcon Data="{StaticResource Icon.Play}" />
-              <TextBlock Text="Back to game  (B)" />
+              <TextBlock Text="{Binding Stream.BackToGameText}" />
             </StackPanel>
           </Button>
         </Grid>
@@ -181,6 +181,9 @@
 
     <!-- Starting a stream: full-screen connecting screen over everything -->
     <v:ConnectingView DataContext="{Binding Stream}" IsVisible="{Binding ShowStartScreen}" />
+
+    <!-- "Play …? This ends your stream": Play on another game while browsing (B keeps playing) -->
+    <v:SwitchPromptView DataContext="{Binding SwitchPrompt}" IsVisible="{Binding IsOpen}" />
 
     <!-- Sign in with your phone: the QR code dialog, over everything (B cancels) -->
     <v:PhoneSignInView DataContext="{Binding PhoneSignIn}" IsVisible="{Binding IsOpen}" />

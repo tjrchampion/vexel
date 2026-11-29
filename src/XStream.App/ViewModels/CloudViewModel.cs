@@ -303,8 +303,22 @@ public sealed partial class CloudViewModel : ObservableObject
             ("Hades", "Supergiant Games", "Action & adventure"), ("Halo: The Master Chief Collection", "Xbox Game Studios", "Shooter"),
             ("Stardew Valley", "ConcernedApe", "Simulation"), ("Starfield", "Bethesda", "Role playing"),
         ];
-        var list = games.Select((g, i) => new CloudGame($"DEMOCLOUD{i}", $"9CLOUD{i:D6}", g.Name, g.Publisher, null, null, null,
-            Entitled: true, FreeToPlay: g.Name == "Fortnite", Genres: [g.Genre])).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        // XSTREAM_DEMO_CATALOG (README pictures): real art for the games that have it, put where the art cache looks.
+        string? artDir = Environment.GetEnvironmentVariable("XSTREAM_DEMO_CATALOG");
+        string? ArtFor(string name, string kind) => artDir is null || !Directory.Exists(Path.Combine(artDir, kind)) ? null
+            : Directory.GetFiles(Path.Combine(artDir, kind), "*.jpg").FirstOrDefault(f =>
+                name.StartsWith(Path.GetFileNameWithoutExtension(f), StringComparison.OrdinalIgnoreCase));
+        var list = games.Select((g, i) =>
+        {
+            string pid = $"9CLOUD{i:D6}";
+            string? poster = ArtFor(g.Name, "poster"), hero = ArtFor(g.Name, "hero");
+            string cache = Directory.CreateDirectory(Path.Combine(XStream.Core.Config.AppPaths.Art, "cloud")).FullName;
+            if (poster is not null) File.Copy(poster, Path.Combine(cache, pid + ".jpg"), overwrite: true);
+            if (hero is not null) File.Copy(hero, Path.Combine(cache, pid + "-hero.jpg"), overwrite: true);
+            const string cached = "https://demo.invalid/art"; // the cache has it, so this is never fetched
+            return new CloudGame($"DEMOCLOUD{i}", pid, g.Name, g.Publisher, null, poster is null ? null : cached, hero is null ? null : cached,
+                Entitled: true, FreeToPlay: g.Name == "Fortnite", Genres: [g.Genre]);
+        }).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         string Id(string name) => list.First(g => g.Name == name).TitleId;
         string[] recent = ["Halo Infinite", "Avowed", "Fortnite", "Indiana Jones and the Great Circle", "Diablo IV", "South of Midnight"];
         Apply(new CloudLibrary.Snapshot("xgpuweb", list, recent.Select(Id).ToList(), DateTimeOffset.UtcNow));

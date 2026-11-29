@@ -55,7 +55,9 @@ public partial class MainWindow : Window
 
     private void OnStreamPillClick(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is MainViewModel vm) vm.SelectedNav = vm.Nav[0];
+        if (DataContext is not MainViewModel vm) return;
+        if (vm.Stream.IsAway) vm.Stream.ReturnToGameCommand.Execute(null); // browsing (or Settings over the stream): back to the game
+        else vm.SelectedNav = vm.Nav[0];
     }
 
     // ---- Borderless window ------------------------------------------------------------------------------------

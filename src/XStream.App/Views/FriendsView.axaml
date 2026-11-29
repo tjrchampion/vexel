@@ -203,7 +203,7 @@
         </StackPanel>
         <Button Grid.Column="1" Classes="ghost" Command="{Binding RefreshCommand}" VerticalAlignment="Top"
                 Width="40" Height="40" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                ToolTip.Tip="Refresh (Y)" AutomationProperties.Name="Refresh">
+                ToolTip.Tip="{Binding Y, Source={x:Static vm:PadGlyphs.Current}, StringFormat='Refresh ({0})'}" AutomationProperties.Name="Refresh">
           <PathIcon Data="{StaticResource Icon.Refresh}" Width="16" Height="16" />
         </Button>
       </Grid>
@@ -322,7 +322,7 @@
       <StackPanel Spacing="18" IsVisible="{Binding ShowConversation}">
         <Border Classes="card" Padding="16">
           <Grid ColumnDefinitions="Auto,*">
-            <Button Classes="ghost" Command="{Binding CloseConversationCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="All messages (B)">
+            <Button Classes="ghost" Command="{Binding CloseConversationCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}, StringFormat='All messages {0}'}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="16" Height="16" />
                 <TextBlock Text="All messages" />
@@ -395,7 +395,7 @@
       <StackPanel Spacing="18" IsVisible="{Binding ShowGame}">
         <Border Classes="card" Padding="16">
           <Grid ColumnDefinitions="Auto,Auto,*">
-            <Button Classes="ghost" Command="{Binding CloseGameCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="All games (B)">
+            <Button Classes="ghost" Command="{Binding CloseGameCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}, StringFormat='All games {0}'}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="16" Height="16" />
                 <TextBlock Text="All games" />

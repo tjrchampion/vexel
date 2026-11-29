@@ -89,7 +89,7 @@
             <Button Classes="ghost" Command="{Binding CloseCommand}" IsVisible="{Binding !IsDone}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Cancel" />
-                <TextBlock Text="(B)" Foreground="{StaticResource Faint}" />
+                <TextBlock Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{StaticResource Faint}" />
               </StackPanel>
             </Button>
           </StackPanel>

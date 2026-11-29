@@ -318,7 +318,7 @@ public sealed unsafe partial class VideoWindow : IDisposable
         _windowStart = _clock();
     }
 
-    /// <summary>The window's HWND (Windows), from SDL_GetWindowWMInfo.</summary>
+    /// <summary>The window's HWND (Windows) or NSWindow (macOS), from SDL_GetWindowWMInfo (the same place in both).</summary>
     private IntPtr Hwnd()
     {
         byte* info = stackalloc byte[256];
@@ -389,6 +389,7 @@ public sealed unsafe partial class VideoWindow : IDisposable
         }
         input?.Tick();
         if (_miniSettleUntil > 0) SettleMini();
+        if (_zoomUntil > 0) Zoom();
         UpdateCursor();
         bool redraw = Overlay?.NeedsRender == true || _rescaled;
         if (!_mailbox.Wait(redraw ? 0 : waitMs))
@@ -620,6 +621,7 @@ public sealed unsafe partial class VideoWindow : IDisposable
     [DllImport(Lib)] private static extern void SDL_SetWindowSize(IntPtr w, int width, int height);
     [DllImport(Lib)] private static extern void SDL_SetWindowPosition(IntPtr w, int x, int y);
     [DllImport(Lib)] private static extern int SDL_GetWindowDisplayIndex(IntPtr w);
+    [DllImport(Lib)] private static extern int SDL_GetDisplayBounds(int index, out Rect r);
     [DllImport(Lib)] private static extern int SDL_GetDisplayUsableBounds(int index, out Rect r);
     [DllImport(Lib)] private static extern int SDL_GetDesktopDisplayMode(int index, out SdlDisplayMode mode);
     [DllImport(Lib)] private static extern void SDL_Metal_GetDrawableSize(IntPtr w, out int width, out int height);
@@ -652,7 +654,7 @@ public sealed unsafe partial class VideoWindow : IDisposable
     [DllImport(Lib)] private static extern int SDL_GetDisplayDPI(int index, out float ddpi, out float hdpi, out float vdpi);
 
     /// <summary>Mini player size in points (width; the height follows the picture's shape) and its gap from the screen edge.</summary>
-    public const int MiniWidth = 480, MiniMargin = 16;
+    public const int MiniWidth = 360, MiniMargin = 16;
     private volatile bool _mini;
     private bool _miniWasFullscreen;
     private (int X, int Y, int W, int H) _miniSaved;
@@ -677,32 +679,82 @@ public sealed unsafe partial class VideoWindow : IDisposable
         if (on == _mini || _win == IntPtr.Zero) return;
         if (on)
         {
-            _miniWasFullscreen = _fullscreen;
-            if (_fullscreen) { SDL_SetWindowFullscreen(_win, 0); _fullscreen = false; }
-            SDL_GetWindowPosition(_win, out int x, out int y);
-            SDL_GetWindowSize(_win, out int w, out int h);
-            _miniSaved = (x, y, w, h);
+            // Back to the mini player mid-zoom: stop growing, and keep what it was before (full screen, or its window).
+            bool zooming = _zoomUntil > 0;
+            _zoomUntil = 0;
+            if (!zooming)
+            {
+                _miniWasFullscreen = _fullscreen;
+                if (_fullscreen) { SDL_SetWindowFullscreen(_win, 0); _fullscreen = false; }
+                SDL_GetWindowPosition(_win, out int x, out int y);
+                SDL_GetWindowSize(_win, out int w, out int h);
+                _miniSaved = (x, y, w, h);
+            }
             if (place is { } p) _miniPlace = (Math.Clamp(p.X, 0, 1), Math.Clamp(p.Y, 0, 1));
             _mini = true;
             SDL_SetWindowBordered(_win, 0);
             OnTop(true);
             PlaceMini();
+            FloatingLook.Apply(Hwnd(), true); // rounded corners and a shadow: it floats
             // Leaving full screen animates on macOS and the window settles afterwards: place it again until it holds.
             _miniSettleUntil = _clock() + 1500;
         }
         else
         {
             _mini = false; _dragging = false; _miniSettleUntil = 0;
-            OnTop(false);
-            SDL_SetWindowBordered(_win, 1);
-            var r = _miniSaved;
-            if (r.W >= 320 && r.H >= 180) { SDL_SetWindowSize(_win, r.W, r.H); SDL_SetWindowPosition(_win, r.X, r.Y); }
-            else { SDL_SetWindowSize(_win, 1280, 720); SDL_SetWindowPosition(_win, WindowPosCentered, WindowPosCentered); }
-            if (_miniWasFullscreen) { SDL_SetWindowFullscreen(_win, WindowFullscreenDesktop); _fullscreen = true; }
+            // Zoom back in: grow from the mini player to the full size over a moment (see Zoom), then the border and full
+            // screen come back.
+            SDL_GetWindowPosition(_win, out int fx, out int fy);
+            SDL_GetWindowSize(_win, out int fw, out int fh);
+            _zoomFrom = (fx, fy, fw, fh);
+            _zoomTo = ZoomTarget();
+            _zoomStart = _clock();
+            _zoomUntil = _zoomStart + ZoomMs;
             SDL_RaiseWindow(_win);
         }
         _rescaled = true; // redraw at the new size even if no picture arrives
         UpdateCursor();
+    }
+
+    private const double ZoomMs = 200;
+    private double _zoomStart, _zoomUntil;
+    private (int X, int Y, int W, int H) _zoomFrom, _zoomTo;
+
+    /// <summary>Where zooming back in ends: the whole display (it was full screen), the window it was, or 1280x720 centred.</summary>
+    private (int X, int Y, int W, int H) ZoomTarget()
+    {
+        if (_miniWasFullscreen)
+        {
+            int display = Math.Max(0, SDL_GetWindowDisplayIndex(_win));
+            if (SDL_GetDisplayBounds(display, out var b) == 0) return (b.X, b.Y, b.W, b.H);
+        }
+        var r = _miniSaved;
+        if (r.W >= 320 && r.H >= 180) return r;
+        int d = Math.Max(0, SDL_GetWindowDisplayIndex(_win));
+        if (SDL_GetDisplayUsableBounds(d, out var ub) != 0) ub = new Rect(0, 0, 1280, 720);
+        return (ub.X + (ub.W - 1280) / 2, ub.Y + (ub.H - 720) / 2, 1280, 720);
+    }
+
+    /// <summary>One step of zooming back in from the mini player (eased); at the end, border, full screen and focus as before.</summary>
+    private void Zoom()
+    {
+        double t = Math.Clamp((_clock() - _zoomStart) / ZoomMs, 0, 1);
+        double e = 1 - Math.Pow(1 - t, 3); // ease out
+        int L(int a, int b) => (int)Math.Round(a + (b - a) * e);
+        var (f, to) = (_zoomFrom, _zoomTo);
+        SDL_SetWindowSize(_win, L(f.W, to.W), L(f.H, to.H));
+        SDL_SetWindowPosition(_win, L(f.X, to.X), L(f.Y, to.Y));
+        _rescaled = true;
+        if (t < 1) return;
+        _zoomUntil = 0;
+        OnTop(false);
+        FloatingLook.Apply(Hwnd(), false);
+        SDL_SetWindowBordered(_win, 1);
+        SDL_SetWindowSize(_win, to.W, to.H);
+        SDL_SetWindowPosition(_win, to.X, to.Y);
+        if (_miniWasFullscreen) { SDL_SetWindowFullscreen(_win, WindowFullscreenDesktop); _fullscreen = true; }
+        SDL_RaiseWindow(_win);
+        _rescaled = true;
     }
 
     private void OnTop(bool on)

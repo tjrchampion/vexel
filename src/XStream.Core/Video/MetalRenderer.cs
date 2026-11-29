@@ -742,6 +742,7 @@ internal static unsafe class ObjC
     public static double CallD(IntPtr o, IntPtr s) => ((delegate* unmanaged<IntPtr, IntPtr, double>)Send)(o, s);
     public static void Void(IntPtr o, IntPtr s, IntPtr a) => ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, void>)Send)(o, s, a);
     public static void VoidU(IntPtr o, IntPtr s, nuint a) => ((delegate* unmanaged<IntPtr, IntPtr, nuint, void>)Send)(o, s, a);
+    public static void VoidD(IntPtr o, IntPtr s, double a) => ((delegate* unmanaged<IntPtr, IntPtr, double, void>)Send)(o, s, a);
     public static void VoidB(IntPtr o, IntPtr s, bool a) => ((delegate* unmanaged<IntPtr, IntPtr, byte, void>)Send)(o, s, a ? (byte)1 : (byte)0);
     public static void VoidPU(IntPtr o, IntPtr s, IntPtr a, nuint b) => ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, nuint, void>)Send)(o, s, a, b);
     public static void VoidSize(IntPtr o, IntPtr s, CGSize size) => ((delegate* unmanaged<IntPtr, IntPtr, CGSize, void>)Send)(o, s, size);

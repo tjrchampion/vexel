@@ -536,7 +536,9 @@ static class DualSenseTests
             Eq("△", StreamOverlay.ButtonName("Y", PadKind.PlayStation));
             Eq("L1", StreamOverlay.ButtonName("LB", PadKind.PlayStation)); Eq("R1", StreamOverlay.ButtonName("RB", PadKind.PlayStation));
             Eq("Options", StreamOverlay.ButtonName("Menu", PadKind.PlayStation)); Eq("Create", StreamOverlay.ButtonName("View", PadKind.PlayStation));
-            Eq("A", StreamOverlay.ButtonName("A", PadKind.Xbox)); Eq("LB", StreamOverlay.ButtonName("LB", PadKind.Switch));
+            Eq("A", StreamOverlay.ButtonName("A", PadKind.Xbox)); Eq("L", StreamOverlay.ButtonName("LB", PadKind.Switch), "a Switch's own names");
+            Eq("ZR", StreamOverlay.ButtonName("RT", PadKind.Switch)); Eq("+", StreamOverlay.ButtonName("Menu", PadKind.Switch));
+            Eq("A", StreamOverlay.ButtonName("A", PadKind.Switch), "SDL reports a Switch's A by its label");
             var pads = new RecordingPads();
             pads.Ext[1] = RecordingPads.DualSensePad;
             var ov = new StreamOverlay("Test", new AppSettings(), false);

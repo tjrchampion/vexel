@@ -51,6 +51,8 @@ public sealed class StreamLauncher
     public event Action<bool>? Exited;
     /// <summary>"More settings…" chosen in the stream menu.</summary>
     public event Action? OpenSettingsRequested;
+    /// <summary>"Browse Vexel" in the stream menu: the stream went to the mini player; the launcher comes forward.</summary>
+    public event Action? BrowseRequested;
     /// <summary>The player went back to the game from the video window (tapped it).</summary>
     public event Action? ReturnedToGame;
     /// <summary>Where the stream's window was when it closed (windowed only): the launcher reopens there.</summary>
@@ -95,6 +97,8 @@ public sealed class StreamLauncher
 
     /// <summary>Tell the stream the launcher's Settings were closed: the controller goes back to the game.</summary>
     public void ReturnToGame() => Send(_proc, "resume");
+    /// <summary>Browsing Vexel: the controller's focus is on (or left) the floating mini player, which shows it.</summary>
+    public void PipFocus(bool on) => Send(_proc, on ? "pip-focus 1" : "pip-focus 0");
 
     public bool Running => _proc is { HasExited: false };
 
@@ -303,6 +307,7 @@ public sealed class StreamLauncher
                 case "summary" when e.Summary is not null: Summary?.Invoke(e.Summary, e.Message ?? ""); break;
                 case "log" when e.Message is not null: Log?.Invoke(e.Message); break;
                 case "open-settings": OpenSettingsRequested?.Invoke(); break;
+                case "browse": BrowseRequested?.Invoke(); break;
                 case "returned": ReturnedToGame?.Invoke(); break;
                 case "heartbeat": OnHeartbeat(e.Message); break;
                 case "window" when WindowPlace.Parse(e.Message) is { } w: WindowClosedAt?.Invoke(w); break;

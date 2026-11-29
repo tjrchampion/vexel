@@ -23,6 +23,9 @@ public partial class CouchView : UserControl
     {
         InitializeComponent();
         Rows.AddHandler(GotFocusEvent, OnTileFocused, RoutingStrategies.Bubble);
+        AddHandler(GotFocusEvent, OnTopFocused, RoutingStrategies.Bubble);
+        Rows.ScrollChanged += (_, _) => UpdateFade();
+        Rows.SizeChanged += (_, _) => UpdateFade();
         AddHandler(TextInputEvent, OnTextInput, RoutingStrategies.Tunnel);
         Rows.AddHandler(ContextRequestedEvent, OnContextRequested, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
@@ -65,9 +68,8 @@ public partial class CouchView : UserControl
         ShowBackdrop(ArtOf(b.DataContext));
         WatchArt(b.DataContext);
         _vm?.Spot(b.DataContext);
-        // A focused tile grows (and glows): scroll it into view with room around it, after the navigator's own scroll.
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => b.BringIntoView(new Rect(b.Bounds.Size).Inflate(new Thickness(0, 56))),
-            Avalonia.Threading.DispatcherPriority.Loaded);
+        // Its row goes to the top of the rows (the spotlight shrinks past the first row), after the navigator's own scroll.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => SnapToRow(b), Avalonia.Threading.DispatcherPriority.Loaded);
         if (b == _last) return;
         _last?.Classes.Remove("focus-first");
         b.Classes.Add("focus-first");
@@ -97,6 +99,69 @@ public partial class CouchView : UserControl
 
     /// <summary>The controller or keyboard has moved focus since couch mode opened (not us placing it).</summary>
     private bool _moved, _placing;
+
+    /// <summary>The top bar's Search or Menu (Up from the first row): the spotlight full again, the rows at the top.</summary>
+    private void OnTopFocused(object? sender, GotFocusEventArgs e)
+    {
+        if (e.Source is not Button { } b || !b.Classes.Contains("ctop") || _vm is null) return;
+        _vm.SpotCompact = false;
+        ScrollRowsTo(0);
+    }
+
+    /// <summary>
+    /// The focused tile's row moves to the top of the rows area, so it's whole (art never cut off at the bottom): on the
+    /// first row with the full spotlight, past it with the compact one, which leaves room for two whole rows.
+    /// </summary>
+    private void SnapToRow(Button tile)
+    {
+        if (_vm is null) return;
+        var rows = Rows.GetVisualDescendants().OfType<ItemsControl>().Where(r => r.Classes.Contains("crow") && r.IsEffectivelyVisible).ToList();
+        int index = rows.FindIndex(r => tile.GetVisualAncestors().Contains(r));
+        if (index < 0) return;
+        _vm.SpotCompact = index > 0;
+        if (index == 0) { ScrollRowsTo(0); return; }
+        // The row's shelf, less its title above it.
+        var shelf = rows[index].FindAncestorOfType<ScrollViewer>();
+        if (shelf is null || Rows.Content is not Visual content) return;
+        double top = shelf.TranslatePoint(default, content)?.Y ?? 0;
+        ScrollRowsTo(Math.Max(0, top - RowTitleHeight));
+    }
+
+    /// <summary>A row's title and the gap above its tiles (couch mode's row heading at 38 px).</summary>
+    private const double RowTitleHeight = 66;
+
+    private Avalonia.Threading.DispatcherTimer? _scroll;
+
+    /// <summary>Scrolls the rows to <paramref name="y"/> over a quarter of a second, easing out (it may change on the way:
+    /// the spotlight's resize changes how far there is to scroll).</summary>
+    private void ScrollRowsTo(double y)
+    {
+        _scroll?.Stop();
+        double from = Rows.Offset.Y, started = Environment.TickCount64;
+        const double ms = 260;
+        _scroll = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(15), Avalonia.Threading.DispatcherPriority.Render, (_, _) =>
+        {
+            double t = Math.Clamp((Environment.TickCount64 - started) / ms, 0, 1), e = 1 - Math.Pow(1 - t, 3);
+            double max = Math.Max(0, Rows.Extent.Height - Rows.Viewport.Height);
+            Rows.Offset = new Vector(Rows.Offset.X, Math.Clamp(from + (y - from) * e, 0, max));
+            if (t >= 1) _scroll?.Stop();
+        });
+        _scroll.Start();
+    }
+
+    private static readonly IBrush Fade = new LinearGradientBrush
+    {
+        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+        GradientStops = { new GradientStop(Colors.Black, 0), new GradientStop(Colors.Black, 0.84), new GradientStop(Colors.Transparent, 1) },
+    };
+
+    /// <summary>More rows below: the bottom of the rows fades out instead of cutting through a row's art. At the end, no fade.</summary>
+    private void UpdateFade()
+    {
+        bool more = Rows.Offset.Y < Rows.Extent.Height - Rows.Viewport.Height - 2;
+        var want = more ? Fade : null;
+        if (!ReferenceEquals(Rows.OpacityMask, want)) Rows.OpacityMask = want;
+    }
 
     /// <summary>A tile's picture for the backdrop: the console's game, the game's art, the cloud game's poster.</summary>
     private static Avalonia.Media.IImage? ArtOf(object? item) => item switch

@@ -179,7 +179,7 @@
             <Button Classes="ghost" Command="{Binding DismissCommand}" Background="#40000000" Padding="18,11">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Close}" Width="14" Height="14" />
-                <TextBlock Text="Close  (B)" />
+                <TextBlock><Run Text="Close  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>
               </StackPanel>
             </Button>
           </StackPanel>
@@ -194,7 +194,7 @@
                   Background="#40000000" Padding="18,11" Margin="24,0,0,0">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <PathIcon Data="{StaticResource Icon.Close}" Width="14" Height="14" />
-              <TextBlock Text="Cancel  (B)" IsVisible="{Binding !IsStopping}" />
+              <TextBlock IsVisible="{Binding !IsStopping}"><Run Text="Cancel  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>
               <TextBlock Text="Cancelling…" IsVisible="{Binding IsStopping}" />
             </StackPanel>
           </Button>

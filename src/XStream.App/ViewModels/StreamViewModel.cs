@@ -45,8 +45,15 @@ public sealed partial class StreamViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsConnecting), nameof(ShowLoader), nameof(ShowStartScreen), nameof(HasHero))] public partial bool IsStreaming { get; set; }
     [ObservableProperty] public partial bool IsReconnecting { get; set; }
     [ObservableProperty] public partial bool IsStopping { get; set; }
-    /// <summary>The launcher's Settings page is open over a running stream (from "More settings…").</summary>
+    /// <summary>The launcher's Settings page is open over a running stream (from "More settings…"), or you're browsing it
+    /// (<see cref="IsBrowsing"/>): either way the launcher has the controller.</summary>
     [ObservableProperty] public partial bool IsAway { get; set; }
+    /// <summary>"Browse Vexel": the stream plays on in the mini player while you use the launcher with the controller.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(AwayText), nameof(BackToGameText))] public partial bool IsBrowsing { get; set; }
+    public string AwayText => IsBrowsing
+        ? "Still playing in the mini player. Your controller works Vexel until you go back."
+        : "Your controller works Vexel until you go back. Changes apply to the stream straight away.";
+    public string BackToGameText => "Back to game  " + (IsBrowsing ? PadGlyphs.Current.MenuKey : PadGlyphs.Current.BackKey);
     public event Action? AwayChanged;
     partial void OnIsAwayChanged(bool value) => AwayChanged?.Invoke();
     [ObservableProperty] public partial string ConsoleName { get; set; } = "";
@@ -158,8 +165,10 @@ public sealed partial class StreamViewModel : ObservableObject
         launcher.Summary += (s, path) => { Summary = s; SummaryPath = path; ShowTips(); };
         launcher.Log += AddLog;
         launcher.Exited += OnExited;
-        launcher.OpenSettingsRequested += () => IsAway = true;
-        launcher.ReturnedToGame += () => IsAway = false;
+        PadGlyphs.Current.PropertyChanged += (_, _) => OnPropertyChanged(nameof(BackToGameText)); // a PlayStation controller: ○ / Options
+        launcher.OpenSettingsRequested += () => { IsBrowsing = false; IsAway = true; };
+        launcher.BrowseRequested += () => { IsBrowsing = true; IsAway = true; };
+        launcher.ReturnedToGame += () => { IsBrowsing = false; IsAway = false; };
         launcher.Hung += reason => Error = reason;
         launcher.TogetherChanged += OnTogether;
         launcher.LiveChanged += site => LiveSite = site;
@@ -523,13 +532,35 @@ public sealed partial class StreamViewModel : ObservableObject
         _launcher.Stop();
     }
 
-    /// <summary>Back to the game from the launcher's Settings page.</summary>
+    /// <summary>Browsing: the controller's focus moved onto (or off) the floating mini player.</summary>
+    public void PipFocus(bool on) { if (IsBrowsing) _launcher.PipFocus(on); }
+
+    /// <summary>Back to the game from the launcher (its Settings page, or browsing).</summary>
     [RelayCommand]
     private void ReturnToGame()
     {
         if (!IsAway) return;
         _launcher.ReturnToGame();
+        IsBrowsing = false;
         IsAway = false;
+    }
+
+    /// <summary>
+    /// End this stream and wait until it has (Play on another game while browsing, after "End this stream?"). False if
+    /// it hadn't ended after 15 seconds.
+    /// </summary>
+    public async Task<bool> StopAndWaitAsync()
+    {
+        if (!IsRunning) return true;
+        var ended = new TaskCompletionSource();
+        void Done(bool running) { if (!running) ended.TrySetResult(); }
+        RunningChanged += Done;
+        try
+        {
+            Stop();
+            return await Task.WhenAny(ended.Task, Task.Delay(TimeSpan.FromSeconds(15))) == ended.Task;
+        }
+        finally { RunningChanged -= Done; }
     }
 
     /// <summary>Retry the console that just failed (the Consoles page starts it).</summary>
@@ -672,6 +703,7 @@ public sealed partial class StreamViewModel : ObservableObject
 
     private void OnExited(bool failed)
     {
+        IsBrowsing = false;
         StreamLauncher.Trace($"App: stream ended (failed={failed}, streamed={_everStreamed}, cancelled={_cancelled}, stage={_stage}, error=\"{Error}\")");
         _clock.Stop();
         _progressTimer.Stop();

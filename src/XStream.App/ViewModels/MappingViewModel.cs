@@ -42,13 +42,21 @@ public sealed partial class MappingGameViewModel : ObservableObject
 }
 
 /// <summary>One button on the controller drawing: what pressing it does now.</summary>
-public sealed partial class ButtonSlotViewModel(string source, string label, IRelayCommand<ButtonSlotViewModel> pick) : ObservableObject
+public sealed partial class ButtonSlotViewModel : ObservableObject
 {
+    public ButtonSlotViewModel(string source, string label, IRelayCommand<ButtonSlotViewModel> pick)
+    {
+        Source = source; _label = label; PickCommand = pick;
+        // A PlayStation controller connected (or gone): the drawing relabels itself.
+        PadGlyphs.Current.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Label));
+    }
+
+    private readonly string _label;
     /// <summary>Name used in the mapping (A, LeftShoulder, Paddle1…).</summary>
-    public string Source { get; } = source;
-    /// <summary>Short name on the drawing (A, LB, P1…).</summary>
-    public string Label { get; } = label;
-    public IRelayCommand<ButtonSlotViewModel> PickCommand { get; } = pick;
+    public string Source { get; }
+    /// <summary>Short name on the drawing, as the connected controller prints it (A or ✕, LB or L1, P1…).</summary>
+    public string Label => PadGlyphs.Current.Label(_label);
+    public IRelayCommand<ButtonSlotViewModel> PickCommand { get; }
     public bool IsPaddle => Source.StartsWith("Paddle", StringComparison.Ordinal);
     public bool IsTrigger => Source is "LeftTrigger" or "RightTrigger";
 

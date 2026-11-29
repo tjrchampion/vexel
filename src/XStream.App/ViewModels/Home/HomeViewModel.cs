@@ -106,6 +106,14 @@ public sealed partial class HomeViewModel : ObservableObject
         _history = history ?? new HomeHistory();
         consoles.Consoles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasDevices));
         stream.RunningChanged += _ => PlayCommand.NotifyCanExecuteChanged();
+        stream.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(StreamViewModel.IsBrowsing) or nameof(StreamViewModel.IsRunning))
+            {
+                PlayCommand.NotifyCanExecuteChanged();
+                OnPropertyChanged(nameof(ShowHeroPlay));
+            }
+        };
         // The banner moves on by itself every few seconds (not while the pointer or focus is on it).
         _heroTimer = new DispatcherTimer(TimeSpan.FromSeconds(9), DispatcherPriority.Background, (_, _) => { if (!HoldHero) StepHero(+1); });
         _heroTimer.Start();
@@ -148,6 +156,8 @@ public sealed partial class HomeViewModel : ObservableObject
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHero), nameof(HeroPlayText))] public partial HomeTileViewModel? Hero { get; set; }
     /// <summary>The banner's button: "Play", or "Sign in to play" when the game needs an Xbox account that isn't connected.</summary>
+    /// <summary>The banner's button shows unless a stream is running (browsing from the mini player: it switches, after asking).</summary>
+    public bool ShowHeroPlay => !Stream.IsRunning || Stream.IsBrowsing;
     public string HeroPlayText => Hero is { } h && NeedsSignIn?.Invoke(h) == true ? "Sign in to play" : "Play";
     /// <summary>The sign-in changed: the banner's button may need different words.</summary>
     public void SignInChanged() => OnPropertyChanged(nameof(HeroPlayText));
@@ -214,6 +224,12 @@ public sealed partial class HomeViewModel : ObservableObject
         // An Xbox or cloud game with no Xbox account connected (the public preview, or what an expired sign-in left):
         // sign in first rather than start a stream that can't connect.
         if (NeedsSignIn?.Invoke(t) == true) { SignInRequested?.Invoke(); return; }
+        // Browsing Vexel while a game plays in the mini player: ask before ending it for this one.
+        if (Stream.IsRunning)
+        {
+            if (ConfirmSwitch is null || !await ConfirmSwitch(t.Title)) return;
+            if (!await Stream.StopAndWaitAsync()) return;
+        }
         _history.Played(t.Key);
         try { await t.Game.Play(); }
         catch (Exception ex)
@@ -224,7 +240,10 @@ public sealed partial class HomeViewModel : ObservableObject
         QueueRebuild();
     }
 
-    private bool CanPlay(HomeTileViewModel? t) => !Stream.IsRunning;
+    private bool CanPlay(HomeTileViewModel? t) => !Stream.IsRunning || Stream.IsBrowsing;
+
+    /// <summary>Set by the shell: "End this stream and play …?" (true: yes).</summary>
+    public Func<string, Task<bool>>? ConfirmSwitch { get; set; }
 
     /// <summary>Set by the shell: this game can't play until an account is connected.</summary>
     public Func<HomeTileViewModel, bool>? NeedsSignIn { get; set; }

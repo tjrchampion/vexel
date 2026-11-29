@@ -138,9 +138,15 @@ public sealed class GamepadNavigator : IDisposable
         if (pressed != 0) Press(pressed);
     }
 
+    /// <summary>Sees each press first; true when it used it (the floating mini player has the focus: see App).</summary>
+    public Func<GamepadButtons, bool>? Intercept { get; set; }
+    /// <summary>A move found nothing further that way (dx, dy); true when something took the focus (the mini player).</summary>
+    public Func<int, int, bool>? EdgeReached { get; set; }
+
     /// <summary>Handle newly pressed buttons (public so it can be driven without a controller, e.g. in tests).</summary>
     public void Press(GamepadButtons pressed)
     {
+        if (Intercept?.Invoke(pressed) == true) return;
         if (pressed.HasFlag(GamepadButtons.DPadUp)) Move(0, -1);
         if (pressed.HasFlag(GamepadButtons.DPadDown)) Move(0, +1);
         if (pressed.HasFlag(GamepadButtons.DPadLeft)) Move(-1, 0);
@@ -197,6 +203,7 @@ public sealed class GamepadNavigator : IDisposable
             best = Best(all.Where(c => InSidebar(c) != inSidebar));
         }
         if (best is not null) FocusOn(best);
+        else EdgeReached?.Invoke(dx, dy);
     }
 
     /// <summary>
@@ -257,7 +264,8 @@ public sealed class GamepadNavigator : IDisposable
         var content = all.Where(c => !InSidebar(c)).ToList(); // the page, not the sidebar
         var primary = content.FirstOrDefault(c => c.Classes.Contains("focus-first"))
                       ?? content.FirstOrDefault(c => c is Button b && b.Classes.Contains("primary"));
-        var pick = primary ?? content.OrderBy(c => RectOf(c)!.Value.Top).ThenBy(c => RectOf(c)!.Value.Left).FirstOrDefault() ?? all[0];
+        // ("no-default": reachable, but never where the controller starts, e.g. couch mode's Search and Menu up top.)
+        var pick = primary ?? content.Where(c => !c.Classes.Contains("no-default")).OrderBy(c => RectOf(c)!.Value.Top).ThenBy(c => RectOf(c)!.Value.Left).FirstOrDefault() ?? all[0];
         FocusOn(pick);
     }
 

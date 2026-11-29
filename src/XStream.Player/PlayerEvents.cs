@@ -101,7 +101,7 @@ public sealed record PlayerEvent
 {
     public const string Prefix = "@xs ";
 
-    public string Type { get; init; } = "";           // stage | log | stats | info | summary | ready | open-settings | returned | together | live
+    public string Type { get; init; } = "";           // stage | log | stats | info | summary | ready | open-settings | browse | returned | together | live
     public PlayerStage? Stage { get; init; }
     public string? Message { get; init; }
     public LiveStats? Stats { get; init; }

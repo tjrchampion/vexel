@@ -64,6 +64,18 @@ public sealed class PlayStationSession
 
     public void Stop() => _stop.Set();
 
+    private StreamOverlay? _overlay;
+    /// <summary>"More settings…" in the stream menu: the launcher should show its Settings over the stream.</summary>
+    public event Action? MoreSettingsRequested;
+    /// <summary>"Browse Vexel" in the stream menu: the launcher should come forward (the stream goes to the mini player).</summary>
+    public event Action? BrowseRequested;
+    /// <summary>Back from the launcher (its Settings closed, or browsing ended): the controller is the game's again.</summary>
+    public event Action? ReturnedToGame;
+    /// <summary>The launcher is done: give the controller back to the game and bring the stream forward.</summary>
+    public void ReturnToGame() => _overlay?.ComeBack();
+    /// <summary>Browsing Vexel: the launcher's controller focus is on (or off) the floating mini player.</summary>
+    public void PipFocus(bool on) => _overlay?.SetPipFocus(on);
+
     /// <summary>Put the console in rest mode and end the stream (any thread).</summary>
     public void Standby() { _rp?.Standby(); }
 
@@ -113,12 +125,15 @@ public sealed class PlayStationSession
                 window.Sharpen = (int)live.Clarity;
                 window.Enhance = live.Enhance;
                 window.Scaling = live.Scaling;
-                overlay = new StreamOverlay(name, live, o.Fullscreen);
+                overlay = _overlay = new StreamOverlay(name, live, o.Fullscreen);
                 window.Overlay = overlay;
                 window.KeyDown = overlay.OnKey;
                 window.KeyUp = overlay.OnKeyUp;
                 window.Click = overlay.OnClick;
                 overlay.DisconnectRequested += Stop;
+                overlay.MoreSettingsRequested += () => MoreSettingsRequested?.Invoke();
+                overlay.BrowseRequested += () => BrowseRequested?.Invoke();
+                overlay.CameBack += () => ReturnedToGame?.Invoke();
                 video = new VideoPipeline(buffer, VideoDecoder.Create(o.HardwareDecode, window.D3D11Device), mailbox, () => rp.NowMs);
                 var win = window;
                 video.FormatChanged = f => { win.Format = f; Log?.Invoke("Video stream: " + f); };

@@ -72,6 +72,8 @@ public partial class App : Application
             _pad.SwitchPage += vm.SwitchPage;
             _pad.Start += () =>
             {
+                // Browsing Vexel while a game plays in the mini player: Menu goes back to the game.
+                if (vm.Stream.IsBrowsing && !vm.SwitchPrompt.IsOpen) { vm.Stream.ReturnToGameCommand.Execute(null); return; }
                 if (vm.Couch.ShowCouch) vm.Couch.ToggleMenu(); // couch mode: its menu
                 else if (vm.IsSignedIn && vm.CurrentPage == vm.Consoles) vm.Consoles.StreamDefault();
             };
@@ -103,6 +105,38 @@ public partial class App : Application
                 if (e.PropertyName is nameof(PhoneSignInViewModel.State) or nameof(PhoneSignInViewModel.IsOpen)) _pad.FocusDefaultSoon();
             };
             vm.Accounts.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AccountsViewModel.IsFirstRun)) _pad.FocusDefaultSoon(); };
+            vm.SwitchPrompt.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SwitchPromptViewModel.IsOpen)) _pad.FocusDefaultSoon(); };
+
+            // Browsing Vexel with the game in the floating mini player (bottom right): moving right or down past the last
+            // thing on screen puts the focus on the mini player itself (it lights up); A zooms back into the game, and
+            // left, up or B come back to where you were.
+            bool pipFocus = false;
+            Control? beforePip = null;
+            void Pip(bool on)
+            {
+                if (pipFocus == on) return;
+                pipFocus = on;
+                vm.Stream.PipFocus(on);
+                if (on) { beforePip = _pad.Focused; window.FocusManager?.ClearFocus(); }
+                else if (beforePip is { IsEffectivelyVisible: true } b) b.Focus(Avalonia.Input.NavigationMethod.Directional);
+                else _pad.FocusDefaultSoon();
+            }
+            _pad.EdgeReached = (dx, dy) =>
+            {
+                if (!vm.Stream.IsBrowsing || vm.SwitchPrompt.IsOpen || (dx <= 0 && dy <= 0)) return false;
+                Pip(true);
+                return true;
+            };
+            _pad.Intercept = b =>
+            {
+                if (!pipFocus) return false;
+                if (!vm.Stream.IsBrowsing) { pipFocus = false; return false; }
+                if (b.HasFlag(XStream.Core.Xbox.GamepadButtons.A)) { pipFocus = false; vm.Stream.ReturnToGameCommand.Execute(null); }
+                else if ((b & (XStream.Core.Xbox.GamepadButtons.DPadLeft | XStream.Core.Xbox.GamepadButtons.DPadUp | XStream.Core.Xbox.GamepadButtons.B)) != 0) Pip(false);
+                else if (b.HasFlag(XStream.Core.Xbox.GamepadButtons.Menu)) { pipFocus = false; vm.Stream.ReturnToGameCommand.Execute(null); }
+                return true;
+            };
+            vm.Stream.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StreamViewModel.IsBrowsing) && !vm.Stream.IsBrowsing) pipFocus = false; };
             vm.Consoles.Consoles.CollectionChanged += (_, _) => _pad.FocusDefaultSoon();
             // The launcher uses the controller when no stream is running, or while its Settings are open over one.
             void UpdatePad()
@@ -167,7 +201,8 @@ public partial class App : Application
                 if (vm.Stream.IsAway)
                 {
                     settings.Reload();
-                    vm.SelectedNav = vm.Nav.First(n => n.Page == vm.SettingsPage);
+                    // "Browse Vexel": wherever you were (Home, or couch mode); "More settings…": Settings.
+                    if (!vm.Stream.IsBrowsing) vm.SelectedNav = vm.Nav.First(n => n.Page == vm.SettingsPage);
                     ShowLauncher();
                     _pad.FocusDefaultSoon();
                 }
@@ -320,11 +355,27 @@ public partial class App : Application
                     DispatcherTimer.RunOnce(() => { vm.DemoSignIn(); vm.Consoles.DemoGames(demoGames); }, TimeSpan.FromSeconds(1.5));
                 // XSTREAM_DEMO_HOME=1|<art folder> (testing): Home with sample games from an Xbox, the cloud, a PC and a PS5
                 // (no network); give a folder of .jpg/.png files to use them as the art.
+                // XSTREAM_DEMO_PAD=ps|switch|xbox (testing): as if that controller were connected (its names, its drawing on Mapping).
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_PAD") is "ps" or "switch" or "xbox")
+                    DispatcherTimer.RunOnce(() =>
+                    {
+                        vm.ControllerKind = Environment.GetEnvironmentVariable("XSTREAM_DEMO_PAD") switch
+                        { "ps" => XStream.Core.Input.PadKind.PlayStation, "switch" => XStream.Core.Input.PadKind.Switch, _ => XStream.Core.Input.PadKind.Xbox };
+                        vm.Controllers = 1;
+                    }, TimeSpan.FromSeconds(1.2));
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_HOME") is { Length: > 0 } demoHome)
                     DispatcherTimer.RunOnce(() =>
                     {
                         vm.DemoSignIn(); vm.SelectedNav = vm.Nav[0];
                         if (DemoCatalog() is { } real) vm.Home.DemoOriginal(real.Hero);
+                        // XSTREAM_DEMO_BROWSE=1|switch (testing): as if browsing Vexel from the mini player ("switch": pressing Play
+                        // on another game, so "End stream and play?" is up). Nothing is streamed.
+                        if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_BROWSE") is { Length: > 0 } browse)
+                        {
+                            vm.Stream.Demo("live", "F4000ABC0001", "Living Room");
+                            vm.Stream.IsBrowsing = true; vm.Stream.IsAway = true;
+                            if (browse == "switch") _ = vm.SwitchPrompt.AskAsync(vm.Home.HeroItems.ElementAtOrDefault(1)?.Title ?? "Starfield", "Living Room");
+                        }
                         else if (demoHome == "art") vm.Home.DemoOriginal(Services.ClipsDemo.HomeArt(Path.Combine(Path.GetTempPath(), "vexel-demo-art")));
                         else vm.Home.Demo(demoHome == "1" ? null : demoHome);
                     }, TimeSpan.FromSeconds(1));

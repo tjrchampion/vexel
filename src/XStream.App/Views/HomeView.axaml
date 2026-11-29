@@ -63,7 +63,12 @@
     <!-- The theme makes every ItemsControl clip to its own edges, which cut a zoomed tile's corners and ring at the row
          (and at the page column, for the list of rows). Only the rows' scroll areas clip here, with room left inside. -->
     <Style Selector="ItemsControl"><Setter Property="ClipToBounds" Value="False" /></Style>
-    <Style Selector="ScrollViewer.tilerow"><Setter Property="Margin" Value="-26,-22,-26,-20" /></Style>
+    <!-- (Focus doesn't scroll the row: a card the mouse moves onto takes the focus, and the row mustn't slide under the
+         pointer. The controller's moves scroll their card into view themselves.) -->
+    <Style Selector="ScrollViewer.tilerow">
+      <Setter Property="Margin" Value="-26,-22,-26,-20" />
+      <Setter Property="BringIntoViewOnFocusChange" Value="False" />
+    </Style>
     <Style Selector="ItemsControl.big Button.hometile"><Setter Property="Width" Value="360" /></Style>
     <Style Selector="ItemsControl.small Button.hometile"><Setter Property="Width" Value="250" /></Style>
 
@@ -225,7 +230,7 @@
             </StackPanel>
             <TextBlock Text="{Binding Hero.Title, FallbackValue=''}" FontSize="50" FontWeight="Bold" LetterSpacing="-1" TextWrapping="Wrap" MaxLines="2" />
             <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,12,0,0">
-              <Button Classes="primary focus-first" Padding="30,13" Command="{Binding PlayHeroCommand}" IsVisible="{Binding !Stream.IsRunning}">
+              <Button Classes="primary focus-first" Padding="30,13" Command="{Binding PlayHeroCommand}" IsVisible="{Binding ShowHeroPlay}">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <PathIcon Data="{StaticResource Icon.Play}" Width="16" Height="16" />
                   <TextBlock Text="{Binding HeroPlayText}" FontSize="16" FontWeight="SemiBold" />

@@ -278,8 +278,12 @@ public sealed partial class CouchViewModel : ObservableObject
     [ObservableProperty] public partial string SpotLine { get; set; } = "";
     [ObservableProperty] public partial string SpotAction { get; set; } = "";
     public bool HasSpot => SpotTitle.Length > 0;
+    /// <summary>Past the first row: the spotlight shrinks to a strip (the view animates it) so whole rows fit below.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowSpotPlay))] public partial bool SpotCompact { get; set; }
+    /// <summary>The big Play pill: on the first row (compact, A on the tile still plays).</summary>
+    public bool ShowSpotPlay => HasSpotAction && !SpotCompact;
     public bool HasSpotAction => SpotAction.Length > 0;
-    partial void OnSpotActionChanged(string value) => OnPropertyChanged(nameof(HasSpotAction));
+    partial void OnSpotActionChanged(string value) { OnPropertyChanged(nameof(HasSpotAction)); OnPropertyChanged(nameof(ShowSpotPlay)); }
 
     /// <summary>The view calls this as focus moves: the spotlight shows that tile.</summary>
     public void Spot(object? item)

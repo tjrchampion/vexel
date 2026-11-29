@@ -59,6 +59,7 @@ public static class PlayerHost
         session.Info += i => Emit(new PlayerEvent { Type = "info", Info = i });
         session.Ended += (sum, path) => Emit(new PlayerEvent { Type = "summary", Summary = sum, Message = path });
         session.MoreSettingsRequested += () => Emit(new PlayerEvent { Type = "open-settings" });
+        session.BrowseRequested += () => Emit(new PlayerEvent { Type = "browse" });
         session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         session.TogetherChanged += t => Emit(new PlayerEvent { Type = "together", Together = t });
         // Go live: the site's name while live (or connecting), "" once it ends. Never the stream key.
@@ -87,7 +88,9 @@ public static class PlayerHost
                 {
                     var cmd = line.Trim();
                     if (cmd == "stop") break;
-                    if (cmd == "resume") session.ReturnToGame(); // launcher's Settings closed
+                    if (cmd == "resume") session.ReturnToGame();
+                    else if (cmd.StartsWith("pip-focus ")) session.PipFocus(cmd.EndsWith('1')); // launcher's Settings closed
+                    else if (cmd.StartsWith("pip-focus ")) session.PipFocus(cmd.EndsWith('1')); // browsing: the mini player has the focus
                     else if (TogetherCommand.TryParse(cmd) is { } tc) session.Together(tc); // the launcher's Play together page
                 }
             }
@@ -245,6 +248,7 @@ public static class PlayerHost
         session.Log += m => Emit(new PlayerEvent { Type = "log", Message = m });
         session.Stats += s => Emit(new PlayerEvent { Type = "stats", Stats = s });
         session.MoreSettingsRequested += () => Emit(new PlayerEvent { Type = "open-settings" });
+        session.BrowseRequested += () => Emit(new PlayerEvent { Type = "browse" });
         session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         new Thread(() =>
         {
@@ -315,6 +319,9 @@ public static class PlayerHost
         };
         session.Log += m => Emit(new PlayerEvent { Type = "log", Message = m });
         session.Stats += s => Emit(new PlayerEvent { Type = "stats", Stats = s });
+        session.MoreSettingsRequested += () => Emit(new PlayerEvent { Type = "open-settings" });
+        session.BrowseRequested += () => Emit(new PlayerEvent { Type = "browse" });
+        session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         new Thread(() =>
         {
             long last = -1; double stuck = 0;
@@ -336,6 +343,8 @@ public static class PlayerHost
                 {
                     if (line.Trim() == "stop") break;
                     if (line.Trim() == "standby") { session.Standby(); }
+                    else if (line.Trim() == "resume") session.ReturnToGame(); // the launcher's Settings closed, or browsing ended
+                    else if (line.Trim().StartsWith("pip-focus ")) session.PipFocus(line.Trim().EndsWith('1'));
                 }
             }
             catch { }

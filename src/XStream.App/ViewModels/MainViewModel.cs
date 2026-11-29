@@ -89,6 +89,7 @@ public sealed partial class MainViewModel : ObservableObject
         xboxHome.Changed += _preview.Update;
         cloudHome.Changed += _preview.Update;
         Home.NeedsSignIn = t => (t.IsXbox || t.IsCloud) && !IsSignedIn;
+        Home.ConfirmSwitch = next => SwitchPrompt.AskAsync(next, Stream.ConsoleName);
         Home.SignInRequested += () => { if (Accounts.Xbox.ConnectCommand.CanExecute(null)) Accounts.Xbox.ConnectCommand.Execute(null); };
         PlayStation.Home.SetupRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
         Home.DevicesRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
@@ -131,6 +132,7 @@ public sealed partial class MainViewModel : ObservableObject
         Consoles.SignInExpired += SyncXbox;
         PhoneSignIn.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PhoneSignInViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
         Accounts.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AccountsViewModel.IsFirstRun)) OnPropertyChanged(nameof(ShellEnabled)); };
+        SwitchPrompt.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SwitchPromptViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
         Stream.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StreamViewModel.ShowStartScreen)) OnPropertyChanged(nameof(ShellEnabled)); };
         Stream.RunningChanged += running => { if (!running) Sessions.Refresh(); };
         IsSignedIn = xbox.SignedIn;
@@ -178,9 +180,11 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ControllerText), nameof(ControllerHint))]
     public partial XStream.Core.Input.PadKind ControllerKind { get; set; }
 
-    public string ControllerHint => ControllerKind == XStream.Core.Input.PadKind.PlayStation
-        ? "L1 / R1 switch page · \u2715 select · \u25CB back · Options streams your console · Exit is below"
-        : "LB / RB switch page · A select · B back · Menu streams your console · Exit is below";
+    public string ControllerHint
+    {
+        get { var p = PadGlyphs.Current; return $"{p.LB} / {p.RB} switch page · {p.A} select · {p.B} back · {p.Menu} streams your console · Exit is below"; }
+    }
+    partial void OnControllerKindChanged(XStream.Core.Input.PadKind value) => PadGlyphs.Current.Kind = value;
     partial void OnControllersChanged(int value) => Stream.NoController = value == 0;
 
     [RelayCommand] private void RestartToUpdate() { if (!Stream.IsRunning) RestartRequested?.Invoke(); }
@@ -216,7 +220,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The Accounts page is showing (the sidebar's account card is highlighted).</summary>
     public bool IsAccountsPage => CurrentPage == Accounts;
     /// <summary>The sidebar and pages take input (not while the connecting screen, a sign-in or the first-run step is over them).</summary>
-    public bool ShellEnabled => !Stream.ShowStartScreen && !PhoneSignIn.IsOpen && !Accounts.IsFirstRun;
+    public bool ShellEnabled => !Stream.ShowStartScreen && !PhoneSignIn.IsOpen && !Accounts.IsFirstRun && !SwitchPrompt.IsOpen;
+
+    /// <summary>"End this stream and play …?": Play on another game while a stream is running (browsing).</summary>
+    public SwitchPromptViewModel SwitchPrompt { get; } = new();
 
     partial void OnSelectedNavChanged(NavItem? value)
     {
@@ -301,7 +308,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (PhoneSignIn.IsOpen) { PhoneSignIn.Close(); return; }
         if (Accounts.IsFirstRun) { Accounts.FinishFirstRunCommand.Execute(null); return; }
-        if (Stream.IsAway) { Stream.ReturnToGameCommand.Execute(null); return; }
+        if (SwitchPrompt.IsOpen) { SwitchPrompt.Answer(false); return; }
+        if (Stream.IsAway && !Stream.IsBrowsing) { Stream.ReturnToGameCommand.Execute(null); return; } // Settings over the stream (browsing: B goes back as usual)
         if (Stream.ShowLoader) { Stream.StopCommand.Execute(null); return; }
         if (Stream.StartFailed && !Stream.IsRunning) { Stream.DismissCommand.Execute(null); return; }
         if (Couch.Back()) return; // couch mode: close its panel, or "Exit couch mode?"
