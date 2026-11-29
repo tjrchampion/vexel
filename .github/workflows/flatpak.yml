@@ -1,0 +1,46 @@
+# Builds the Flathub package (packaging/flatpak) from this checkout, the way Flathub's own builders do, and runs
+# Flathub's linter on it. The .flatpak bundle is kept as an artifact: `flatpak install --user Vexel.flatpak` to try it.
+name: Flatpak
+
+on:
+  push:
+    branches: [main, flatpak]
+    paths: ['packaging/flatpak/**', 'src/**', 'helpers/vexel-ps/**', '.github/workflows/flatpak.yml']
+  pull_request:
+    paths: ['packaging/flatpak/**', '.github/workflows/flatpak.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      # Build this commit, not the release tag the manifest names (that's what Flathub builds).
+      - name: Use this checkout
+        run: |
+          python3 - <<'PY'
+          p = "packaging/flatpak/io.github.tjrchampion.Vexel.yml"
+          s = open(p).read()
+          old = "type: git\n        url: https://github.com/tjrchampion/vexel.git\n"
+          i = s.index(old); j = s.index("\n", s.index("tag:", i))
+          s = s[:i] + "type: dir\n        path: ../..\n        skip: [.flatpak-builder, flatpak_app, repo, .cache, dist]" + s[j:]
+          open(p, "w").write(s)
+          PY
+          grep -n -A2 "&vexel-source" packaging/flatpak/io.github.tjrchampion.Vexel.yml
+      - name: Check the store listing
+        run: |
+          flatpak install -y --noninteractive flathub org.flatpak.Builder || true
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream packaging/flatpak/io.github.tjrchampion.Vexel.metainfo.xml || true
+          desktop-file-validate packaging/flatpak/io.github.tjrchampion.Vexel.desktop || true
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: Vexel.flatpak
+          manifest-path: packaging/flatpak/io.github.tjrchampion.Vexel.yml
+          cache-key: flatpak-builder-${{ github.sha }}
+      - name: Flathub linter (manifest and build)
+        run: |
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest packaging/flatpak/io.github.tjrchampion.Vexel.yml || true
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo || true

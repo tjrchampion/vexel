@@ -1,0 +1,513 @@
+[
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia/11.3.23/avalonia.11.3.23.nupkg",
+        "sha512": "13bd625d2375ae27cfe8b9f94ab0531afe2b4a96739e926044d414a1e827add9dea7d1ff791a4d49d05934b73909e8a23a0038dd759f06ca0ea8f3b2217d905f",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.angle.windows.natives/2.1.25547.20250602/avalonia.angle.windows.natives.2.1.25547.20250602.nupkg",
+        "sha512": "5cf4ba739c4fe0bf9e36ad2b4d481338239ea98216e6188f8c2f7af5efbdcb8926ce7d6af2df951071f8d9294d4d25ce1e52835f2bf4ac08c3dceba5e503ae60",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.angle.windows.natives.2.1.25547.20250602.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.buildservices/11.3.2/avalonia.buildservices.11.3.2.nupkg",
+        "sha512": "233f868e74ab91e56818004ad0aa7d0bb6e978044ddcf0061e373ada06a1846b17a82e94c777ab907ba484c1873d2212b47d3539d2694e89a415f1af047c3045",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.buildservices.11.3.2.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.controls.colorpicker/11.3.23/avalonia.controls.colorpicker.11.3.23.nupkg",
+        "sha512": "8bf096f0194d4c106a549a4230db566e1bd5702bf007b01feb36b904136d33e343c0426a694b1b418bfdbd13e013db1fb45d2ef0a86385d6565ed4a3b5af4de4",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.controls.colorpicker.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.desktop/11.3.23/avalonia.desktop.11.3.23.nupkg",
+        "sha512": "d7940b58a36932c17099b523446b3c2e9d7ccc1e7174f4d52c8039da49b2c4340916752c0a64a334689d82e5e4bc369e6ad8e4b1facb6e1af1576cb9bfbf8bdb",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.desktop.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.diagnostics/11.3.23/avalonia.diagnostics.11.3.23.nupkg",
+        "sha512": "8a590281a7d287203858f1c818fb782e230a5d87035476d8ab03b29774f72583b5cfccbb8aec2e3934a17008268b0df52070f32af8fa4108f7925fa98a856814",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.diagnostics.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.fonts.inter/11.3.23/avalonia.fonts.inter.11.3.23.nupkg",
+        "sha512": "9051302859a272a051ff33ec6278a0a5077a8395dd1e30c23891dbe8cd6ea3cc711da128b2d0e372cc8dfa42d4bd2a1a6e11b32d9541513fa7865aa7dcaa9732",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.fonts.inter.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.freedesktop/11.3.23/avalonia.freedesktop.11.3.23.nupkg",
+        "sha512": "2178a7fa81096038c3335e5dbb28c9ebebced86a4a36057afca02b3e42f16c88c6cbe4b23fbe4c77f284c07bba821840680983fbe30103f784e3a28f377de80d",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.freedesktop.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.native/11.3.23/avalonia.native.11.3.23.nupkg",
+        "sha512": "9f27d0702be3c6ab82c8c820e7c58d5c9179512264ea02b72cf6d2c6f4d3c23b6a13acc2dbb8d05e5fbcc5a1d41b19f2fe4da5898331900ae6ecfd6477b62827",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.native.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.remote.protocol/11.3.23/avalonia.remote.protocol.11.3.23.nupkg",
+        "sha512": "6d8f705392a095a29ec51127b76d591d50d0aa444b980b8971ef25ab17fcffd6c6daa3c10e63b554999ee9011f4450e029d59410692e44826fe35d00eed5a4e1",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.remote.protocol.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.skia/11.3.23/avalonia.skia.11.3.23.nupkg",
+        "sha512": "419387df74bb6f7fef6b5acc2a23f93954695356edcd495d2cb765cd970448e2e83c163e319f1497406157cb36d983e6e8747e500a6f6fdcd525ca8223b95f8c",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.skia.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.themes.fluent/11.3.23/avalonia.themes.fluent.11.3.23.nupkg",
+        "sha512": "19350b574fa2aca3176e1f3cfb0f13bf5c2a815c42d84e6ac3d7e68229a299177c0adbe5898bb9e097eaaad0eff385937839bb7f266eaf509cc6a5a4cf055e6b",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.themes.fluent.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.themes.simple/11.3.23/avalonia.themes.simple.11.3.23.nupkg",
+        "sha512": "71c21fdff67ee3a6b823d722ad24d84d5ff38caa5943147d872f4a2f7faa47126906a36bf0e54600ed597b29f5eb75657de4b1580ab2346d0e7b158894064ece",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.themes.simple.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.win32/11.3.23/avalonia.win32.11.3.23.nupkg",
+        "sha512": "5edd32b7704940fd82091c6e607c6a4b47b3b00ee08a4e3427850335ffb71ff40ec16390f9ba95e591864ec98507a0da41c54d0dcf76f4422bce36de7976b3f3",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.win32.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/avalonia.x11/11.3.23/avalonia.x11.11.3.23.nupkg",
+        "sha512": "38c529a4edb0b4fde9cea03907edfb6f1697c31957215a0b158cc60487b64d23598f613794f7623f4ab874861b7c031a5d1d1b7c90f173a75ddf1bb7cfb973d4",
+        "dest": "nuget-sources",
+        "dest-filename": "avalonia.x11.11.3.23.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/bouncycastle.cryptography/2.7.0/bouncycastle.cryptography.2.7.0.nupkg",
+        "sha512": "2f2b3e749b61a43f2ab8e35a024455f647bc0e0113d02c015bdd4d7898cc547646bd144d3bc0e475179815f08138272f329cc9782dc3b8bae946e9ed627abd23",
+        "dest": "nuget-sources",
+        "dest-filename": "bouncycastle.cryptography.2.7.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/communitytoolkit.mvvm/8.4.2/communitytoolkit.mvvm.8.4.2.nupkg",
+        "sha512": "45a30676f54742dfd748065a6952b4563bd9f8aa19877f592f9b54bd464bf34fadc982c4b3f1c7170d92fb34d59966d5bd05f6a7906abfae60a127eaa0edca53",
+        "dest": "nuget-sources",
+        "dest-filename": "communitytoolkit.mvvm.8.4.2.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/concentus/2.2.2/concentus.2.2.2.nupkg",
+        "sha512": "8f44bdd4b71e1a097146b7dd5ca3a2cf642193746af377599f0f6f4e0135e79414256c3c370dfcd6f4e78346206d2b2b540603cd8d4910db0547c9f0a9d4dbfe",
+        "dest": "nuget-sources",
+        "dest-filename": "concentus.2.2.2.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/concentus/2.2.3/concentus.2.2.3.nupkg",
+        "sha512": "b6bbeff870d22de93e252f0f798bee1fbd12873be651306fcacf4d387c0939e84ab79441ecd6729fed3c78a44bd93c41796fb084aef6038805045fe9c36f4877",
+        "dest": "nuget-sources",
+        "dest-filename": "concentus.2.2.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/dnsclient/1.8.0/dnsclient.1.8.0.nupkg",
+        "sha512": "45f7793d0e8766ba7909c0df144fff043af2ab8b961dda1ed33787328be869a2c760927e22802bc29e0c9dd4a5da3590068543ad95eef97e904a787bda5298aa",
+        "dest": "nuget-sources",
+        "dest-filename": "dnsclient.1.8.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp/8.3.1.1/harfbuzzsharp.8.3.1.1.nupkg",
+        "sha512": "ed1d94447956fa595c4867fe3eeb4a7b67c97e00e0da5a72762362212cbf25e62be5936e59617c94a1cbd4e6bbd0ac902854d0d36866bd920ed6a85ae663ac8c",
+        "dest": "nuget-sources",
+        "dest-filename": "harfbuzzsharp.8.3.1.1.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp.nativeassets.linux/8.3.1.1/harfbuzzsharp.nativeassets.linux.8.3.1.1.nupkg",
+        "sha512": "4dbffeb5d07c377b5f6d7d54a658c6e272fa786869c4e6a6fdbf8bbf85f89d01a606ddfe240592f36ddd37807470f0546bbc7de9a6eb0508da15e91d14a95617",
+        "dest": "nuget-sources",
+        "dest-filename": "harfbuzzsharp.nativeassets.linux.8.3.1.1.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp.nativeassets.macos/8.3.1.1/harfbuzzsharp.nativeassets.macos.8.3.1.1.nupkg",
+        "sha512": "063155862a999d07c01e4df3b2df2d23aa320c25ee62509b0bde657ec8797e0c6fe95fe4b29e9f6b2e9a0120dc76df431c547f7baf9faa19936c5a9eb78da2e6",
+        "dest": "nuget-sources",
+        "dest-filename": "harfbuzzsharp.nativeassets.macos.8.3.1.1.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp.nativeassets.webassembly/8.3.1.1/harfbuzzsharp.nativeassets.webassembly.8.3.1.1.nupkg",
+        "sha512": "746d52bf1820d897211982b466d274477dc2e698a97827cb6dc5303b2355ad9ec7929902d484be205282bec2ebaad2824952d7096ae3b03c4a9be5ee8384d9db",
+        "dest": "nuget-sources",
+        "dest-filename": "harfbuzzsharp.nativeassets.webassembly.8.3.1.1.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp.nativeassets.win32/8.3.1.1/harfbuzzsharp.nativeassets.win32.8.3.1.1.nupkg",
+        "sha512": "5bf6504c34f9040445d6f88d975896b289cb622b4de109761e721cb83e8d3301686eedd6a67a9dd5e4742feba6d5ed1d106932372f43159926712ad6f1e02af3",
+        "dest": "nuget-sources",
+        "dest-filename": "harfbuzzsharp.nativeassets.win32.8.3.1.1.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microcom.runtime/0.11.0/microcom.runtime.0.11.0.nupkg",
+        "sha512": "c00731176e34ea7b936ad58a38639843c790b027b714ed5d3ea828b85ea94b14a502ded52ca7f60bb10c0ac0e744bd6e62fdcce0108ebaaf9731c408eece031e",
+        "dest": "nuget-sources",
+        "dest-filename": "microcom.runtime.0.11.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.bcl.asyncinterfaces/10.0.11/microsoft.bcl.asyncinterfaces.10.0.11.nupkg",
+        "sha512": "27ea92c07b6683c1b798365bd6f0d0cb7ae7440ab0b9224d1a7f543c2c078305c2af9312370cbb311bfcbbb7f44fc9bce30a0d6bb9a14010b3edf53be1ea229d",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.bcl.asyncinterfaces.10.0.11.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.bcl.hashcode/6.0.0/microsoft.bcl.hashcode.6.0.0.nupkg",
+        "sha512": "9349972fd40c0bb20de2746e007b8b5b2907f07fe7834e085a61928fbd9aaa5687cedbf203a34d73dd0d8a9b9abf2d62a81c95c22255a080e4347fc895c9df2d",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.bcl.hashcode.6.0.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.build.tasks.git/10.0.400/microsoft.build.tasks.git.10.0.400.nupkg",
+        "sha512": "f3666e804985f7507a921828d850abe563d05dd5112627c1ca32f07dee26238f87c8a0109dcb6097011634426793ee42a2a1a6ebd9eb6bbede29fe0c0923c4c3",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.build.tasks.git.10.0.400.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.dependencyinjection.abstractions/10.0.11/microsoft.extensions.dependencyinjection.abstractions.10.0.11.nupkg",
+        "sha512": "e8368ff9fab1dc60462c65c207c8dfbdb4369132998d0c71c19a53f12ae80b9f4510ed05be28208883a9bcb6cb5ddf679c59f02ad10d8b6d2513ca9102dfbd5c",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.extensions.dependencyinjection.abstractions.10.0.11.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging.abstractions/10.0.11/microsoft.extensions.logging.abstractions.10.0.11.nupkg",
+        "sha512": "5a80ba6d298e07a3b9e665f7a534356d76dcc3f7a85bc30ab34e640322ccc153ed3a03f807f7cea865c21cefdfbdecdfbbb61f397128ea689dafcf6814bb62b7",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.extensions.logging.abstractions.10.0.11.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.platforms/1.1.0/microsoft.netcore.platforms.1.1.0.nupkg",
+        "sha512": "6bf892c274596fe2c7164e3d8503b24e187f64d0b7bec6d9b05eb95f04086fceb7a85ea6b2685d42dc465c52f6f0e6f636c0b3fddac48f6f0125dfd83e92d106",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.netcore.platforms.1.1.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.netframework.referenceassemblies/1.0.3/microsoft.netframework.referenceassemblies.1.0.3.nupkg",
+        "sha512": "e3b8317b290696a380a32abdd9e75e71ddae68049769beb895024c34089f41262aeddf53e30984330b1293f013e34d854a83223ae1e2afe417186795da8dc148",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.netframework.referenceassemblies.1.0.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.netframework.referenceassemblies.net462/1.0.3/microsoft.netframework.referenceassemblies.net462.1.0.3.nupkg",
+        "sha512": "1cc9f441098f61c26c56e29eb7d580f0841b070799bdced44bcf0ddfd8ad491a9c9ffd57393fca6a8d508a2ca4c54fafc7c93bff38a6d7571598ab6e9e3bb830",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.netframework.referenceassemblies.net462.1.0.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.sourcelink.common/10.0.400/microsoft.sourcelink.common.10.0.400.nupkg",
+        "sha512": "6ef8094a8e8f62449d7f5211fa76664b6c4c7a32eacdc21108b139c189d36c1f56e49b1b06573a4e3ae2c803703c7601bbfc654f7407f5d2983cab4e59f1873d",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.sourcelink.common.10.0.400.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.sourcelink.github/10.0.400/microsoft.sourcelink.github.10.0.400.nupkg",
+        "sha512": "e021cab8f0dae81a0fbc91ea3bc9a335755d2db79920cec2d3d96f70b4bc6a96e083ec9d7f10196c9caccfb43c34fa6b86ce90b3b6b565d891ff1a50385a899d",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.sourcelink.github.10.0.400.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.win32.registry/5.0.0/microsoft.win32.registry.5.0.0.nupkg",
+        "sha512": "471e66567ce59cc86475aece7815d05261264ce114e0c1688ba2551dd51494901fa72dd7a8f74f8e8f0f3dba74af8595f177552f3c06abb4bfce76692197076e",
+        "dest": "nuget-sources",
+        "dest-filename": "microsoft.win32.registry.5.0.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/netstandard.library/2.0.3/netstandard.library.2.0.3.nupkg",
+        "sha512": "e78f0cea69c14895b1b089644077dbce8631a626055d96522f4d29e061d8bfc3e48aa1419e74faf265b998612c03f721f5f0cef4690f824150a5689764dee601",
+        "dest": "nuget-sources",
+        "dest-filename": "netstandard.library.2.0.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/netstandard.library.ref/2.1.0/netstandard.library.ref.2.1.0.nupkg",
+        "sha512": "26bd0eaa7aa4689246115ab7c3da0d42b204b5e0ffe1004d83760e87572f463c9dcf0a29d3bfb96968cefd27c462ee82c019fe75204a5e3f27884bd3372d9bac",
+        "dest": "nuget-sources",
+        "dest-filename": "netstandard.library.ref.2.1.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/polyfill/11.4.5/polyfill.11.4.5.nupkg",
+        "sha512": "6f76d592154367eb61577de01d60d8127c1cb88cfefdd30fb55522560a40cad74c39b953cac4ad894278ffcd9f8228dd83bd7ec1eb9bed3c4bd2181e784b6a56",
+        "dest": "nuget-sources",
+        "dest-filename": "polyfill.11.4.5.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/sharpgen.runtime/2.4.2-beta/sharpgen.runtime.2.4.2-beta.nupkg",
+        "sha512": "a5729acb88022ea9b60f4039136a6a7e5c6ba0134eda5b59d0857e8c05429f5478ef42b78fc6c4f58876de58b104eca06366dd231f69d8d6d771485b78533db5",
+        "dest": "nuget-sources",
+        "dest-filename": "sharpgen.runtime.2.4.2-beta.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/sharpgen.runtime.com/2.4.2-beta/sharpgen.runtime.com.2.4.2-beta.nupkg",
+        "sha512": "17d736c16152ae9860dd7134911f650a8f7fcec864a9ff50db9ffc33ce8ec6f060ff76e8ec23eaa8428699a08b4562562509936ec3a1e6b350c5b1fbcdec1e12",
+        "dest": "nuget-sources",
+        "dest-filename": "sharpgen.runtime.com.2.4.2-beta.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/sipsorcery/10.0.18-pre/sipsorcery.10.0.18-pre.nupkg",
+        "sha512": "40337364810f55c9497466a5d23fea6dce0dd5ed34802c284b92581ee30f1efc077506d4523c4dee4547600ccce6eb72c22c3121884005b7a1936cb4f8847211",
+        "dest": "nuget-sources",
+        "dest-filename": "sipsorcery.10.0.18-pre.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/sipsorcery.websocketsharp/0.0.1/sipsorcery.websocketsharp.0.0.1.nupkg",
+        "sha512": "d18e9a8c405a0013f30f2447371df96b8e301895fbc18d75172a1b8d53619ac9a12b9164ef722a314dfd1054ac1f235271c543d81d88051a90050a670ce3eefc",
+        "dest": "nuget-sources",
+        "dest-filename": "sipsorcery.websocketsharp.0.0.1.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/skiasharp/2.88.9/skiasharp.2.88.9.nupkg",
+        "sha512": "3a2ffa5e05f45cdb80e6735ee947e91e08ff145fc50c7882e75d44b6ae0c2cd733420d15b6a4274a186b3a79d463a1273e27ff7fd79a51d0937251ebb6ef761d",
+        "dest": "nuget-sources",
+        "dest-filename": "skiasharp.2.88.9.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.linux/2.88.9/skiasharp.nativeassets.linux.2.88.9.nupkg",
+        "sha512": "5c6a3e93a18e70e6adcd548bd2f76fa311114346ce4d812e520f250d33342d5ad8d05ea285433bd15cb19bbc48d9bbf2ef7d1f1725dd71705accefaba3f46892",
+        "dest": "nuget-sources",
+        "dest-filename": "skiasharp.nativeassets.linux.2.88.9.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.macos/2.88.9/skiasharp.nativeassets.macos.2.88.9.nupkg",
+        "sha512": "74cfb865746f2911935290bfb92469b331e50415d5abeda87598ebdb4049c52af84a5daeda41ebcb0bbaec6a7debb42d83cdc6c9f61cea55d43c720a78c3ebce",
+        "dest": "nuget-sources",
+        "dest-filename": "skiasharp.nativeassets.macos.2.88.9.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.webassembly/2.88.9/skiasharp.nativeassets.webassembly.2.88.9.nupkg",
+        "sha512": "c1815d86904c25e1bc3e43b22cc4b2db0ec931c13dd4d9505a2b6cb0ca1d24329f725bce650af1b0dc12bc70d8352cc19f2ac452aab462e7af4787d4601e0e0a",
+        "dest": "nuget-sources",
+        "dest-filename": "skiasharp.nativeassets.webassembly.2.88.9.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.win32/2.88.9/skiasharp.nativeassets.win32.2.88.9.nupkg",
+        "sha512": "d18bd8194041c7ffb79302d4f1be584e8c024e88b12cb4669a738cae551da3d3e3924087bb0aa42d34a9003cfb35037d73637894e67d02223d100a1b4215eeec",
+        "dest": "nuget-sources",
+        "dest-filename": "skiasharp.nativeassets.win32.2.88.9.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.buffers/4.5.1/system.buffers.4.5.1.nupkg",
+        "sha512": "80da6158e55b9bcf7e0b5e6379b9cf45a632914f037b53c5bf5609576e3cd7821f7861956b73d74470d2d0c2e56dd235a5ef4ca6ffe7e192b820dc2d023aaff2",
+        "dest": "nuget-sources",
+        "dest-filename": "system.buffers.4.5.1.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.buffers/4.6.1/system.buffers.4.6.1.nupkg",
+        "sha512": "aaf7bf745c040b07a14969599a992bae521e0130afa3f1f0da4a3232b515703072e605c042b9f05fca47128aa08fc0e092b5ae596d43ad06c5aa831ba3e16fae",
+        "dest": "nuget-sources",
+        "dest-filename": "system.buffers.4.6.1.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.diagnostics.diagnosticsource/10.0.11/system.diagnostics.diagnosticsource.10.0.11.nupkg",
+        "sha512": "f2f565b66ebe9beb388ddb4eb8ec49edec069d0255ac950e85833dde0a77b018399396ba9d532c23e74f95bdf39c7c5e429f9442bf6c9e42588b5770e45ac2da",
+        "dest": "nuget-sources",
+        "dest-filename": "system.diagnostics.diagnosticsource.10.0.11.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.io.hashing/10.0.11/system.io.hashing.10.0.11.nupkg",
+        "sha512": "5ca5499e9c035b051ffbc6305db30e01bfd3feea23e60d653fede86f0fa49144120de2d3e517278922680ae7610c91171168fb7428201c18389b1276ca23ffde",
+        "dest": "nuget-sources",
+        "dest-filename": "system.io.hashing.10.0.11.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.memory/4.6.3/system.memory.4.6.3.nupkg",
+        "sha512": "35770d6255a85dee5ccfdb1bf07ba8eb1d9d099558921c0ab60134d27fcca08f15e1923feffb7e108e5b3a14059597c58e3a8cf3e53aa6b8d4fda011b7b1ffb4",
+        "dest": "nuget-sources",
+        "dest-filename": "system.memory.4.6.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.net.websockets/4.3.0/system.net.websockets.4.3.0.nupkg",
+        "sha512": "2bdda352b9ea21fcc1afc22cb1bba541eb73f1fda002cd970b68f25566d4bebfbcd38616bfa2c892c048cfce1657b1d2b6996ec374504dc1f1777f82e7321ec0",
+        "dest": "nuget-sources",
+        "dest-filename": "system.net.websockets.4.3.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.net.websockets.client/4.3.2/system.net.websockets.client.4.3.2.nupkg",
+        "sha512": "c2659278127eee3edc5b24c89c7679397cd1b8a87ed8b0d9f69b06d54630d41ccd65c6d80717bb28131a0cb488383d709f5b850cb4461b8faf2ea2a3ee7fd9fb",
+        "dest": "nuget-sources",
+        "dest-filename": "system.net.websockets.client.4.3.2.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.numerics.vectors/4.5.0/system.numerics.vectors.4.5.0.nupkg",
+        "sha512": "9c04ec0530f608aaf801837a791b33857e2ca6d2265a6049c01fd4e972825967e709cad3070f174829b7400f608e9a641d3afc3a45d4636d4c47dd43dd0657b3",
+        "dest": "nuget-sources",
+        "dest-filename": "system.numerics.vectors.4.5.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.numerics.vectors/4.6.1/system.numerics.vectors.4.6.1.nupkg",
+        "sha512": "feb92fa547943e5098ff6a985502a252c8f920a69765ccb6f924001807de980772105e408088183853524cc5835e8d3d256157f4707ec15d720b28b63308b74c",
+        "dest": "nuget-sources",
+        "dest-filename": "system.numerics.vectors.4.6.1.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.runtime.compilerservices.unsafe/6.1.2/system.runtime.compilerservices.unsafe.6.1.2.nupkg",
+        "sha512": "b76697589641900911ad33a7c37d4e0442ca1154830f962f0b73b975768716c47aebf9d14ca9b5cb722ae8dc05239bb92252ab5987dd6a7eba57e18a2a463c85",
+        "dest": "nuget-sources",
+        "dest-filename": "system.runtime.compilerservices.unsafe.6.1.2.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.security.accesscontrol/5.0.0/system.security.accesscontrol.5.0.0.nupkg",
+        "sha512": "ae6b03ad029d3eb6818a6c8bb56cf4904013fa535a67b8e621b783a029dd88aa2e471e002cbc7d720381ad8bc8c6b93111a08f6ce2d271af6d974bf4d02b6c81",
+        "dest": "nuget-sources",
+        "dest-filename": "system.security.accesscontrol.5.0.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.security.cryptography.algorithms/4.3.0/system.security.cryptography.algorithms.4.3.0.nupkg",
+        "sha512": "7641d70c2ba6f37bf429d5d949bda427f078098c2dcb8924fd79b23bb22c4b956ef14235422d8b1cc5720cbbcc6cfee8943d5ff87ce7abf0d54c5e8bce2aa5e2",
+        "dest": "nuget-sources",
+        "dest-filename": "system.security.cryptography.algorithms.4.3.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.security.cryptography.encoding/4.3.0/system.security.cryptography.encoding.4.3.0.nupkg",
+        "sha512": "5c26add23e63542f37506f5fa1f72e8980f03743d529cd8e583d1054b8d8a579fb773fa035a00d9073db84db6be4f47cac340d1ebc6d23dd761dbdbd600075e0",
+        "dest": "nuget-sources",
+        "dest-filename": "system.security.cryptography.encoding.4.3.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.security.cryptography.primitives/4.3.0/system.security.cryptography.primitives.4.3.0.nupkg",
+        "sha512": "5ad8273f998ebb9cca2f7bd03143d3f6d57b5d560657b26d6f4e78d038010fb30c379a23a27c08730f15c9b66f4ba565a06984ec246dfc79acf1a741b0dd4347",
+        "dest": "nuget-sources",
+        "dest-filename": "system.security.cryptography.primitives.4.3.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.security.cryptography.x509certificates/4.3.0/system.security.cryptography.x509certificates.4.3.0.nupkg",
+        "sha512": "318d86ab5528e2b444ec3e4b9824c1be82bb93db513eab34b238e486f886c4d74310ed82c2110401fe5cd790e4d97f4a023a0b2d5c2e29952d3fd02e42734d00",
+        "dest": "nuget-sources",
+        "dest-filename": "system.security.cryptography.x509certificates.4.3.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.security.principal.windows/5.0.0/system.security.principal.windows.5.0.0.nupkg",
+        "sha512": "44a920aaaf22b2172d41319bb57ab2b8e1a4531d5f02192a6f53a81d875125195b60ba0b5a44a45981d137fd7b0f3a65b12959b5fd97afc0578cd84ef27467cd",
+        "dest": "nuget-sources",
+        "dest-filename": "system.security.principal.windows.5.0.0.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.threading.tasks.extensions/4.6.3/system.threading.tasks.extensions.4.6.3.nupkg",
+        "sha512": "cd64475c80676dfcd013549a98da16f57e4d8c4716fc9340b6f57118a7776dc83bd704159a8237a43abe5946b603eb5e99748d0a6efbd3b866005c3071894ad0",
+        "dest": "nuget-sources",
+        "dest-filename": "system.threading.tasks.extensions.4.6.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/system.valuetuple/4.6.2/system.valuetuple.4.6.2.nupkg",
+        "sha512": "b0c7e728801ea4439abf8e220944001025572c0d7f4d5342dfb83e9b1a3af74fc11621f36ee1cf16f77227a31d103e022fb8aae8dee49656cc5158b9fe758988",
+        "dest": "nuget-sources",
+        "dest-filename": "system.valuetuple.4.6.2.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/tmds.dbus.protocol/0.21.3/tmds.dbus.protocol.0.21.3.nupkg",
+        "sha512": "f0ef19dd98225a5881462f891183c394d8aa8925b3a64084a6bdca15af9bf8bbd98c017fd226c8f99aa922f4887abbad6f920ac90ac61972447b92e1b5ffe834",
+        "dest": "nuget-sources",
+        "dest-filename": "tmds.dbus.protocol.0.21.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/vortice.d3dcompiler/3.8.3/vortice.d3dcompiler.3.8.3.nupkg",
+        "sha512": "09a8af61b3b5c809ed160938e8f58e195aa5d36ce643a581fffae6f424deb155473ba3b57567d014776346101c31c323572e7360637010cec11e59b6a377039e",
+        "dest": "nuget-sources",
+        "dest-filename": "vortice.d3dcompiler.3.8.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/vortice.direct3d11/3.8.3/vortice.direct3d11.3.8.3.nupkg",
+        "sha512": "3d5dd581068daebd0b4fe82f577ff3dbae577648cd322124f195c2b8971dc05ac545c9bae38df5a31eef6e7e794026a8426675f330aa87ae77436c515006ce49",
+        "dest": "nuget-sources",
+        "dest-filename": "vortice.direct3d11.3.8.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/vortice.directx/3.8.3/vortice.directx.3.8.3.nupkg",
+        "sha512": "7a069056d9194000893638eec80ca018d0387aa17e94928d6d00896e52a97bab489b0ab1358321821a933d0035a2853df0967c7d702df2bd26b8a4c59a2c73ea",
+        "dest": "nuget-sources",
+        "dest-filename": "vortice.directx.3.8.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/vortice.dxgi/3.8.3/vortice.dxgi.3.8.3.nupkg",
+        "sha512": "6f0b0a12d1a900c039f5d85b7cb15ea2880f5d845db81313935f542b7cf2a71fdffb0241452746e56a5c09b756e18974933b7250ae248814dcaae0310a57e90b",
+        "dest": "nuget-sources",
+        "dest-filename": "vortice.dxgi.3.8.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/vortice.mathematics/2.1.0/vortice.mathematics.2.1.0.nupkg",
+        "sha512": "f8fbce89cd3fee8d46e7e4c965cb92acf93b04c9ecafcc9e91a66b380e8617edba86aa2526e7d651f545b96bc5cc829fc78b49698e5c76eedfb4753df2c25d54",
+        "dest": "nuget-sources",
+        "dest-filename": "vortice.mathematics.2.1.0.nupkg"
+    }
+]

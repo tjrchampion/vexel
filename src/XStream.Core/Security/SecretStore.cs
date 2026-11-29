@@ -94,7 +94,14 @@ public static class SecretStore
 
     private static string ReadOsRelease()
     {
-        try { return File.Exists("/etc/os-release") ? File.ReadAllText("/etc/os-release") : ""; } catch (Exception) { return ""; }
+        // In a Flatpak, /etc/os-release is the runtime's; the host's (SteamOS on a Deck) is at /run/host/os-release.
+        try
+        {
+            foreach (var f in new[] { "/run/host/os-release", "/etc/os-release" })
+                if (File.Exists(f)) return File.ReadAllText(f);
+            return "";
+        }
+        catch (Exception) { return ""; }
     }
 
     /// <summary>SteamOS (the Steam Deck), from /etc/os-release ("ID=steamos"). Public for tests.</summary>

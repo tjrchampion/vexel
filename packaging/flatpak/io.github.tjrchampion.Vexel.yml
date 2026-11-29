@@ -1,0 +1,179 @@
+# Vexel for Flathub (Linux desktops and the Steam Deck's Discover store). Builds everything from source, offline:
+# SDL2 and a minimal FFmpeg as in scripts/publish-linux.sh, the PlayStation helper (vexel-ps, AGPL, chiaki-ng based)
+# and Vexel itself (.NET 10, self-contained, packages from nuget-sources.json: scripts/flatpak-nuget-sources.sh).
+#
+#   flatpak-builder --user --install --force-clean build-dir packaging/flatpak/io.github.tjrchampion.Vexel.yml
+#
+# CI (.github/workflows/flatpak.yml) builds this checkout instead of the tag below.
+id: io.github.tjrchampion.Vexel
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.dotnet10
+command: vexel
+finish-args:
+  - --share=network          # streaming, sign-in, finding consoles on the local network
+  - --share=ipc
+  - --socket=x11             # Avalonia and SDL2 draw through X11 (Xwayland on Wayland desktops)
+  - --socket=pulseaudio      # game sound and the microphone (party chat)
+  - --device=all             # controllers (DualSense haptics and lights over hidraw) and VA-API decoding
+  - --talk-name=org.freedesktop.ScreenSaver   # keep the screen awake while streaming
+  - --persist=.xstream       # sign-ins, settings and logs (~/.var/app/io.github.tjrchampion.Vexel/.xstream)
+  - --filesystem=xdg-pictures/Vexel:create    # screenshots
+  - --filesystem=xdg-videos/Vexel:create      # clips
+  - --filesystem=~/.local/share/Steam/userdata                                       # "Add to Steam" shortcuts
+  - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/userdata      # ...for Steam's Flatpak too
+  - --filesystem=xdg-run/discord-ipc-0        # Discord "Playing" status
+  - --filesystem=xdg-run/app/com.discordapp.Discord:create
+  - --env=DOTNET_CLI_TELEMETRY_OPTOUT=1
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - /share/aclocal
+  - /share/doc
+  - '*.a'
+modules:
+  # ---- SDL2: the video window, controllers and sound (the same release as the other builds) --------------------
+  - name: sdl2
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSDL_SHARED=ON
+      - -DSDL_STATIC=OFF
+      - -DSDL_TEST=OFF
+      - -DSDL_RPATH=OFF
+    sources:
+      - type: archive
+        url: https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
+        sha256: 5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
+        x-checker-data:
+          type: anitya
+          project-id: 4779
+          versions: {<: '3.0'}
+          url-template: https://github.com/libsdl-org/SDL/releases/download/release-$version/SDL2-$version.tar.gz
+
+  # ---- FFmpeg: only the H.264 decoder, with VA-API (LGPL, as scripts/build-ffmpeg-linux.sh) ------------------
+  - name: ffmpeg-min
+    config-opts:
+      - --enable-shared
+      - --disable-static
+      - --disable-debug
+      - --disable-doc
+      - --disable-programs
+      - --disable-avdevice
+      - --disable-avformat
+      - --disable-avfilter
+      - --disable-swscale
+      - --disable-swresample
+      - --disable-network
+      - --disable-everything
+      - --disable-autodetect
+      - --enable-pthreads
+      - --enable-decoder=h264
+      - --enable-parser=h264
+      - --enable-vaapi
+      - --enable-hwaccel=h264_vaapi
+    sources:
+      - type: archive
+        url: https://ffmpeg.org/releases/ffmpeg-9.0.tar.xz
+        sha256: 7f607a00dd0d28a729d5a4811205812eef01cf6ef6155025febb6f36a9062d52
+
+  # ---- vexel-ps: the PlayStation Remote Play helper (AGPL-3.0, helpers/vexel-ps), a separate program ---------
+  - name: vexel-ps
+    buildsystem: simple
+    build-commands:
+      # nanopb's generator: Python with protobuf 5.28 (unpacked from its wheel), and protoc on PATH.
+      - mkdir -p pylib && unzip -q -o protobuf-5.28.3-py3-none-any.whl -d pylib
+      - chmod +x protoc/bin/protoc
+      - printf '#!/bin/sh\nPATH="%s/protoc/bin:$PATH" PYTHONPATH="%s/pylib" PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python exec python3 "$@"\n' "$PWD" "$PWD" > py && chmod +x py
+      - cmake -G Ninja -S helpers/vexel-ps -B build -DCMAKE_BUILD_TYPE=Release -DVEXEL_PS_STATIC=OFF
+        -DCHIAKI_DIR="$PWD/chiaki-ng" -DPROTOC="$PWD/protoc/bin/protoc" -DPYTHON="$PWD/py" -DVEXEL_PS_VERSION=0.2.0
+      - cmake --build build
+      - install -Dm755 build/vexel-ps /app/lib/vexel/vexel-ps
+      - /app/lib/vexel/vexel-ps --self-test
+    sources:
+      - &vexel-source
+        type: git
+        url: https://github.com/tjrchampion/vexel.git
+        tag: v0.7.3
+      - type: git
+        url: https://github.com/streetpea/chiaki-ng.git
+        commit: 3f8fd712cbc0becd3a5ea588340d72bf451c12b5
+        dest: chiaki-ng
+        disable-submodules: true
+      # chiaki-ng's submodules that vexel-ps builds (not the Android, Switch or Steam tools ones).
+      - type: git
+        url: https://github.com/nanopb/nanopb.git
+        commit: cad3c18ef15a663e30e3e43e3a752b66378adec1
+        dest: chiaki-ng/third-party/nanopb
+      - type: git
+        url: https://git.sr.ht/~thestr4ng3r/jerasure
+        commit: 505ccb4bc69eee8d7ea40a6089a056b99671134f
+        dest: chiaki-ng/third-party/jerasure
+      - type: git
+        url: https://git.sr.ht/~thestr4ng3r/gf-complete
+        commit: fa54a4670a5705c84abf6c24b92b0cd479625478
+        dest: chiaki-ng/third-party/gf-complete
+      - type: archive
+        url: https://github.com/protocolbuffers/protobuf/releases/download/v28.3/protoc-28.3-linux-x86_64.zip
+        sha256: 0ad949f04a6a174da83cdcbdb36dee0a4925272a5b6d83f79a6bf9852076d53f
+        dest: protoc
+        strip-components: 0
+        only-arches: [x86_64]
+      - type: archive
+        url: https://github.com/protocolbuffers/protobuf/releases/download/v28.3/protoc-28.3-linux-aarch_64.zip
+        sha256: 1de522032a8b194002fe35cab86d747848238b5e4de4f99648372079f5b46f9a
+        dest: protoc
+        strip-components: 0
+        only-arches: [aarch64]
+      - type: file
+        url: https://files.pythonhosted.org/packages/ad/c3/2377c159e28ea89a91cf1ca223f827ae8deccb2c9c401e5ca233cd73002f/protobuf-5.28.3-py3-none-any.whl
+        sha256: cee1757663fa32a1ee673434fcf3bf24dd54763c79690201208bafec62f19eed
+
+  # ---- Vexel ---------------------------------------------------------------------------------------------------
+  - name: vexel
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/dotnet10/bin
+      append-ld-library-path: /usr/lib/sdk/dotnet10/lib
+      arch:
+        x86_64:
+          env:
+            RUNTIME: linux-x64
+        aarch64:
+          env:
+            RUNTIME: linux-arm64
+      env:
+        DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+        DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+        DOTNET_NOLOGO: '1'
+    build-commands:
+      # The patched SIPSorcery the releases use (scripts/get-sipsorcery.sh): unordered, never-retransmit data
+      # channels for controller input. Without its .NET Core 3.1-9 targets, which would need old .NET runtime packs.
+      - patch -p1 -d third_party/sipsorcery < patches/sipsorcery-vexel.patch
+      - for f in third_party/sipsorcery/src/SIPSorcery/SIPSorcery.csproj third_party/sipsorcery/src/SIPSorceryMedia.Abstractions/SIPSorceryMedia.Abstractions.csproj; do sed -i -E
+        '/<TargetFrameworks>/s/(netcoreapp3\.1|net[5-9](\.0)?);//g' "$f"; done
+      - dotnet publish src/XStream.App/XStream.App.csproj -c Release -r $RUNTIME --self-contained true
+        -p:DebugType=none -p:AllowedReferenceRelatedFileExtensions=none -p:XsTrim=true -p:Version=0.7.3
+        --source ./nuget-sources --source /usr/lib/sdk/dotnet10/nuget/packages -o /app/lib/vexel
+      # .NET's LTTng tracing hook: the runtime has no liblttng-ust, and Vexel doesn't trace.
+      - rm -f /app/lib/vexel/libcoreclrtraceptprovider.so
+      # SDL2 and FFmpeg next to the app, where Vexel looks for them first (the names .NET and NativeLibs ask for).
+      - ln -sf /app/lib/libSDL2-2.0.so.0 /app/lib/vexel/libSDL2-2.0.so.0
+      - ln -sf /app/lib/libSDL2-2.0.so.0 /app/lib/vexel/libSDL2.so
+      - for f in /app/lib/libavcodec.so.* /app/lib/libavutil.so.*; do case "$(basename "$f")" in *.so.[0-9]*.*) ;; *) ln -sf "$f" /app/lib/vexel/ ;; esac; done
+      - install -Dm755 packaging/flatpak/vexel.sh /app/bin/vexel
+      - install -Dm644 packaging/flatpak/io.github.tjrchampion.Vexel.desktop -t /app/share/applications
+      - install -Dm644 packaging/flatpak/io.github.tjrchampion.Vexel.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 src/XStream.App/Assets/xstream.png /app/share/icons/hicolor/256x256/apps/io.github.tjrchampion.Vexel.png
+      - install -Dm644 packaging/flatpak/icon-512.png /app/share/icons/hicolor/512x512/apps/io.github.tjrchampion.Vexel.png
+    sources:
+      - *vexel-source
+      - type: git
+        url: https://github.com/sipsorcery-org/sipsorcery.git
+        commit: 6f379fdba939398a51b567064613e1772538a1c8
+        dest: third_party/sipsorcery
+      - nuget-sources.json

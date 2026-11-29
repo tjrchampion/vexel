@@ -40,6 +40,13 @@ public sealed class Updater(SettingsStore settings)
     public static string? AppImage =>
         OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } f && File.Exists(f) ? f : null;
 
+    /// <summary>
+    /// The Flatpak app id when this is the Flathub build (Linux, Steam Deck's Discover), or null. Flatpak installs and
+    /// updates it, so Vexel doesn't check for updates itself there.
+    /// </summary>
+    public static string? Flatpak =>
+        OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("FLATPAK_ID") is { Length: > 0 } id ? id : null;
+
     /// <summary>What a release file is called here: Vexel.exe on Windows, Vexel-mac.zip on the Mac, Vexel-x86_64.AppImage on Linux.</summary>
     private static string Ext => MacBundle is not null ? ".zip" : AppImage is not null ? ".AppImage" : ".exe";
 
@@ -62,7 +69,7 @@ public sealed class Updater(SettingsStore settings)
 
     public string Feed => settings.Current.UpdateFeedUrl is { Length: > 0 } u ? u
         : MacBundle is not null ? DefaultMacFeed : AppImage is not null ? DefaultLinuxFeed : DefaultFeed;
-    public bool Configured => Feed.Length > 0;
+    public bool Configured => Feed.Length > 0 && (Flatpak is null || settings.Current.UpdateFeedUrl is { Length: > 0 });
 
     /// <summary>
     /// True when this process is the single-file Windows exe, which can replace itself. Whatever the file is called:

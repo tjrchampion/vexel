@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Vexel
+GenericName=Remote play
+Comment=Stream your Xbox, Xbox Cloud Gaming, gaming PC and PlayStation
+Exec=vexel %U
+StartupWMClass=Vexel
+Icon=io.github.tjrchampion.Vexel
+Terminal=false
+Categories=Game;
+Keywords=Xbox;Remote Play;Streaming;Cloud Gaming;PlayStation;PC;Moonlight;Sunshine;

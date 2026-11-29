@@ -256,7 +256,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>What to put in a shortcut or Steam's "Add a non-Steam game": this app and its launch options. On Linux
     /// that's the AppImage (the program itself runs from a temporary mount of it, which changes every launch).</summary>
     public string ShortcutTarget => SteamLibrary.ProgramPath ?? "Vexel.exe";
-    public string ShortcutOptions => _store.Current.LastServerId is { Length: > 0 } ? "--stream" : "--stream \"Console name\"";
+    public string ShortcutOptions => (SteamLibrary.LaunchPrefix + " "
+        + (_store.Current.LastServerId is { Length: > 0 } ? "--stream" : "--stream \"Console name\"")).Trim();
     [ObservableProperty] public partial string ShortcutStatus { get; set; } = "";
 
     internal void SelectClarity(ClarityLevel level)

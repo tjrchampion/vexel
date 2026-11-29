@@ -15,12 +15,17 @@ namespace XStream.App.Services;
 /// </summary>
 public static class SteamLibrary
 {
-    /// <summary>The program Steam should start: the AppImage on Linux (the program inside it runs from a temporary
-    /// mount that changes every launch), else this program. Null when running under `dotnet`.</summary>
+    /// <summary>The program Steam should start: `flatpak` for the Flathub build (the program inside the sandbox isn't
+    /// on the host's paths; see <see cref="LaunchPrefix"/>), the AppImage on Linux (the program inside it runs from a
+    /// temporary mount that changes every launch), else this program. Null when running under `dotnet`.</summary>
     public static string? ProgramPath =>
-        Updater.AppImage is { } image ? image
+        Updater.Flatpak is not null ? "/usr/bin/flatpak"
+        : Updater.AppImage is { } image ? image
         : Environment.ProcessPath is { } exe && !Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
             ? exe : null;
+
+    /// <summary>What goes before a shortcut's own options: `run <app id>` for the Flathub build, else nothing.</summary>
+    public static string LaunchPrefix => Updater.Flatpak is { } id ? "run " + id : "";
 
     /// <summary>Vexel itself (no launch options: it opens in couch mode from Big Picture or Game Mode by itself).</summary>
     public static Task<string> AddVexelAsync() => AddAsync("Vexel", "", null, "Xbox remote play");
@@ -43,7 +48,7 @@ public static class SteamLibrary
         SteamArtwork? art = null;
         try { art = await DrawAsync(name, tagline, artPath); }
         catch { /* the shortcut still works without pictures */ }
-        var shortcut = new SteamShortcut(name, exe, options);
+        var shortcut = new SteamShortcut(name, exe, (LaunchPrefix + " " + options).Trim());
         return await Task.Run(() => SteamShortcuts.AddEverywhere(shortcut, art));
     }
 

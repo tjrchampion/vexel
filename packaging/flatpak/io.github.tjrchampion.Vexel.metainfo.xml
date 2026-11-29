@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.tjrchampion.Vexel</id>
+  <name>Vexel</name>
+  <summary>Stream your Xbox, cloud games, gaming PC and PlayStation</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT AND AGPL-3.0-only AND LGPL-2.1-or-later AND Zlib</project_license>
+  <developer id="io.github.tjrchampion">
+    <name>Vexel contributors</name>
+  </developer>
+  <description>
+    <p>
+      Vexel is a free, open source remote play app. Play the games on your Xbox, Xbox Cloud Gaming, your gaming PC
+      and your PlayStation from one place, with a controller from the sofa or at a desk.
+    </p>
+    <ul>
+      <li>Xbox remote play: stream your own Xbox over your home network or the internet</li>
+      <li>Xbox Cloud Gaming with Game Pass Ultimate</li>
+      <li>Your gaming PC, through Sunshine</li>
+      <li>PlayStation 4 and 5 Remote Play (preview)</li>
+      <li>Couch mode: a big-screen view made for controllers, which opens by itself in Steam's Game Mode</li>
+      <li>Add consoles and games to Steam, with artwork</li>
+      <li>DualSense haptics, adaptive triggers, lights and microphone</li>
+      <li>Friends, messages, parties, achievements, screenshots and clips</li>
+      <li>Browse Vexel while the game keeps playing in a floating window</li>
+    </ul>
+    <p>
+      Vexel isn't made by or affiliated with Microsoft or Sony. You need your own console or subscription.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.tjrchampion.Vexel.desktop</launchable>
+  <url type="homepage">https://tjrchampion.github.io/vexel/</url>
+  <url type="bugtracker">https://github.com/tjrchampion/vexel/issues</url>
+  <url type="vcs-browser">https://github.com/tjrchampion/vexel</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Home: every game you can play, from every device</caption>
+      <image>https://raw.githubusercontent.com/tjrchampion/vexel/main/docs/screenshots/home.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Couch mode, made for a controller and a TV</caption>
+      <image>https://raw.githubusercontent.com/tjrchampion/vexel/main/docs/screenshots/couch-mode.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Your Xbox, PC and PlayStation in one place</caption>
+      <image>https://raw.githubusercontent.com/tjrchampion/vexel/main/docs/screenshots/devices.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The stream menu</caption>
+      <image>https://raw.githubusercontent.com/tjrchampion/vexel/main/docs/screenshots/stream-menu.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Play together with friends</caption>
+      <image>https://raw.githubusercontent.com/tjrchampion/vexel/main/docs/screenshots/together-page.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#9be8c4</color>
+    <color type="primary" scheme_preference="dark">#0c2a20</color>
+  </branding>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <keywords>
+    <keyword>Xbox</keyword>
+    <keyword>Remote Play</keyword>
+    <keyword>Cloud Gaming</keyword>
+    <keyword>PlayStation</keyword>
+    <keyword>Moonlight</keyword>
+    <keyword>Sunshine</keyword>
+    <keyword>Steam Deck</keyword>
+  </keywords>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>gamepad</control>
+    <internet>always</internet>
+  </supports>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+    <content_attribute id="social-info">mild</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="0.7.3" date="2026-11-29">
+      <description>
+        <p>First release on Flathub.</p>
+        <ul>
+          <li>Browse Vexel while your game plays in a floating window</li>
+          <li>Button names and controller pictures for DualSense and Switch controllers</li>
+          <li>Couch mode's spotlight shrinks as you scroll, so artwork is never cut off</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.7.2" date="2026-11-29"/>
+    <release version="0.7.1" date="2026-11-28"/>
+  </releases>
+</component>
