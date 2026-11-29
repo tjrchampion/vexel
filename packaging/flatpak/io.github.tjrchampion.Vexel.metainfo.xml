@@ -85,6 +85,11 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.7.4" date="2026-11-29">
+      <description>
+        <p>Browse Vexel on Windows: Vexel comes forward and the game floats in the corner.</p>
+      </description>
+    </release>
     <release version="0.7.3" date="2026-11-29">
       <description>
         <p>First release on Flathub.</p>

@@ -58,8 +58,8 @@ public static class PlayerHost
         session.Stats += s => Emit(new PlayerEvent { Type = "stats", Stats = s });
         session.Info += i => Emit(new PlayerEvent { Type = "info", Info = i });
         session.Ended += (sum, path) => Emit(new PlayerEvent { Type = "summary", Summary = sum, Message = path });
-        session.MoreSettingsRequested += () => Emit(new PlayerEvent { Type = "open-settings" });
-        session.BrowseRequested += () => Emit(new PlayerEvent { Type = "browse" });
+        session.MoreSettingsRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "open-settings" }); };
+        session.BrowseRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "browse" }); };
         session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         session.TogetherChanged += t => Emit(new PlayerEvent { Type = "together", Together = t });
         // Go live: the site's name while live (or connecting), "" once it ends. Never the stream key.
@@ -247,8 +247,8 @@ public static class PlayerHost
         session.StageChanged += (s, m) => Emit(new PlayerEvent { Type = "stage", Stage = s, Message = m });
         session.Log += m => Emit(new PlayerEvent { Type = "log", Message = m });
         session.Stats += s => Emit(new PlayerEvent { Type = "stats", Stats = s });
-        session.MoreSettingsRequested += () => Emit(new PlayerEvent { Type = "open-settings" });
-        session.BrowseRequested += () => Emit(new PlayerEvent { Type = "browse" });
+        session.MoreSettingsRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "open-settings" }); };
+        session.BrowseRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "browse" }); };
         session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         new Thread(() =>
         {
@@ -319,8 +319,8 @@ public static class PlayerHost
         };
         session.Log += m => Emit(new PlayerEvent { Type = "log", Message = m });
         session.Stats += s => Emit(new PlayerEvent { Type = "stats", Stats = s });
-        session.MoreSettingsRequested += () => Emit(new PlayerEvent { Type = "open-settings" });
-        session.BrowseRequested += () => Emit(new PlayerEvent { Type = "browse" });
+        session.MoreSettingsRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "open-settings" }); };
+        session.BrowseRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "browse" }); };
         session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         new Thread(() =>
         {
@@ -376,5 +376,18 @@ public static class PlayerHost
             _ = client.GetConsolesAsync().GetAwaiter().GetResult(); // opens and keeps the connection to the service
         }
         catch { /* not fatal: the session signs in again and reports problems */ }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
+
+    /// <summary>
+    /// Windows only lets the app in front bring a window forward, and while streaming that's this process (the stream's
+    /// window). Before asking the launcher to come forward (Browse Vexel, More settings), let it: without this its window
+    /// stays behind, and Browse showed only the mini player.
+    /// </summary>
+    private static void LetLauncherForward()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try { AllowSetForegroundWindow(-1); } catch { } // ASFW_ANY: the launcher is the only one asking
     }
 }

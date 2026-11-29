@@ -183,6 +183,9 @@ public partial class App : Application
                 }
                 returnTo = null;
                 window.Activate();
+                // Windows: if it still isn't allowed to the front (the stream's window was), lift it above the other
+                // windows anyway. The mini player stays over it (always on top).
+                if (OperatingSystem.IsWindows() && !window.IsActive) { window.Topmost = true; window.Topmost = false; }
             }
             bool fullscreenSetting = settings.Current.LauncherFullscreen;
             settings.Changed += s =>

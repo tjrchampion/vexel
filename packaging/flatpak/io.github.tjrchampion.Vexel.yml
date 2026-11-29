@@ -98,7 +98,7 @@ modules:
       - &vexel-source
         type: git
         url: https://github.com/tjrchampion/vexel.git
-        tag: v0.7.3
+        tag: v0.7.4
       - type: git
         url: https://github.com/streetpea/chiaki-ng.git
         commit: 3f8fd712cbc0becd3a5ea588340d72bf451c12b5
@@ -157,7 +157,7 @@ modules:
       - for f in third_party/sipsorcery/src/SIPSorcery/SIPSorcery.csproj third_party/sipsorcery/src/SIPSorceryMedia.Abstractions/SIPSorceryMedia.Abstractions.csproj; do sed -i -E
         '/<TargetFrameworks>/s/(netcoreapp3\.1|net[5-9](\.0)?);//g' "$f"; done
       - dotnet publish src/XStream.App/XStream.App.csproj -c Release -r $RUNTIME --self-contained true
-        -p:DebugType=none -p:AllowedReferenceRelatedFileExtensions=none -p:XsTrim=true -p:Version=0.7.3
+        -p:DebugType=none -p:AllowedReferenceRelatedFileExtensions=none -p:XsTrim=true -p:Version=0.7.4
         --source ./nuget-sources --source /usr/lib/sdk/dotnet10/nuget/packages -o /app/lib/vexel
       # .NET's LTTng tracing hook: the runtime has no liblttng-ust, and Vexel doesn't trace.
       - rm -f /app/lib/vexel/libcoreclrtraceptprovider.so

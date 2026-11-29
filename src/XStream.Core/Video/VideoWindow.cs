@@ -797,7 +797,10 @@ public sealed unsafe partial class VideoWindow : IDisposable
         if ((SDL_GetWindowFlags(_win) & WindowFullscreenDesktop) == WindowFullscreenDesktop || _dragging) return;
         var r = MiniRect();
         SDL_GetWindowSize(_win, out int w, out int h);
-        if (w != r.W || h != r.H) { PlaceMini(); _rescaled = true; }
+        // Position too: leaving full screen, Windows puts the window back where it was (centred) a moment later, at
+        // the mini player's size, so a size check alone left it in the middle of the screen.
+        SDL_GetWindowPosition(_win, out int x, out int y);
+        if (w != r.W || h != r.H || Math.Abs(x - r.X) > 2 || Math.Abs(y - r.Y) > 2) { PlaceMini(); _rescaled = true; }
     }
 
     /// <summary>In the mini player a click only focuses it, a drag moves it and a double-click brings the full size back.</summary>
