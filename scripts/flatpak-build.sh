@@ -14,8 +14,9 @@ REPO="$(mkdir -p "$1" && cd "$1" && pwd)"
 BUILD="${2:-$ROOT/.cache/flatpak/build}"
 STATE="$ROOT/.cache/flatpak/state"
 mkdir -p "$STATE" "$(dirname "$BUILD")"
-flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo 2>/dev/null \
-  || flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+# Flathub for the runtime and SDK: system-wide as root (CI's container), else for this user.
+if [ "$(id -u)" = 0 ]; then SCOPE=--system; else SCOPE=--user; fi
+flatpak remote-add $SCOPE --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 # A clean copy of this checkout (no build output, caches or the local SIPSorcery checkout: the manifest fetches it).
 SRC="$ROOT/.cache/flatpak/src"
@@ -36,6 +37,6 @@ s = s[:i] + f"type: dir\n        path: {src}" + s[j:]
 open(out, "w").write(s)
 PY
 
-flatpak-builder --disable-rofiles-fuse --force-clean --default-branch=stable --install-deps-from=flathub \
+flatpak-builder $SCOPE --disable-rofiles-fuse --force-clean --default-branch=stable --install-deps-from=flathub \
   --state-dir="$STATE" --repo="$REPO" "$BUILD" "$MANIFEST"
 echo "Built $(uname -m) into $REPO"
