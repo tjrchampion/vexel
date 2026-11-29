@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: tjrchampion.Vexel
+PackageVersion: 0.7.3
+InstallerType: inno
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+ElevationRequirement: elevationProhibited
+ProductCode: '{109C2AD1-EFAE-42F0-8246-F78229FFD106}_is1'
+ReleaseDate: 2026-11-29
+AppsAndFeaturesEntries:
+- DisplayName: Vexel
+  ProductCode: '{109C2AD1-EFAE-42F0-8246-F78229FFD106}_is1'
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/tjrchampion/vexel/releases/download/v0.7.3/Vexel-Setup.exe
+  InstallerSha256: 61C3838B3EC9C19D9CDE9B8E7F4778FE98926B65B70355D00CD0D46694E2F5E7
+ManifestType: installer
+ManifestVersion: 1.9.0
