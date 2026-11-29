@@ -111,6 +111,7 @@ public sealed class PlayStationSession
         FrameMailbox? mailbox = null;
         StreamOverlay? overlay = null;
         VideoPipeline? video = null;
+        bool psHdr = false;
         var buffer = new PlayoutBuffer<AccessUnit> { TargetDelayMs = live.Profile switch { StreamProfile.Competitive => 0, StreamProfile.Smooth => 40, _ => 8 } };
         if (!o.Headless)
             try
@@ -124,6 +125,7 @@ public sealed class PlayStationSession
                 });
                 window.Sharpen = (int)live.Clarity;
                 window.Enhance = live.Enhance;
+                window.HdrBoost = live.HdrBoost;
                 window.Scaling = live.Scaling;
                 overlay = _overlay = new StreamOverlay(name, live, o.Fullscreen);
                 window.Overlay = overlay;
@@ -134,7 +136,11 @@ public sealed class PlayStationSession
                 overlay.MoreSettingsRequested += () => MoreSettingsRequested?.Invoke();
                 overlay.BrowseRequested += () => BrowseRequested?.Invoke();
                 overlay.CameBack += () => ReturnedToGame?.Invoke();
-                video = new VideoPipeline(buffer, VideoDecoder.Create(o.HardwareDecode, window.D3D11Device), mailbox, () => rp.NowMs);
+                // HDR from a PS5 (HEVC, PQ) when this screen can show it: decided now, before connecting.
+                psHdr = live.Hdr && o.Console.Kind == PsConsoleKind.PS5 && window is { CanShowHdr: true, DisplayIsHdr: true } && VideoDecoder.CanDecodeHevc;
+                window.HdrContent = psHdr;
+                if (psHdr) Log?.Invoke("HDR: asking the PS5 for HEVC HDR");
+                video = new VideoPipeline(buffer, VideoDecoder.Create(o.HardwareDecode, window.D3D11Device, psHdr ? VideoCodec.Hevc : VideoCodec.H264), mailbox, () => rp.NowMs);
                 var win = window;
                 video.FormatChanged = f => { win.Format = f; Log?.Invoke("Video stream: " + f); };
                 window.FirstPicture += () => { firstPicture = true; SetStage(PlayerStage.Streaming, $"Streaming {name}. Press Esc or hold {{view}} + {{menu}} for the menu."); };
@@ -292,6 +298,7 @@ public sealed class PlayStationSession
             rp.ConnectAsync(o.Address, o.Console, new PsStreamOptions
             {
                 Kbps = (int)Math.Clamp(live.MaxMbps * 1000, 2_000, 40_000), AccountId = o.AccountId, Haptics = true,
+                Codec = psHdr ? "hevc_hdr" : "h264",
                 Width = live.Resolution == StreamResolution.R720 ? 1280 : 1920, Height = live.Resolution == StreamResolution.R720 ? 720 : 1080,
             }, o.Helper).GetAwaiter().GetResult();
         }

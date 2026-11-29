@@ -24,8 +24,8 @@ cd "$SRC/ffmpeg-$VERSION"
   --enable-shared --disable-static --disable-debug --disable-doc --disable-programs \
   --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale --disable-network \
   --disable-everything \
-  --enable-decoder=h264,opus --enable-parser=h264,opus --enable-encoder=aac \
-  --enable-d3d11va --enable-dxva2 --enable-hwaccel=h264_d3d11va,h264_d3d11va2,h264_dxva2 \
+  --enable-decoder=h264,hevc,opus --enable-parser=h264,hevc,opus --enable-encoder=aac \
+  --enable-d3d11va --enable-dxva2 --enable-hwaccel=h264_d3d11va,h264_d3d11va2,h264_dxva2,hevc_d3d11va,hevc_d3d11va2,hevc_dxva2 \
   --enable-swresample --enable-w32threads \
   --extra-ldflags="-static-libgcc -static" \
   > configure.log 2>&1 || { tail -30 configure.log; exit 1; }

@@ -39,6 +39,11 @@ public sealed record PcFakeHostOptions
     public int HeightMbs { get; init; } = 12;
     /// <summary>Frames to send, then stop (0: keep going until the stream ends).</summary>
     public int Frames { get; init; }
+    /// <summary>
+    /// HDR: the host offers HEVC Main10, and when a client asks for HDR it sends these frames (Annex-B HEVC, with
+    /// whether each is a keyframe) and the "HDR on" control message. Null: H.264 only.
+    /// </summary>
+    public IReadOnlyList<(byte[] Data, bool Key)>? HevcFrames { get; init; }
 }
 
 /// <summary>
@@ -86,6 +91,12 @@ public sealed class PcFakeHost : IDisposable
     public int VideoPacketsSent, VideoPacketsDropped, AudioPacketsSent, AudioPacketsDropped, FramesSent, KeyframeRequests;
     public string? LastAnnounce { get; private set; }
     public string? LastLaunchMode { get; private set; }
+    /// <summary>The launch request's hdrMode ("1" when the client asked for HDR), or null.</summary>
+    public string? LastHdrMode { get; private set; }
+    /// <summary>The client asked for HDR in its stream settings (HEVC, HDR dynamic range).</summary>
+    private bool HdrAsked => LastAnnounce is { } a && PcRtspClient.AnnounceValue(a, "x-nv-video[0].dynamicRangeMode") == "1"
+                             && PcRtspClient.AnnounceValue(a, "x-nv-vqos[0].bitStreamFormat") == "1" && _o.HevcFrames is not null;
+    private bool _hdrSent;
     public bool ControlEncrypted => (_encryption & PcEncryption.Control) != 0;
     public bool AudioEncrypted => (_encryption & PcEncryption.Audio) != 0;
     public int PairedClients { get { lock (_paired) return _paired.Count; } }
@@ -208,7 +219,7 @@ public sealed class PcFakeHost : IDisposable
             case "serverinfo":
                 return Xml(GameStreamXml.Answer(("hostname", _o.Name), ("appversion", "7.1.431.-1"), ("GfeVersion", "3.23.0.74"),
                     ("uniqueid", UniqueId), ("HttpsPort", HttpsPort), ("ExternalPort", HttpPort), ("mac", "00:11:22:33:44:55"),
-                    ("LocalIP", _o.Bind.ToString()), ("ServerCodecModeSupport", 1), ("PairStatus", paired ? 1 : 0),
+                    ("LocalIP", _o.Bind.ToString()), ("ServerCodecModeSupport", _o.HevcFrames is not null ? 0x301 : 1), ("PairStatus", paired ? 1 : 0),
                     ("currentgame", _currentGame), ("state", _currentGame != 0 ? "SUNSHINE_SERVER_BUSY" : "SUNSHINE_SERVER_FREE")));
             case "pair" when !secure:
                 if (Q("phrase") == "getservercert")
@@ -255,6 +266,7 @@ public sealed class PcFakeHost : IDisposable
                 _aes?.Dispose(); _aes = null; _hostSeq = 0; // a new session key
                 _riKeyId = int.Parse(Q("rikeyid") ?? "0", CultureInfo.InvariantCulture);
                 LastLaunchMode = Q("mode");
+                LastHdrMode = Q("hdrMode");
                 Say($"{(path == "launch" ? "Launching" : "Resuming")} app {_currentGame} at {LastLaunchMode}");
                 var host = _o.Bind.Equals(IPAddress.Any) ? "127.0.0.1" : _o.Bind.ToString();
                 return Xml(GameStreamXml.Answer(("sessionUrl0", $"rtsp://{host}:{RtspPort}"), (path == "launch" ? "gamesession" : "resume", 1)));
@@ -389,11 +401,12 @@ public sealed class PcFakeHost : IDisposable
 
     private void VideoLoop()
     {
-        var frames = Frames(_o.WidthMbs, _o.HeightMbs);
+        var h264 = Frames(_o.WidthMbs, _o.HeightMbs);
         while (!_cts.IsCancellationRequested)
         {
             _videoPeer = WaitPing(_video, () => _videoPing);
             if (_videoPeer is null) return;
+            var frames = HdrAsked ? [.. _o.HevcFrames!] : h264;
             Say($"Video: sending to {_videoPeer}");
             ushort seq = 0; uint packetIndex = 0, frameIndex = 0;
             int at = 0;
@@ -481,6 +494,8 @@ public sealed class PcFakeHost : IDisposable
             if (plain is null) { Inputs.Enqueue("undecryptable"); return; }
         }
         if (PcControl.ParsePlain(plain) is not { } m) return;
+        // HDR: say so once the client's control stream is up (Sunshine sends it when the stream starts).
+        if (HdrAsked && !_hdrSent) { _hdrSent = true; SendHost(PcControl.HdrMode, [1]); }
         switch (m.Type)
         {
             case PcControl.IdrRequest or PcControl.InvalidateRefFrames:

@@ -151,6 +151,17 @@ public sealed record AppSettings
     /// edge-aware (FSR 1 style) instead of bilinear, so text and edges stay sharp.
     /// </summary>
     public bool Enhance { get; init; } = true;
+    /// <summary>
+    /// HDR boost: when Windows HDR is on, lift a normal stream's highlights toward the display's peak brightness (a
+    /// gentle SDR-to-HDR expansion, like Windows' Auto HDR). Off by default; normal streams are always shown at
+    /// Windows' SDR brightness on an HDR display either way.
+    /// </summary>
+    public bool HdrBoost { get; init; }
+    /// <summary>
+    /// Ask a gaming PC (and a PS5) for HDR when this screen can show it: Windows with HDR on, or a Mac with an XDR or HDR
+    /// display. The PC sends HDR while its own display is in HDR mode, and SDR otherwise.
+    /// </summary>
+    public bool Hdr { get; init; } = true;
     /// <summary>How a 16:9 stream fills a screen of another shape (e.g. a 16:10 Mac): Fit (bars), Fill (trim edges), Stretch.</summary>
     public VideoScaling Scaling { get; init; } = VideoScaling.Fit;
     /// <summary>Colour-blind filter: shifts colours that look alike apart (daltonisation). Off by default.</summary>

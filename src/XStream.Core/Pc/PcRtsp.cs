@@ -205,8 +205,10 @@ public sealed class PcRtspClient(string host, int port)
             ("x-nv-vqos[0].videoQualityScoreUpdateTime", 5000), ("x-nv-vqos[0].qosTrafficType", 5), ("x-nv-aqos.qosTrafficType", 4),
             ("x-nv-general.featureFlags", 167),
             ("x-nv-video[0].maxNumReferenceFrames", 1), // no reference picture invalidation: a loss means a new keyframe
-            ("x-nv-clientSupportHevc", 0), ("x-nv-vqos[0].bitStreamFormat", 0), // H.264
-            ("x-nv-video[0].dynamicRangeMode", 0), ("x-nv-video[0].encoderCscMode", 0),
+            // H.264 (0), or for HDR: HEVC (1), HDR dynamic range, and BT.2020 colour (encoderCscMode: colour space << 1 |
+            // full range; 2 = BT.2020, limited range).
+            ("x-nv-clientSupportHevc", o.Hdr ? 1 : 0), ("x-nv-vqos[0].bitStreamFormat", o.Hdr ? 1 : 0),
+            ("x-nv-video[0].dynamicRangeMode", o.Hdr ? 1 : 0), ("x-nv-video[0].encoderCscMode", o.Hdr ? 2 << 1 : 0),
             ("x-nv-audio.surround.numChannels", 2), ("x-nv-audio.surround.channelMask", 3), ("x-nv-audio.surround.enable", 0),
             ("x-nv-audio.surround.AudioQuality", 0), ("x-nv-aqos.packetDuration", 5),
             ("x-ss-general.encryptionEnabled", encryption),

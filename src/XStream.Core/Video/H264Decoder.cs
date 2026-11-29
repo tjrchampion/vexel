@@ -5,7 +5,15 @@ using XStream.Core.Rtp;
 namespace XStream.Core.Video;
 
 /// <summary>Nv12 / Yuv420p: planes in system memory. D3D11: still on the GPU (a slice of the decoder's texture array).</summary>
-public enum PlaneLayout { Nv12, Yuv420p, D3D11, Unsupported }
+/// <summary>
+/// How a picture's planes are laid out. Nv12/Yuv420p: 8-bit. P010: 10-bit in the top bits of 16-bit samples, luma then
+/// interleaved chroma (VideoToolbox's 'x420' too). Yuv420p16: three 16-bit planes, top-aligned (FFmpeg's software
+/// 10-bit output, shifted up when it's decoded). D3D11: a GPU texture (NV12 or P010).
+/// </summary>
+public enum PlaneLayout { Nv12, Yuv420p, D3D11, Unsupported, P010, Yuv420p16 }
+
+/// <summary>The stream's video codec. HEVC carries HDR (10-bit, PQ) from a gaming PC or a PS5.</summary>
+public enum VideoCodec { H264, Hevc }
 
 /// <summary>
 /// A decoded picture. Owns its FFmpeg frame or VideoToolbox pixel buffer; dispose when shown or replaced.
@@ -37,19 +45,39 @@ public sealed unsafe class DecodedPicture : IDisposable
             "nv12" => PlaneLayout.Nv12,
             "yuv420p" or "yuvj420p" => PlaneLayout.Yuv420p,
             "d3d11" => PlaneLayout.D3D11,
+            "p010le" => PlaneLayout.P010,
+            "yuv420p10le" => PlaneLayout.Yuv420p16,
             _ => PlaneLayout.Unsupported,
         };
+        if (Layout == PlaneLayout.Yuv420p16) ShiftTo16(frame, Width, Height);
         RtpTimestamp = au.RtpTimestamp;
         IsKeyframe = au.IsKeyframe;
         ArrivalMs = au.CompletedAtMs;
         DecodedMs = decodedMs;
     }
 
+    /// <summary>FFmpeg's software 10-bit pictures keep each sample in the low 10 bits: move them to the top (as P010) so
+    /// the renderers read every 10/16-bit format the same way.</summary>
+    private static void ShiftTo16(IntPtr frame, int w, int h)
+    {
+        for (int plane = 0; plane < 3; plane++)
+        {
+            int pw = plane == 0 ? w : (w + 1) / 2, ph = plane == 0 ? h : (h + 1) / 2;
+            byte* row = FF.FrameData(frame)[plane];
+            int pitch = FF.FrameLinesize(frame)[plane];
+            for (int y = 0; y < ph; y++, row += pitch)
+            {
+                ushort* s = (ushort*)row;
+                for (int x = 0; x < pw; x++) s[x] = (ushort)(s[x] << 6);
+            }
+        }
+    }
+
     internal DecodedPicture(IntPtr pixelBuffer, int width, int height, byte* luma, int lumaPitch, byte* chroma, int chromaPitch,
-        AccessUnit au, double decodedMs)
+        AccessUnit au, double decodedMs, bool tenBit = false)
     {
         _pixelBuffer = pixelBuffer;
-        Width = width; Height = height; Layout = PlaneLayout.Nv12;
+        Width = width; Height = height; Layout = tenBit ? PlaneLayout.P010 : PlaneLayout.Nv12;
         _p0 = luma; _s0 = lumaPitch; _p1 = chroma; _s1 = chromaPitch;
         RtpTimestamp = au.RtpTimestamp;
         IsKeyframe = au.IsKeyframe;
@@ -74,7 +102,7 @@ public sealed unsafe class DecodedPicture : IDisposable
 }
 
 /// <summary>
-/// Low-latency H.264 decoder on FFmpeg. Uses the GPU where available (D3D11VA on the ROG Ally X,
+/// Low-latency H.264 or HEVC decoder on FFmpeg. Uses the GPU where available (D3D11VA on the ROG Ally X,
 /// VideoToolbox on Mac) and falls back to software. Configured to never hold frames back:
 /// low-delay mode, no frame threading, one output per input.
 /// </summary>
@@ -98,12 +126,13 @@ public sealed unsafe class H264Decoder : VideoDecoder
 
     /// <param name="d3d11Device">The window's ID3D11Device (Windows, XStream's own renderer). When given, the
     /// decoder decodes on that device and hands over GPU textures instead of copying every frame to system memory.</param>
-    public H264Decoder(bool preferHardware = true, string? forceDevice = null, IntPtr d3d11Device = default)
+    public H264Decoder(bool preferHardware = true, string? forceDevice = null, IntPtr d3d11Device = default, VideoCodec codecKind = VideoCodec.H264)
     {
         _sharedD3D11 = d3d11Device;
+        Codec = codecKind;
         FF.av_log_set_level(16); // errors only
-        var codec = FF.avcodec_find_decoder_by_name("h264");
-        if (codec == IntPtr.Zero) throw new InvalidOperationException("FFmpeg has no H.264 decoder");
+        var codec = FF.avcodec_find_decoder_by_name(codecKind == VideoCodec.Hevc ? "hevc" : "h264");
+        if (codec == IntPtr.Zero) throw new InvalidOperationException($"FFmpeg has no {(codecKind == VideoCodec.Hevc ? "HEVC" : "H.264")} decoder");
         _codec = codec;
 
         string? hwName = null;
@@ -112,7 +141,7 @@ public sealed unsafe class H264Decoder : VideoDecoder
             if (TryOpen(codec, type)) { hwName = type; break; }
             Close();
         }
-        if (hwName is null && !TryOpen(codec, null)) throw new InvalidOperationException("Could not open the H.264 decoder");
+        if (hwName is null && !TryOpen(codec, null)) throw new InvalidOperationException("Could not open the video decoder");
 
         Hardware = hwName is not null;
         ZeroCopy = hwName == "d3d11va" && _sharedD3D11 != IntPtr.Zero;
@@ -190,7 +219,7 @@ public sealed unsafe class H264Decoder : VideoDecoder
                 ok = true;
                 FF.av_frame_move_ref(output, _hwFrame); // keep it on the GPU; the window copies it to its own texture
             }
-            else if (Hardware && fmt is not ("nv12" or "yuv420p" or "yuvj420p"))
+            else if (Hardware && fmt is not ("nv12" or "yuv420p" or "yuvj420p" or "p010le" or "yuv420p10le"))
             {
                 double tt = Clock();
                 ok = FF.av_hwframe_transfer_data(output, _hwFrame, 0) >= 0; // GPU -> NV12 in system memory
@@ -224,7 +253,7 @@ public sealed unsafe class H264Decoder : VideoDecoder
     {
         string was = Backend;
         Close();
-        if (!TryOpen(_codec, null)) throw new InvalidOperationException("Could not open the H.264 decoder");
+        if (!TryOpen(_codec, null)) throw new InvalidOperationException("Could not open the video decoder");
         Hardware = false; ZeroCopy = false;
         Backend = "software (hardware decoding produced no pictures)";
         FallbackReason = $"{was} produced no pictures; switched to software decoding";

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds a minimal FFmpeg for Linux x64 (the AppImage, so the Steam Deck too) with only what Vexel uses: the H.264
-# decoder, with VA-API hardware decoding (AMD and Intel graphics, including the Deck's). Software decoding is
+# and HEVC decoders (HEVC: HDR streams from a gaming PC or a PS5), with VA-API hardware decoding (AMD and Intel graphics, including the Deck's). Software decoding is
 # always there as well, for machines without VA-API.
 #
 # LGPL (no --enable-gpl / nonfree), shared libraries: libavcodec.so.NN and libavutil.so.NN. They find each other
@@ -29,8 +29,8 @@ cd "$BUILD/ffmpeg-$VERSION"
   --enable-shared --disable-static --disable-debug --disable-doc --disable-programs \
   --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale --disable-swresample --disable-network \
   --disable-everything --disable-autodetect --enable-pthreads \
-  --enable-decoder=h264 --enable-parser=h264 \
-  --enable-vaapi --enable-hwaccel=h264_vaapi \
+  --enable-decoder=h264,hevc --enable-parser=h264,hevc \
+  --enable-vaapi --enable-hwaccel=h264_vaapi,hevc_vaapi \
   > configure.log 2>&1 || { tail -30 configure.log; tail -30 ffbuild/config.log 2>/dev/null; exit 1; }
 grep -q '^#define CONFIG_H264_VAAPI_HWACCEL 1' config_components.h 2>/dev/null || grep -q 'CONFIG_H264_VAAPI_HWACCEL 1' config.h \
   || { echo "configure didn't enable VA-API (is libva-dev installed?)"; exit 1; }

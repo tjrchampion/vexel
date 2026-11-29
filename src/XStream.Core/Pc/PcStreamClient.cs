@@ -46,6 +46,12 @@ public sealed class PcStreamClient : IDisposable
     public event Action<int, float, float>? TriggerRumble;
     /// <summary>The stream ended from the PC's side (or the connection was lost): why, in words.</summary>
     public event Action<string>? Ended;
+    /// <summary>The codec agreed with the PC, just before it starts sending (switch the decoder to it).</summary>
+    public event Action<XStream.Core.Video.VideoCodec>? CodecChosen;
+    /// <summary>The PC turned HDR on or off (its display's HDR mode): the picture is PQ / BT.2020 while on.</summary>
+    public event Action<bool>? HdrModeChanged;
+    /// <summary>This stream asked for HDR (HEVC Main10).</summary>
+    public bool Hdr { get; private set; }
     public event Action<string>? Log;
 
     public int AppId { get; private set; }
@@ -70,6 +76,13 @@ public sealed class PcStreamClient : IDisposable
             await api.CancelAsync(ct);
             info = info with { CurrentGame = 0 };
         }
+        // HDR only from a host that can encode HEVC Main10 (Sunshine's codec bit 0x200).
+        if (o.Hdr && (info.CodecModeSupport & 0x200) == 0)
+        {
+            Log?.Invoke(info.CodecModeSupport == 0 ? "HDR: the PC doesn't say which codecs it has; streaming in SDR" : "HDR: the PC can't encode HEVC Main10; streaming in SDR");
+            o = o with { Hdr = false };
+        }
+        Hdr = o.Hdr;
         if (info.CurrentGame == appId)
         {
             Log?.Invoke("Resuming the app already running on the PC");
@@ -98,9 +111,12 @@ public sealed class PcStreamClient : IDisposable
             enc = d.EncryptionSupported & (PcEncryption.Control | PcEncryption.Audio);
             if ((d.EncryptionRequested & PcEncryption.Video) != 0)
                 throw new GameStreamException(0, "This PC insists on encrypted video, which Vexel doesn't do yet. In Sunshine, set encryption to \"when supported\" for this network.");
+            // The decoder switches now, before PLAY: the first frame is already in the agreed codec.
+            CodecChosen?.Invoke(Hdr ? XStream.Core.Video.VideoCodec.Hevc : XStream.Core.Video.VideoCodec.H264);
             return PcRtspClient.Announce(localIp, o, packetSize, enc);
         }, ct);
         Encryption = enc;
+        Log?.Invoke(Hdr ? "Video: HEVC Main10, HDR when the PC's display is in HDR mode" : "Video: H.264");
         Log?.Invoke($"Stream set up: video {ports.Video}, audio {ports.Audio}, control {ports.Control}" +
                     $"{(Describe.IsSunshine ? ", Sunshine" : "")}, encryption {(enc == 0 ? "off" : string.Join("+", new[] { (enc & 1) != 0 ? "control" : null, (enc & 4) != 0 ? "audio" : null }.Where(x => x is not null)))}");
 
@@ -235,6 +251,10 @@ public sealed class PcStreamClient : IDisposable
                 break;
             case PcControl.RumbleTriggers when PcControl.ParseTriggerRumble(m.Payload) is { } t:
                 TriggerRumble?.Invoke(t.Pad, t.Left / 65535f, t.Right / 65535f);
+                break;
+            case PcControl.HdrMode when m.Payload.Length >= 1:
+                Log?.Invoke(m.Payload[0] != 0 ? "The PC turned HDR on" : "The PC turned HDR off");
+                HdrModeChanged?.Invoke(m.Payload[0] != 0);
                 break;
             case PcControl.Termination or PcControl.TerminationExtended:
                 End(PcControl.TerminationReason(m.Payload));

@@ -6,7 +6,7 @@ using XStream.Core.Rtp;
 namespace XStream.Core.Video;
 
 /// <summary>
-/// Vexel's own H.264 decoder for macOS: Apple's hardware decoder (VideoToolbox) driven directly, set up for the
+/// Vexel's own H.264 and HEVC decoder for macOS: Apple's hardware decoder (VideoToolbox) driven directly, set up for the
 /// lowest latency rather than playback smoothness:
 ///  - real-time mode (kVTDecompressionPropertyKey_RealTime), so the media engine keeps its clocks up between
 ///    frames instead of ramping down and decoding each frame slowly (FFmpeg doesn't expose this);
@@ -38,6 +38,8 @@ public sealed unsafe class VideoToolboxDecoder : VideoDecoder
     [DllImport(CF)] private static extern IntPtr CFNumberCreate(IntPtr alloc, nint type, void* value);
     [DllImport(CF)] private static extern void CFRelease(IntPtr cf);
     [DllImport(CM)] private static extern int CMVideoFormatDescriptionCreateFromH264ParameterSets(IntPtr alloc, nuint count, byte** pointers, nuint* sizes, int nalHeaderLength, out IntPtr formatDesc);
+    [DllImport(CM)] private static extern int CMVideoFormatDescriptionCreateFromHEVCParameterSets(IntPtr alloc, nuint count, byte** pointers, nuint* sizes, int nalHeaderLength, IntPtr extensions, out IntPtr formatDesc);
+    [DllImport(CV)] private static extern uint CVPixelBufferGetPixelFormatType(IntPtr pb);
     [DllImport(CM)] private static extern int CMBlockBufferCreateWithMemoryBlock(IntPtr structAlloc, void* memoryBlock, nuint blockLength, IntPtr blockAllocator, IntPtr customBlockSource, nuint offsetToData, nuint dataLength, uint flags, out IntPtr blockBuffer);
     [DllImport(CM)] private static extern int CMSampleBufferCreateReady(IntPtr alloc, IntPtr dataBuffer, IntPtr formatDesc, nint numSamples, nint numSampleTimingEntries, void* timing, nint numSampleSizeEntries, nuint* sizes, out IntPtr sampleBuffer);
     [DllImport(VT)] private static extern int VTDecompressionSessionCreate(IntPtr alloc, IntPtr formatDesc, IntPtr decoderSpec, IntPtr imageAttrs, OutputCallbackRecord* callback, out IntPtr session);
@@ -59,6 +61,7 @@ public sealed unsafe class VideoToolboxDecoder : VideoDecoder
     private const uint DecodeFrame1xRealTime = 1 << 2, InfoAsynchronous = 1 << 0;
     private const int InvalidSession = -12903, BadData = -12909;
     private const uint Nv12VideoRange = 0x34323076; // '420v'
+    private const uint P010VideoRange = 0x78343230; // 'x420': 10-bit 4:2:0, two planes, samples in the top bits (HEVC Main10)
     private const nint CFNumberSInt32 = 3;
 
     private static readonly IntPtr KeyCallbacks, ValueCallbacks, True, AllocatorNull;
@@ -84,7 +87,8 @@ public sealed unsafe class VideoToolboxDecoder : VideoDecoder
 
     private IntPtr _session, _format;
     private GCHandle _self;
-    private byte[]? _sps, _pps;
+    private byte[]? _sps, _pps, _vps;
+    private readonly bool _hevc;
     // The frame in AVCC form (4-byte lengths instead of start codes), in native memory VideoToolbox reads directly.
     private byte* _avcc;
     private int _avccCapacity;
@@ -94,11 +98,13 @@ public sealed unsafe class VideoToolboxDecoder : VideoDecoder
 
     public override string Version => $"VideoToolbox, macOS {Environment.OSVersion.Version}";
 
-    public VideoToolboxDecoder()
+    public VideoToolboxDecoder(VideoCodec codec = VideoCodec.H264)
     {
         _self = GCHandle.Alloc(this);
         Hardware = true;
-        Backend = "videotoolbox (Vexel's own decoder: real-time, no GPU-to-memory copy)";
+        Codec = codec;
+        _hevc = codec == VideoCodec.Hevc;
+        Backend = $"videotoolbox{(_hevc ? " HEVC" : "")} (Vexel's own decoder: real-time, no GPU-to-memory copy)";
         _avccCapacity = 1 << 20;
         _avcc = (byte*)NativeMemory.Alloc((nuint)_avccCapacity);
     }
@@ -167,7 +173,7 @@ public sealed unsafe class VideoToolboxDecoder : VideoDecoder
         return new DecodedPicture(pb, (int)CVPixelBufferGetWidth(pb), (int)CVPixelBufferGetHeight(pb),
             (byte*)CVPixelBufferGetBaseAddressOfPlane(pb, 0), (int)CVPixelBufferGetBytesPerRowOfPlane(pb, 0),
             (byte*)CVPixelBufferGetBaseAddressOfPlane(pb, 1), (int)CVPixelBufferGetBytesPerRowOfPlane(pb, 1),
-            au, Clock());
+            au, Clock(), tenBit: CVPixelBufferGetPixelFormatType(pb) == P010VideoRange);
     }
 
     /// <summary>Called by <see cref="DecodedPicture.Dispose"/>.</summary>
@@ -212,10 +218,13 @@ public sealed unsafe class VideoToolboxDecoder : VideoDecoder
             var nal = d[start..end];
             if (nal.Length > 0)
             {
-                int type = nal[0] & 0x1F;
-                if (type == 7) parametersChanged |= Remember(ref _sps, nal);
-                else if (type == 8) parametersChanged |= Remember(ref _pps, nal);
-                else if (type != 9)
+                // H.264: type in the low 5 bits (7 SPS, 8 PPS, 9 delimiter). HEVC: bits 1-6 of the first of two header
+                // bytes (32 VPS, 33 SPS, 34 PPS, 35 delimiter).
+                int type = _hevc ? (nal[0] >> 1) & 0x3F : nal[0] & 0x1F;
+                if (_hevc ? type == 32 : false) parametersChanged |= Remember(ref _vps, nal);
+                else if (type == (_hevc ? 33 : 7)) parametersChanged |= Remember(ref _sps, nal);
+                else if (type == (_hevc ? 34 : 8)) parametersChanged |= Remember(ref _pps, nal);
+                else if (type != (_hevc ? 35 : 9))
                 {
                     BinaryPrimitives.WriteUInt32BigEndian(new Span<byte>(_avcc + w, 4), (uint)nal.Length);
                     nal.CopyTo(new Span<byte>(_avcc + w + 4, nal.Length));
@@ -249,14 +258,24 @@ public sealed unsafe class VideoToolboxDecoder : VideoDecoder
     /// <summary>(Re)build the format description from SPS/PPS, and the session if it can't take the new format.</summary>
     private bool EnsureSession()
     {
-        if (_sps is null || _pps is null) return false;
+        if (_sps is null || _pps is null || (_hevc && _vps is null)) return false;
         IntPtr format;
         fixed (byte* sps = _sps)
         fixed (byte* pps = _pps)
+        fixed (byte* vps = _vps)
         {
-            byte** sets = stackalloc byte*[2] { sps, pps };
-            nuint* sizes = stackalloc nuint[2] { (nuint)_sps.Length, (nuint)_pps.Length };
-            if (CMVideoFormatDescriptionCreateFromH264ParameterSets(IntPtr.Zero, 2, sets, sizes, 4, out format) != 0) return false;
+            if (_hevc)
+            {
+                byte** sets = stackalloc byte*[3] { vps, sps, pps };
+                nuint* sizes = stackalloc nuint[3] { (nuint)_vps!.Length, (nuint)_sps.Length, (nuint)_pps.Length };
+                if (CMVideoFormatDescriptionCreateFromHEVCParameterSets(IntPtr.Zero, 3, sets, sizes, 4, IntPtr.Zero, out format) != 0) return false;
+            }
+            else
+            {
+                byte** sets = stackalloc byte*[2] { sps, pps };
+                nuint* sizes = stackalloc nuint[2] { (nuint)_sps.Length, (nuint)_pps.Length };
+                if (CMVideoFormatDescriptionCreateFromH264ParameterSets(IntPtr.Zero, 2, sets, sizes, 4, out format) != 0) return false;
+            }
         }
         if (_session != IntPtr.Zero && VTDecompressionSessionCanAcceptFormatDescription(_session, format) != 0)
         {
@@ -272,7 +291,7 @@ public sealed unsafe class VideoToolboxDecoder : VideoDecoder
     private bool CreateSession()
     {
         IntPtr spec = Dict(), attrs = Dict(), surface = Dict();
-        uint fmt = Nv12VideoRange;
+        uint fmt = _hevc ? P010VideoRange : Nv12VideoRange; // HEVC: 10-bit, so HDR keeps its precision
         IntPtr fmtNum = CFNumberCreate(IntPtr.Zero, CFNumberSInt32, &fmt);
         try
         {

@@ -100,6 +100,7 @@ public sealed class GuestSession
                 });
                 window.Sharpen = (int)live.Clarity;
                 window.Enhance = live.Enhance;
+                window.HdrBoost = live.HdrBoost;
                 window.Scaling = live.Scaling;
                 overlay = new StreamOverlay(host, live, o.Fullscreen, together: TogetherMode.Guest);
                 window.Overlay = overlay;

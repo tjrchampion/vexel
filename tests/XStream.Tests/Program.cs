@@ -1382,6 +1382,7 @@ tests.AddRange(KeyboardMouseTests.All);
 tests.AddRange(SocialTests.All);
 tests.AddRange(CloudPreviewTests.All);
 tests.AddRange(BrowseTests.All);
+tests.AddRange(HdrTests.All);
 tests.AddRange(LiveTests.All);
 tests.AddRange(TogetherTests.All);
 tests.AddRange(VoiceTests.All);

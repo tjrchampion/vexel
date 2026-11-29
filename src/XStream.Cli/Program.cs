@@ -260,6 +260,52 @@ try
                 Console.WriteLine($"{XboxSocial.Ago(now - m.At),-9} {(m.SenderXuid == messaging.MyXuid ? "You" : contacts.Get(m.SenderXuid).Name),-16} {(m.IsInvite ? $"[invite: {m.InviteGame}] " : "")}{m.Text}");
             break;
         }
+        case "hdr-test":
+        {
+            // Plays an HEVC file (Annex B with access unit delimiters, e.g. made by libx265 with aud=1) through the real
+            // decoder and renderer with HDR on, at 30 fps:  hdr-test clip.hevc [--sdr] [--windowed] [--screenshot-to f.png]
+            // --sdr: show it as an SDR stream (HdrContent off), to compare. The screenshot is the tone-mapped SDR version.
+            var file = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--")) ?? throw new ArgumentException("hdr-test <file.hevc>");
+            string? Opt(string name) => args.SkipWhile(a => a != name).Skip(1).FirstOrDefault();
+            var data = File.ReadAllBytes(file);
+            var units = new List<AccessUnit>();
+            var starts = new List<int>();
+            for (int k = 0; k + 4 < data.Length; k++)
+                if (data[k] == 0 && data[k + 1] == 0 && data[k + 2] == 1 && (data[k + 3] >> 1 & 0x3F) == 35) starts.Add(k);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            double Now() => sw.Elapsed.TotalMilliseconds;
+            for (int k = 0; k < starts.Count; k++)
+            {
+                var au = data[starts[k]..(k + 1 < starts.Count ? starts[k + 1] : data.Length)];
+                bool key = false;
+                for (int q = 0; q + 3 < au.Length; q++) if (au[q] == 0 && au[q + 1] == 0 && au[q + 2] == 1 && (au[q + 3] >> 1 & 0x3F) is >= 16 and <= 23) { key = true; break; }
+                units.Add(new AccessUnit(au, (uint)(k * 3000), key, 0));
+            }
+            var mailbox = new FrameMailbox();
+            using var window = new VideoWindow(mailbox, Now, new VideoWindowOptions { Title = "Vexel HDR test", Fullscreen = !args.Contains("--windowed"), Width = 1280, Height = 720 });
+            window.HdrContent = !args.Contains("--sdr");
+            using var dec = VideoDecoder.Create(true, window.D3D11Device, VideoCodec.Hevc);
+            Console.WriteLine($"{units.Count} frames. Decoder: {dec.Backend}. Renderer: {window.RendererName}. HDR content: {window.HdrContent}, can show HDR: {window.CanShowHdr}");
+            string? shotTo = Opt("--screenshot-to");
+            bool shot = false; int shown = 0; double next = Now();
+            foreach (var au in units.Concat(units).Concat(units))
+            {
+                while (Now() < next) window.PumpOnce(1);
+                next += 1000.0 / 30;
+                var pic = dec.Decode(au);
+                if (pic is not null) { mailbox.Post(pic); shown++; }
+                window.PumpOnce(0);
+                if (shotTo is not null && !shot && shown > 20)
+                {
+                    shot = true;
+                    window.RequestScreenshot((px, w, h) => { Screenshots.SaveTo(px, w, h, shotTo); Console.WriteLine($"Screenshot: {shotTo} ({w}x{h})"); });
+                }
+                if (window.QuitRequested) break;
+            }
+            for (int k = 0; k < 30; k++) window.PumpOnce(10);
+            Console.WriteLine($"Shown {shown} pictures; decoder errors {dec.Errors}.\n{window.RenderSummary}");
+            break;
+        }
         case "video-test":
         {
             // Plays an H.264 file (or a built-in test pattern) through the real receive path:

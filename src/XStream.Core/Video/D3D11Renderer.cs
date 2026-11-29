@@ -15,6 +15,11 @@ namespace XStream.Core.Video;
 ///    the CPU nothing.
 ///  - BT.709 limited-range colour conversion in the shader, Fit / Fill / Stretch by viewport and UV rect,
 ///    and the menu overlay alpha-blended on top.
+///  - Windows HDR: when the window's display is in HDR mode, the swap chain switches to scRGB (FP16, linear,
+///    BT.709 primaries where 1.0 = 80 nits) and the picture is drawn at Windows' "SDR content brightness", so a
+///    normal stream looks as it should instead of dim and grey. HDR boost optionally lifts its highlights toward
+///    the display's peak. HDR streams (PQ, BT.2020) are drawn at their real brightness there, and tone-mapped to
+///    SDR on SDR displays.
 /// Flip-model swap chain, at most one queued frame. All calls on the window's (main) thread, except that
 /// the decoder uses the same device from its own thread (the device is multithread-protected).
 /// </summary>
@@ -23,6 +28,8 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
     public float ColorFlags { get; set; }
     public bool Enhance { get; set; } = true;
     public float[]? ColorMatrix { get; set; }
+    public bool HdrBoost { get; set; }
+    public bool HdrContent { get; set; }
     private const string Shaders = """
         Texture2D<float>  texY  : register(t0);
         Texture2D<float2> texUV : register(t1);
@@ -42,6 +49,8 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
             float4 cm0;      // colour filter matrix rows (linear RGB; see ColorFilters). Same layout as the Metal struct.
             float4 cm1;
             float4 cm2;
+            float4 hdrA;     // x: output (0 SDR, 1 scRGB), y: SDR white (scRGB units, 1 = 80 nits), z: 1 = HDR content (PQ, BT.2020), w: HDR boost (0-1)
+            float4 hdrB;     // x: display peak (scRGB units), y: 1 = 10-bit picture
         };
         struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 
@@ -72,7 +81,7 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
 
         // Colour-blind filter: one 3x3 matrix on linear light, last of all (after scaling, Enhance and Clarity).
         // Skipped when off.
-        float3 ColorFilter(float3 rgb)
+        float3 ColorFilterGamma(float3 rgb)
         {
             if (pad2.y < 0.5) return rgb;
             float3 lin = pow(rgb, 2.2);
@@ -80,17 +89,88 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
             return pow(saturate(lin), 1.0 / 2.2);
         }
 
+        float3 ColorFilter(float3 lin)  // linear light (tone-mapped HDR)
+        {
+            if (pad2.y < 0.5) return lin;
+            return saturate(float3(dot(cm0.xyz, lin), dot(cm1.xyz, lin), dot(cm2.xyz, lin)));
+        }
+
+        // ---- Output: SDR as it was, or scRGB on an HDR display ----
+        float3 SrgbToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
+        float3 LinearToSrgb(float3 c) { c = saturate(c); return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055; }
+
+        // SMPTE ST 2084 (PQ): signal 0-1 -> nits.
+        float3 PqToNits(float3 e)
+        {
+            float3 p = pow(max(e, 0), 1.0 / 78.84375);
+            return 10000.0 * pow(max(p - 0.8359375, 0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
+        }
+
+        // BT.2020 -> BT.709 primaries (linear light). Out-of-gamut colours go negative, which scRGB keeps.
+        float3 Bt2020To709(float3 c)
+        {
+            return float3(dot(float3( 1.6605, -0.5876, -0.0728), c),
+                          dot(float3(-0.1246,  1.1329, -0.0083), c),
+                          dot(float3(-0.0182, -0.1006,  1.1187), c));
+        }
+
+        // HDR -> SDR when the display can't show HDR: reference white (203 nits) is 1.0; everything up to 0.75 stays
+        // as it is, and brighter is compressed smoothly into what's left (on the brightest channel, so hues hold):
+        // reference white lands at 0.91, 1000 nits just under 1.0.
+        float3 ToneMapToSdr(float3 nits)
+        {
+            float3 x = max(nits / 203.0, 0);
+            float m = max(x.r, max(x.g, x.b));
+            if (m <= 0.75) return x;
+            float mapped = 0.75 + 0.25 * (1 - exp(-(m - 0.75) / 0.25));
+            return x * (mapped / m);
+        }
+
+        // SDR on an HDR display, HDR boost: lift what's already bright toward the display's peak (a little inverse
+        // tone mapping), leaving skin tones, shadows and the interface where they were.
+        float3 Boost(float3 lin)  // lin: SDR linear, 1 = SDR white
+        {
+            float peak = max(hdrB.x / max(hdrA.y, 1e-3), 1);
+            float l = dot(lin, float3(0.2126, 0.7152, 0.0722));
+            float t = smoothstep(0.55, 1.0, l);
+            return lin * (1 + hdrA.w * t * t * (min(peak, 4) - 1));
+        }
+
+        // rgb: the picture as decoded (gamma-encoded BT.709 for SDR streams, PQ BT.2020 for HDR ones).
+        float4 Output(float3 rgb)
+        {
+            if (hdrA.z > 0.5)
+            {
+                float3 nits = Bt2020To709(PqToNits(rgb));
+                if (hdrA.x > 0.5) return float4(nits / 80.0, 1);
+                return float4(LinearToSrgb(ColorFilter(ToneMapToSdr(nits))), 1);
+            }
+            if (hdrA.x < 0.5) return float4(rgb, 1);
+            float3 lin = SrgbToLinear(rgb);
+            if (hdrA.w > 0) lin = Boost(lin);
+            return float4(lin * hdrA.y, 1);
+        }
+
         // YUV -> RGB as the stream's SPS says: pad bit 0 = full range (else 16-235 luma, 16-240 chroma),
         // bit 1 = BT.601 matrix (else BT.709). The console normally sends BT.709 limited range.
         float4 ToRgb(float y, float2 cbcr)
         {
             int f = (int)(pad + 0.5);
-            if ((f & 1) == 0) { y = (y - 16.0 / 255.0) * (255.0 / 219.0); cbcr = (cbcr - 128.0 / 255.0) * (255.0 / 224.0); }
-            else cbcr = cbcr - 128.0 / 255.0;
+            // 10-bit pictures (P010: the value in the top 10 of 16 bits) use 10-bit video levels: black 64, white 940,
+            // chroma 512 +- 448. The 8-bit constants are slightly off for them, and PQ magnifies it into a tint.
+            float s = hdrB.y > 0.5 ? 65535.0 / 64.0 : 255.0;
+            if ((f & 1) == 0)
+            {
+                if (hdrB.y > 0.5) { y = (y * s - 64.0) / 876.0; cbcr = (cbcr * s - 512.0) / 896.0; }
+                else { y = (y - 16.0 / 255.0) * (255.0 / 219.0); cbcr = (cbcr - 128.0 / 255.0) * (255.0 / 224.0); }
+            }
+            else cbcr = cbcr - (hdrB.y > 0.5 ? 512.0 / s : 128.0 / 255.0);
+            if (hdrA.z > 0.5) // HDR10: BT.2020 non-constant luminance
+                return Output(saturate(float3(y + 1.4746 * cbcr.y, y - 0.16455 * cbcr.x - 0.57135 * cbcr.y, y + 1.8814 * cbcr.x)));
             float3 rgb = (f & 2) != 0
                 ? float3(y + 1.402 * cbcr.y, y - 0.344136 * cbcr.x - 0.714136 * cbcr.y, y + 1.772 * cbcr.x)
                 : float3(y + 1.5748 * cbcr.y, y - 0.1873 * cbcr.x - 0.4681 * cbcr.y, y + 1.8556 * cbcr.x);
-            return float4(ColorFilter(saturate(rgb)), 1);
+            return Output(ColorFilterGamma(saturate(rgb)));
         }
 
         // Shrinking the picture (1440p on a 1080p screen). One bilinear tap per screen pixel skips source pixels
@@ -245,7 +325,12 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
             return ToRgb(LumaShrink(uv, max(f, 1)), ChromaShrink(uv, foot, 1));
         }
 
-        float4 PSOverlay(VSOut i) : SV_Target { return texOv.Sample(samp, i.uv); }
+        float4 PSOverlay(VSOut i) : SV_Target
+        {
+            float4 c = texOv.Sample(samp, i.uv);
+            if (hdrA.x > 0.5) c.rgb = SrgbToLinear(c.rgb) * hdrA.y; // the menu at SDR white on an HDR display
+            return c;
+        }
         """;
 
     /// <summary>XSTREAM_SCALE=simple: one tap per screen pixel when shrinking (the old way; for comparison).</summary>
@@ -256,6 +341,7 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
     {
         public float TexelX, TexelY, Sharpen, Pad, ScaleX, ScaleY, OffsetX, OffsetY, FootX, FootY, Pad2, Pad3;
         public fixed float Color[12]; // colour filter rows (float4 each); Pad3 = 1 turns it on
+        public float OutHdr, SdrWhite, ContentHdr, Boost, Peak, Pad4, Pad5, Pad6; // hdrA, hdrB
 
         public void SetColor(float[]? rows)
         {
@@ -282,6 +368,16 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
     private ID3D11BlendState _blend = null!;
     private ID3D11Buffer _params = null!;
     private int _outW, _outH;
+
+    // Windows HDR: is the window's display in HDR mode, and how bright Windows draws SDR there.
+    private bool _hdrOut;
+    private float _sdrWhite = 1, _peak = 1; // scRGB units (1 = 80 nits)
+    private long _nextHdrCheck;
+    private Format BackFormat => _hdrOut ? Format.R16G16B16A16_Float : Format.B8G8R8A8_UNorm;
+    /// <summary>The display is in HDR mode (Windows' "Use HDR"), so the picture is drawn in scRGB.</summary>
+    public bool HdrOutput => _hdrOut;
+    /// <summary>For the log: what the output is doing.</summary>
+    public string HdrSummary => _hdrOut ? $"HDR display: scRGB, SDR white {_sdrWhite * 80:F0} nits, peak {_peak * 80:F0} nits{(HdrBoost ? ", HDR boost" : "")}" : "SDR display";
 
     // The current picture: NV12 (GPU copy target, or uploaded NV12) or three planes (uploaded I420).
     private ID3D11Texture2D? _nv12;           // Default usage, filled by CopySubresourceRegion from the decoder
@@ -361,6 +457,7 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
             if (adapterDesc is not null) Name += " - " + adapterDesc.Description1.Description.Trim();
             if (_tearing) Name += ", immediate present";
         }
+        CheckHdr(force: true);
         CreateTarget();
 
         var vs = Compile("VSMain", "vs_4_0");
@@ -393,16 +490,109 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
         _rtv = _device.CreateRenderTargetView(back);
     }
 
-    /// <summary>Follow the window's size (full screen toggles, resizes).</summary>
+    /// <summary>Follow the window's size (full screen toggles, resizes) and its display's HDR mode.</summary>
     private void SyncSize()
     {
         GetClientRect(_hwnd, out var rc);
         int w = Math.Max(1, rc.Right - rc.Left), h = Math.Max(1, rc.Bottom - rc.Top);
-        if (w == _outW && h == _outH) return;
+        bool hdrChanged = CheckHdr(force: w != _outW || h != _outH);
+        if (w == _outW && h == _outH && !hdrChanged) return;
         _ctx.OMSetRenderTargets((ID3D11RenderTargetView?)null);
         _rtv?.Dispose(); _rtv = null;
-        _swap.ResizeBuffers(0, (uint)w, (uint)h, Format.Unknown, _tearing ? SwapChainFlags.AllowTearing : SwapChainFlags.None).CheckError();
+        _swap.ResizeBuffers(0, (uint)w, (uint)h, hdrChanged ? BackFormat : Format.Unknown,
+            _tearing ? SwapChainFlags.AllowTearing : SwapChainFlags.None).CheckError();
+        if (hdrChanged) ApplyColorSpace();
         CreateTarget();
+    }
+
+    // ---- Windows HDR ----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Look at the display the window is on (every 2 s, and on resizes: it may have moved to another display, or
+    /// HDR was switched on or off). Returns true when the output has to change between SDR and scRGB. The first
+    /// call (from Init, before the first frame) switches the swap chain itself.
+    /// </summary>
+    private bool CheckHdr(bool force)
+    {
+        long now = Environment.TickCount64;
+        if (!force && now < _nextHdrCheck) return false;
+        _nextHdrCheck = now + 2000;
+        bool hdr = false; float peak = 1, white = 1;
+        try
+        {
+            using var output = _swap.GetContainingOutput();
+            using var o6 = output?.QueryInterfaceOrNull<IDXGIOutput6>();
+            if (o6 is not null)
+            {
+                var d = o6.Description1;
+                hdr = d.ColorSpace == ColorSpaceType.RgbFullG2084NoneP2020;
+                peak = Math.Max(1, d.MaxLuminance / 80f);
+                white = SdrWhiteLevel(d.DeviceName) ?? 200f / 80f; // Windows' default is about 200 nits
+            }
+        }
+        catch { return false; } // keep whatever we had
+        if (Environment.GetEnvironmentVariable("XSTREAM_HDR") is "off") hdr = false;
+        _peak = peak; _sdrWhite = white;
+        if (hdr == _hdrOut) return false;
+        _hdrOut = hdr;
+        if (_rtv is null) // Init: no target yet, switch now
+        {
+            _swap.ResizeBuffers(0, 0, 0, BackFormat, _tearing ? SwapChainFlags.AllowTearing : SwapChainFlags.None).CheckError();
+            ApplyColorSpace();
+            return false;
+        }
+        return true;
+    }
+
+    private void ApplyColorSpace()
+    {
+        using var s3 = _swap.QueryInterfaceOrNull<IDXGISwapChain3>();
+        if (s3 is null) return;
+        var cs = _hdrOut ? ColorSpaceType.RgbFullG10NoneP709 : ColorSpaceType.RgbFullG22NoneP709;
+        if ((s3.CheckColorSpaceSupport(cs) & SwapChainColorSpaceSupportFlags.Present) != 0) s3.SetColorSpace1(cs);
+    }
+
+    // Windows' "SDR content brightness" for a display: DisplayConfigGetDeviceInfo's SDR white level, where 1000 is
+    // 80 nits. The display is matched by its GDI name (\\.\DISPLAY1) between DXGI and the display configuration.
+    [DllImport("user32.dll")] private static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+    [DllImport("user32.dll")] private static extern int QueryDisplayConfig(uint flags, ref uint paths, [Out] DisplayConfigPath[] pathArray, ref uint modes, [Out] DisplayConfigMode[] modeArray, IntPtr topology);
+    [DllImport("user32.dll")] private static extern int DisplayConfigGetDeviceInfo(ref SourceDeviceName info);
+    [DllImport("user32.dll")] private static extern int DisplayConfigGetDeviceInfo(ref SdrWhiteLevelInfo info);
+    [StructLayout(LayoutKind.Sequential)] private struct Luid { public uint Low; public int High; }
+    [StructLayout(LayoutKind.Sequential)] private struct DeviceInfoHeader { public int Type; public int Size; public Luid AdapterId; public uint Id; }
+    [StructLayout(LayoutKind.Sequential, Size = 72)] private struct DisplayConfigPath
+    {
+        public Luid SourceAdapter; public uint SourceId; public uint SourceModeIdx; public uint SourceStatus;
+        public Luid TargetAdapter; public uint TargetId; // the rest isn't needed
+    }
+    [StructLayout(LayoutKind.Sequential, Size = 64)] private struct DisplayConfigMode { public int InfoType; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct SourceDeviceName
+    {
+        public DeviceInfoHeader Header;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string GdiName;
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct SdrWhiteLevelInfo { public DeviceInfoHeader Header; public uint SdrWhiteLevel; }
+
+    private static float? SdrWhiteLevel(string gdiName)
+    {
+        const uint QDC_ONLY_ACTIVE_PATHS = 2;
+        const int GET_SOURCE_NAME = 1, GET_SDR_WHITE_LEVEL = 11;
+        try
+        {
+            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint np, out uint nm) != 0) return null;
+            var paths = new DisplayConfigPath[np]; var modes = new DisplayConfigMode[nm];
+            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref np, paths, ref nm, modes, IntPtr.Zero) != 0) return null;
+            for (int i = 0; i < np; i++)
+            {
+                var name = new SourceDeviceName { Header = new DeviceInfoHeader { Type = GET_SOURCE_NAME, Size = Marshal.SizeOf<SourceDeviceName>(), AdapterId = paths[i].SourceAdapter, Id = paths[i].SourceId } };
+                if (DisplayConfigGetDeviceInfo(ref name) != 0 || !string.Equals(name.GdiName, gdiName, StringComparison.OrdinalIgnoreCase)) continue;
+                var white = new SdrWhiteLevelInfo { Header = new DeviceInfoHeader { Type = GET_SDR_WHITE_LEVEL, Size = Marshal.SizeOf<SdrWhiteLevelInfo>(), AdapterId = paths[i].TargetAdapter, Id = paths[i].TargetId } };
+                if (DisplayConfigGetDeviceInfo(ref white) != 0 || white.SdrWhiteLevel == 0) return null;
+                return white.SdrWhiteLevel / 1000f; // 1000 = 80 nits = 1.0 in scRGB
+            }
+        }
+        catch { }
+        return null;
     }
 
     // ---- Pictures -----------------------------------------------------------------------------------
@@ -414,11 +604,11 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
         {
             case PlaneLayout.D3D11:
             {
-                EnsureNv12Target(p.Width, p.Height);
                 var (texPtr, slice) = p.D3D11Surface;
                 // Borrow the decoder's texture: add a reference for the wrapper so disposing it is balanced.
                 Marshal.AddRef(texPtr);
                 using var src = new ID3D11Texture2D(texPtr);
+                EnsureNv12Target(p.Width, p.Height, src.Description.Format == Format.P010); // HEVC Main10: P010
                 var box = new Box(0, 0, 0, p.Width & ~1, p.Height & ~1, 1);
                 _ctx.CopySubresourceRegion(_nv12!, 0, 0, 0, 0, src, (uint)slice, box);
                 break;
@@ -434,30 +624,47 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
                 Write(_u!, p.Plane(1), p.Pitch(1), p.Width / 2, p.Height / 2);
                 Write(_v!, p.Plane(2), p.Pitch(2), p.Width / 2, p.Height / 2);
                 break;
+            // 10-bit (HEVC Main10, decoded in software or copied back from the GPU): 16-bit samples, top-aligned.
+            case PlaneLayout.P010:
+                EnsurePlanes(PlaneLayout.P010, p.Width, p.Height);
+                Write(_y!, p.Plane(0), p.Pitch(0), p.Width * 2, p.Height);
+                Write(_uv!, p.Plane(1), p.Pitch(1), p.Width / 2 * 4, p.Height / 2);
+                break;
+            case PlaneLayout.Yuv420p16:
+                EnsurePlanes(PlaneLayout.Yuv420p16, p.Width, p.Height);
+                Write(_y!, p.Plane(0), p.Pitch(0), p.Width * 2, p.Height);
+                Write(_u!, p.Plane(1), p.Pitch(1), p.Width / 2 * 2, p.Height / 2);
+                Write(_v!, p.Plane(2), p.Pitch(2), p.Width / 2 * 2, p.Height / 2);
+                break;
         }
     }
 
-    private void EnsureNv12Target(int w, int h)
+    private bool _p010Target;
+
+    private void EnsureNv12Target(int w, int h, bool p010)
     {
-        if (_layout == PlaneLayout.D3D11 && _w == w && _h == h) return;
+        if (_layout == PlaneLayout.D3D11 && _w == w && _h == h && _p010Target == p010) return;
         ReleasePicture();
         _nv12 = _device.CreateTexture2D(new Texture2DDescription
         {
-            Width = (uint)(w & ~1), Height = (uint)(h & ~1), MipLevels = 1, ArraySize = 1, Format = Format.NV12,
+            Width = (uint)(w & ~1), Height = (uint)(h & ~1), MipLevels = 1, ArraySize = 1, Format = p010 ? Format.P010 : Format.NV12,
             SampleDescription = new SampleDescription(1, 0), Usage = ResourceUsage.Default, BindFlags = BindFlags.ShaderResource,
         });
-        _srvY = _device.CreateShaderResourceView(_nv12, new ShaderResourceViewDescription(_nv12, ShaderResourceViewDimension.Texture2D, Format.R8_UNorm));
-        _srvUV = _device.CreateShaderResourceView(_nv12, new ShaderResourceViewDescription(_nv12, ShaderResourceViewDimension.Texture2D, Format.R8G8_UNorm));
-        _layout = PlaneLayout.D3D11; _w = w; _h = h;
+        // The planes as the shader reads them: 8-bit (NV12) or 16-bit (P010), the same shader either way.
+        _srvY = _device.CreateShaderResourceView(_nv12, new ShaderResourceViewDescription(_nv12, ShaderResourceViewDimension.Texture2D, p010 ? Format.R16_UNorm : Format.R8_UNorm));
+        _srvUV = _device.CreateShaderResourceView(_nv12, new ShaderResourceViewDescription(_nv12, ShaderResourceViewDimension.Texture2D, p010 ? Format.R16G16_UNorm : Format.R8G8_UNorm));
+        _layout = PlaneLayout.D3D11; _w = w; _h = h; _p010Target = p010;
     }
 
     private void EnsurePlanes(PlaneLayout layout, int w, int h)
     {
         if (_layout == layout && _w == w && _h == h) return;
         ReleasePicture();
-        (_y, _srvY) = Plane(Format.R8_UNorm, w, h);
-        if (layout == PlaneLayout.Nv12) (_uv, _srvUV) = Plane(Format.R8G8_UNorm, w / 2, h / 2);
-        else { (_u, _srvU) = Plane(Format.R8_UNorm, w / 2, h / 2); (_v, _srvV) = Plane(Format.R8_UNorm, w / 2, h / 2); }
+        bool wide = layout is PlaneLayout.P010 or PlaneLayout.Yuv420p16;
+        Format one = wide ? Format.R16_UNorm : Format.R8_UNorm, two = wide ? Format.R16G16_UNorm : Format.R8G8_UNorm;
+        (_y, _srvY) = Plane(one, w, h);
+        if (layout is PlaneLayout.Nv12 or PlaneLayout.P010) (_uv, _srvUV) = Plane(two, w / 2, h / 2);
+        else { (_u, _srvU) = Plane(one, w / 2, h / 2); (_v, _srvV) = Plane(one, w / 2, h / 2); }
         _layout = layout; _w = w; _h = h;
     }
 
@@ -493,15 +700,19 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
         _ctx.PSSetSampler(0, _sampler);
 
         (int X, int Y, int W, int H) videoRect = (0, 0, _outW, _outH);
+        var prm = new Params
+        {
+            OutHdr = _hdrOut ? 1 : 0, SdrWhite = _sdrWhite, ContentHdr = HdrContent ? 1 : 0,
+            Boost = HdrBoost && _hdrOut && !HdrContent ? 1 : 0, Peak = _peak,
+        };
+        if (!HasPicture) SetParams(prm); // the menu still needs the HDR fields
         if (HasPicture)
         {
-            var prm = new Params
-            {
-                TexelX = 1f / _w, TexelY = 1f / _h,
-                Sharpen = Sharpen.Strength(sharpenLevel) / 16f, Pad = ColorFlags,
-                ScaleX = 1, ScaleY = 1, Pad2 = Enhance && !SimpleScaling ? 1 : 0,
-            };
+            prm.TexelX = 1f / _w; prm.TexelY = 1f / _h;
+            prm.Sharpen = Sharpen.Strength(sharpenLevel) / 16f; prm.Pad = ColorFlags;
+            prm.ScaleX = 1; prm.ScaleY = 1; prm.Pad2 = Enhance && !SimpleScaling ? 1 : 0;
             prm.SetColor(ColorMatrix);
+            prm.Pad4 = _p010Target && _layout == PlaneLayout.D3D11 || _layout is PlaneLayout.P010 or PlaneLayout.Yuv420p16 ? 1 : 0;
             switch (scaling)
             {
                 case VideoScaling.Fill:
@@ -521,7 +732,7 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
             SetParams(prm);
             _ctx.RSSetViewport(new Viewport(videoRect.X, videoRect.Y, videoRect.W, videoRect.H));
             _ctx.OMSetBlendState(null);
-            if (_layout == PlaneLayout.Yuv420p)
+            if (_layout is PlaneLayout.Yuv420p or PlaneLayout.Yuv420p16)
             {
                 _ctx.PSSetShader(_psI420);
                 _ctx.PSSetShaderResources(0, [_srvY!, _srvU!, _srvV!]);
@@ -635,7 +846,7 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
         using var back = _swap.GetBuffer<ID3D11Texture2D>(0);
         using var staging = _device.CreateTexture2D(new Texture2DDescription
         {
-            Width = (uint)r.W, Height = (uint)r.H, MipLevels = 1, ArraySize = 1, Format = Format.B8G8R8A8_UNorm,
+            Width = (uint)r.W, Height = (uint)r.H, MipLevels = 1, ArraySize = 1, Format = BackFormat,
             SampleDescription = new SampleDescription(1, 0), Usage = ResourceUsage.Staging, CPUAccessFlags = CpuAccessFlags.Read,
         });
         _ctx.CopySubresourceRegion(staging, 0, 0, 0, 0, back, 0, new Box(r.X, r.Y, 0, r.X + r.W, r.Y + r.H, 1));
@@ -643,7 +854,21 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
         var px = new byte[r.W * r.H * 4];
         fixed (byte* dst = px)
         {
-            for (int y = 0; y < r.H; y++)
+            if (_hdrOut)
+            {
+                // scRGB (FP16 linear) -> sRGB: SDR white becomes full white; brighter highlights clip.
+                for (int y = 0; y < r.H; y++)
+                {
+                    Half* s = (Half*)((byte*)m.DataPointer + (long)y * m.RowPitch);
+                    byte* d = dst + (long)y * r.W * 4;
+                    for (int x = 0; x < r.W; x++, s += 4, d += 4)
+                    {
+                        for (int c = 0; c < 3; c++) d[c] = ToSrgb8((float)s[c] / _sdrWhite);
+                        d[3] = 255;
+                    }
+                }
+            }
+            else for (int y = 0; y < r.H; y++)
             {
                 byte* s = (byte*)m.DataPointer + (long)y * m.RowPitch;
                 byte* d = dst + (long)y * r.W * 4;
@@ -652,6 +877,13 @@ internal sealed unsafe class D3D11Renderer : IVideoRenderer
         }
         _ctx.Unmap(staging, 0);
         done(px, r.W, r.H);
+    }
+
+    private static byte ToSrgb8(float v)
+    {
+        v = Math.Clamp(v, 0, 1);
+        float e = v <= 0.0031308f ? v * 12.92f : 1.055f * MathF.Pow(v, 1 / 2.4f) - 0.055f;
+        return (byte)(e * 255 + 0.5f);
     }
 
     private void ReleasePicture()

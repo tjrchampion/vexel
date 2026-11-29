@@ -12,6 +12,8 @@ public sealed record PcLaunchOptions
     public int Height { get; init; } = 1080;
     public int Fps { get; init; } = 60;
     public int BitrateKbps { get; init; } = 20_000;
+    /// <summary>Ask for HDR: HEVC Main10, BT.2020, PQ (the PC sends it when its display is in HDR mode).</summary>
+    public bool Hdr { get; init; }
     /// <summary>The session key (AES-128) for the control stream and audio: random per launch, sent as "rikey".</summary>
     public byte[] RiKey { get; init; } = RandomNumberGenerator.GetBytes(16);
     /// <summary>The key id ("rikeyid"): audio packet IVs count up from it.</summary>
@@ -225,6 +227,7 @@ public sealed class GameStreamClient : IDisposable
         yield return ("gcpersist", "0");
         // This client understands the encrypted control stream (Sunshine's "core version").
         yield return ("corever", "1");
+        if (o.Hdr) yield return ("hdrMode", "1");
     }
 
     /// <summary>Start an app (nothing running) or come back to it (it's the one running).</summary>

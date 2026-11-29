@@ -11,7 +11,8 @@ namespace XStream.Core.Video;
 public sealed class VideoPipeline : IDisposable
 {
     private readonly PlayoutBuffer<AccessUnit> _source;
-    private readonly VideoDecoder _decoder;
+    private VideoDecoder _decoder;
+    private volatile Func<VideoDecoder>? _nextDecoder;
     private readonly FrameMailbox _mailbox;
     private readonly Func<double> _clock;
     private readonly AutoResetEvent _wake = new(false);
@@ -40,6 +41,12 @@ public sealed class VideoPipeline : IDisposable
 
     /// <summary>Sees every frame before it's decoded, on the decode thread (instant replay copies it). Must be quick.</summary>
     public Action<AccessUnit>? Tap { get; set; }
+
+    /// <summary>
+    /// Decode with another decoder from the next frame on (another codec: a PC that agreed to send HEVC for HDR). Takes
+    /// effect on the decode thread before the next frame; the old decoder is disposed there.
+    /// </summary>
+    public void SwitchDecoder(Func<VideoDecoder> make) { _nextDecoder = make; _wake.Set(); }
 
     /// <summary>Call when a frame is enqueued so the decoder starts at once instead of on its next poll.</summary>
     public void Notify() => _wake.Set();
@@ -71,6 +78,13 @@ public sealed class VideoPipeline : IDisposable
         using var _games = XStream.Core.Native.WindowsStreaming.GameThread(); // decode on time when Windows is busy
         while (_running)
         {
+            if (Interlocked.Exchange(ref _nextDecoder, null) is { } make)
+            {
+                var replacement = make();
+                replacement.Clock = _clock;
+                _decoder.Dispose();
+                _decoder = replacement;
+            }
             bool any = false;
             while (_source.TryDequeue(_clock(), out var au))
             {
@@ -81,7 +95,7 @@ public sealed class VideoPipeline : IDisposable
                     if (_dump.Position == 0) File.WriteAllText(_dump.Name + ".start", _clock().ToString(System.Globalization.CultureInfo.InvariantCulture));
                     _dump.Write(au.Data);
                 }
-                if (au.IsKeyframe && H264Format.FromAccessUnit(au.Data) is { } f && f != Format)
+                if (au.IsKeyframe && _decoder.Codec == VideoCodec.H264 && H264Format.FromAccessUnit(au.Data) is { } f && f != Format)
                 {
                     Format = f;
                     FormatChanged?.Invoke(f);

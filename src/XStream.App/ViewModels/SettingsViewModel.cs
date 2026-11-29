@@ -86,6 +86,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool QualityFastest { get; set; }
     [ObservableProperty] public partial bool Enhance { get; set; }
     partial void OnEnhanceChanged(bool value) => Save(s => s with { Enhance = value });
+    [ObservableProperty] public partial bool Hdr { get; set; }
+    partial void OnHdrChanged(bool value) => Save(s => s with { Hdr = value });
+    /// <summary>HDR streams need Vexel's own renderer (Windows, Mac); Linux shows SDR for now.</summary>
+    public bool ShowHdr => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+    [ObservableProperty] public partial bool HdrBoost { get; set; }
+    partial void OnHdrBoostChanged(bool value) => Save(s => s with { HdrBoost = value });
+    /// <summary>HDR boost only does something on Windows (with HDR on); the Mac shows HDR itself.</summary>
+    public bool ShowHdrBoost => OperatingSystem.IsWindows();
     [ObservableProperty] public partial int ScalingIndex { get; set; }
     public string[] ScalingModes { get; } = ["Fit (whole picture, bars)", "Fill (trim edges, no bars)", "Stretch (no bars, slightly stretched)"];
     partial void OnScalingIndexChanged(int value) => Save(s => s with { Scaling = (XStream.Core.Video.VideoScaling)Math.Clamp(value, 0, 2) });
@@ -345,6 +353,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         QualityFastest = s.Resolution == XStream.Core.Xbox.StreamResolution.R720;
         QualitySharpest = !QualityFastest;
         Enhance = s.Enhance;
+        HdrBoost = s.HdrBoost;
+        Hdr = s.Hdr;
         ScalingIndex = (int)s.Scaling;
         ColorFilterIndex = (int)s.ColorFilter;
         ColorFilterStrength = Math.Round(s.ColorFilterStrength * 100);

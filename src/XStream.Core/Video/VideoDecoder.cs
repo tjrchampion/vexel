@@ -4,7 +4,7 @@ using XStream.Core.Rtp;
 namespace XStream.Core.Video;
 
 /// <summary>
-/// An H.264 decoder for the stream. Every implementation must give each frame back from the same call that
+/// A video decoder for the stream (H.264, or HEVC for HDR). Every implementation must give each frame back from the same call that
 /// received it (no frames held back: each one held adds a frame of delay), and count it if it ever doesn't.
 /// </summary>
 public abstract class VideoDecoder : IDisposable
@@ -17,6 +17,17 @@ public abstract class VideoDecoder : IDisposable
     public Func<double> Clock { get; set; }
 
     public string Backend { get; protected set; } = "";
+    /// <summary>What it decodes.</summary>
+    public VideoCodec Codec { get; protected set; } = VideoCodec.H264;
+    /// <summary>Whether this machine can decode HEVC at all (FFmpeg built with it, or VideoToolbox), so HDR can be asked for.</summary>
+    public static bool CanDecodeHevc
+    {
+        get
+        {
+            if (OperatingSystem.IsMacOS()) return true; // VideoToolbox (Apple Silicon has HEVC Main10 in hardware)
+            try { return FF.avcodec_find_decoder_by_name("hevc") != IntPtr.Zero; } catch { return false; }
+        }
+    }
     public bool Hardware { get; protected set; }
     /// <summary>Decoded pictures stay in GPU memory the renderer reads directly (no copy to system memory and back).</summary>
     public bool ZeroCopy { get; protected set; }
@@ -48,13 +59,13 @@ public abstract class VideoDecoder : IDisposable
     /// copies); elsewhere, or if that fails, FFmpeg (Direct3D 11 on Windows, zero-copy with the window's device).
     /// XSTREAM_DECODER=ffmpeg forces FFmpeg (for comparisons).
     /// </summary>
-    public static VideoDecoder Create(bool preferHardware = true, IntPtr d3d11Device = default)
+    public static VideoDecoder Create(bool preferHardware = true, IntPtr d3d11Device = default, VideoCodec codec = VideoCodec.H264)
     {
         if (preferHardware && OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("XSTREAM_DECODER") is not "ffmpeg")
         {
-            try { return new VideoToolboxDecoder(); }
+            try { return new VideoToolboxDecoder(codec); }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException or TypeInitializationException) { }
         }
-        return new H264Decoder(preferHardware, d3d11Device: d3d11Device);
+        return new H264Decoder(preferHardware, d3d11Device: d3d11Device, codecKind: codec);
     }
 }

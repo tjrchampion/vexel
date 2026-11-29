@@ -57,6 +57,7 @@ public sealed record PlayerOptions
     public VideoScaling Scaling { get; init; } = VideoScaling.Fit;
     public ColorFilter ColorFilter { get; init; }
     public double ColorFilterStrength { get; init; } = 1;
+    public bool HdrBoost { get; init; }
     /// <summary>The full settings the session started with (the in-stream menu shows and edits them).</summary>
     public AppSettings? Settings { get; init; }
 
@@ -65,7 +66,7 @@ public sealed record PlayerOptions
         ServerId = serverId, Stability = s.ToStabilityOptions(), Fullscreen = s.Fullscreen, VSync = s.VSync,
         HardwareDecode = s.HardwareDecode, RumbleStrength = s.RumbleStrength, TriggerRumble = s.TriggerRumble,
         ShowStatsHud = s.ShowStatsHud, Audio = s.Audio, Volume = s.Volume, Sharpen = (int)s.Clarity, Enhance = s.Enhance, Scaling = s.Scaling, Settings = s,
-        ColorFilter = s.ColorFilter, ColorFilterStrength = s.ColorFilterStrength,
+        ColorFilter = s.ColorFilter, ColorFilterStrength = s.ColorFilterStrength, HdrBoost = s.HdrBoost,
     };
 }
 
@@ -320,6 +321,7 @@ public sealed class PlayerSession
                     window.Scaling = o.Scaling;
                     window.ColorFilter = o.ColorFilter;
                     window.ColorFilterStrength = o.ColorFilterStrength;
+                    window.HdrBoost = o.HdrBoost;
                     var remote = o.IsCloud ? null : Remote;
                     overlay = new StreamOverlay(o.ConsoleName, live, o.Fullscreen, consoleControl: remote is not null, clips: live.InstantReplay && replay is not null,
                         together: TogetherMode.Host, achievements: Achievements is not null);
@@ -653,6 +655,7 @@ public sealed class PlayerSession
                 {
                     window.Scaling = next.Scaling; // Enhance and Clarity can be per game: ApplyController
                     window.ColorFilter = next.ColorFilter; window.ColorFilterStrength = next.ColorFilterStrength;
+                    window.HdrBoost = next.HdrBoost;
                 }
                 if (audio is not null)
                 {

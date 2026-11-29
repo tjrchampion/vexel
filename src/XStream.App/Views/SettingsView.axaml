@@ -185,6 +185,24 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding Enhance}" />
           </Grid>
+          <Separator IsVisible="{Binding ShowHdr}" />
+          <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowHdr}">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="HDR" />
+              <TextBlock Classes="caption" TextWrapping="Wrap"
+                         Text="Ask a gaming PC for HDR when this screen can show it (Windows with HDR on, or a Mac with an XDR or HDR display). The PC sends HDR while its own display is in HDR mode." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Hdr}" />
+          </Grid>
+          <Separator IsVisible="{Binding ShowHdrBoost}" />
+          <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowHdrBoost}">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="HDR boost" />
+              <TextBlock Classes="caption" TextWrapping="Wrap"
+                         Text="With Windows HDR on, normal streams are shown at Windows' SDR brightness so they don't look dim. HDR boost also lifts their bright parts toward your display's peak, like Auto HDR. HDR streams from a gaming PC are always shown in real HDR." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding HdrBoost}" />
+          </Grid>
           <Separator />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <StackPanel>

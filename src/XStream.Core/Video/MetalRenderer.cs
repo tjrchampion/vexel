@@ -20,12 +20,15 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
     public float ColorFlags { get; set; }
     public bool Enhance { get; set; } = true;
     public float[]? ColorMatrix { get; set; }
+    public bool HdrBoost { get; set; }
+    public bool HdrContent { get; set; }
     private const string Shaders = """
         #include <metal_stdlib>
         using namespace metal;
         struct VOut { float4 pos [[position]]; float2 uv; };
         // pad2.x: Enhance on; pad2.y: colour filter on (cm0..cm2 are its matrix rows). Same layout as the Direct3D cbuffer.
-        struct Params { float2 texel; float sharpen; float pad; float2 uvScale; float2 uvOffset; float2 foot; float2 pad2; float4 cm0; float4 cm1; float4 cm2; };
+        // hdrA.x: output (0 SDR, 2 PQ for an EDR layer); hdrA.z: 1 = HDR content (PQ, BT.2020).
+        struct Params { float2 texel; float sharpen; float pad; float2 uvScale; float2 uvOffset; float2 foot; float2 pad2; float4 cm0; float4 cm1; float4 cm2; float4 hdrA; float4 hdrB; };
         constexpr sampler samp(filter::linear, address::clamp_to_edge);
 
         // One triangle covering the viewport; no vertex buffer.
@@ -63,13 +66,59 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
             return pow(saturate(lin), 1.0 / 2.2);
         }
 
+        // ---- HDR ----
+        static float3 srgbToLinear(float3 c) { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
+        static float3 linearToSrgb(float3 c) { c = saturate(c); return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
+        static float3 pqToNits(float3 e)
+        {
+            float3 q = pow(max(e, 0.0), 1.0 / 78.84375);
+            return 10000.0 * pow(max(q - 0.8359375, 0.0) / (18.8515625 - 18.6875 * q), 1.0 / 0.1593017578125);
+        }
+        static float3 nitsToPq(float3 n)
+        {
+            float3 y = pow(max(n, 0.0) / 10000.0, 0.1593017578125);
+            return pow((0.8359375 + 18.8515625 * y) / (1 + 18.6875 * y), 78.84375);
+        }
+        static float3 bt2020To709(float3 c)
+        {
+            return float3(dot(float3( 1.6605, -0.5876, -0.0728), c), dot(float3(-0.1246, 1.1329, -0.0083), c), dot(float3(-0.0182, -0.1006, 1.1187), c));
+        }
+        static float3 bt709To2020(float3 c)
+        {
+            return float3(dot(float3(0.6274, 0.3293, 0.0433), c), dot(float3(0.0691, 0.9195, 0.0114), c), dot(float3(0.0164, 0.0880, 0.8956), c));
+        }
+        // HDR -> SDR (screenshots): reference white (203 nits) is 1.0; up to 0.75 unchanged, brighter compressed smoothly
+        // into the rest (brightest channel, so hues hold). Same as Direct3D.
+        static float3 toneMapToSdr(float3 nits)
+        {
+            float3 x = max(nits / 203.0, 0.0);
+            float m = max(x.r, max(x.g, x.b));
+            if (m <= 0.75) return x;
+            return x * ((0.75 + 0.25 * (1 - exp(-(m - 0.75) / 0.25))) / m);
+        }
+
         // YUV -> RGB as the stream's SPS says: p.pad bit 0 = full range (else 16-235 luma, 16-240 chroma),
         // bit 1 = BT.601 matrix (else BT.709). The console normally sends BT.709 limited range.
         static float4 toRgb(float y, float2 cbcr, constant Params& p)
         {
             int f = int(p.pad + 0.5);
-            if ((f & 1) == 0) { y = (y - 16.0 / 255.0) * (255.0 / 219.0); cbcr = (cbcr - 128.0 / 255.0) * (255.0 / 224.0); }
-            else cbcr = cbcr - 128.0 / 255.0;
+            // 10-bit pictures (value in the top 10 of 16 bits): 10-bit video levels (black 64, white 940, chroma 512 +- 448).
+            bool ten = p.hdrB.y > 0.5;
+            float s = ten ? 65535.0 / 64.0 : 255.0;
+            if ((f & 1) == 0)
+            {
+                if (ten) { y = (y * s - 64.0) / 876.0; cbcr = (cbcr * s - 512.0) / 896.0; }
+                else { y = (y - 16.0 / 255.0) * (255.0 / 219.0); cbcr = (cbcr - 128.0 / 255.0) * (255.0 / 224.0); }
+            }
+            else cbcr = cbcr - (ten ? 512.0 / s : 128.0 / 255.0);
+            if (p.hdrA.z > 0.5)
+            {
+                // HDR10: BT.2020 non-constant luminance, PQ. An EDR layer takes the PQ signal as it is (macOS fits it to
+                // the display's headroom); otherwise (screenshots) tone-map it to SDR.
+                float3 pq = saturate(float3(y + 1.4746 * cbcr.y, y - 0.16455 * cbcr.x - 0.57135 * cbcr.y, y + 1.8814 * cbcr.x));
+                if (p.hdrA.x > 1.5) return float4(pq, 1);
+                return float4(linearToSrgb(toneMapToSdr(bt2020To709(pqToNits(pq)))), 1);
+            }
             float3 rgb = (f & 2) != 0
                 ? float3(y + 1.402 * cbcr.y, y - 0.344136 * cbcr.x - 0.714136 * cbcr.y, y + 1.772 * cbcr.x)
                 : float3(y + 1.5748 * cbcr.y, y - 0.1873 * cbcr.x - 0.4681 * cbcr.y, y + 1.8556 * cbcr.x);
@@ -227,7 +276,13 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
             return toRgb(lumaShrink(ty, uv, max(f, 1.0), p), c / 4, p);
         }
 
-        fragment float4 fsOverlay(VOut i [[stage_in]], texture2d<float> t [[texture(0)]]) { return t.sample(samp, i.uv); }
+        fragment float4 fsOverlay(VOut i [[stage_in]], texture2d<float> t [[texture(0)]], constant Params& p [[buffer(0)]])
+        {
+            float4 c = t.sample(samp, i.uv);
+            // On an HDR (PQ) layer the menu goes in at HDR reference white (203 nits), so it looks as it does in SDR.
+            if (p.hdrA.x > 1.5) c.rgb = nitsToPq(bt709To2020(srgbToLinear(c.rgb)) * 203.0);
+            return c;
+        }
         """;
 
     /// <summary>XSTREAM_SCALE=simple: one tap per screen pixel when shrinking (the old way; for comparison).</summary>
@@ -237,6 +292,7 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
     {
         public float TexelX, TexelY, Sharpen, Pad, ScaleX, ScaleY, OffsetX, OffsetY, FootX, FootY, Pad2, Pad3;
         public fixed float Color[12]; // colour filter rows (float4 each); Pad3 = 1 turns it on
+        public float OutMode, Unused1, ContentHdr, Unused2, Unused3, TenBit, Unused5, Unused6; // hdrA, hdrB (y: 10-bit picture)
 
         public void SetColor(float[]? rows)
         {
@@ -263,13 +319,20 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
     [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")] private static extern void CFRelease(IntPtr cf);
 
     // MTLPixelFormat / enums
-    private const nuint R8Unorm = 10, RG8Unorm = 30, RGBA8Unorm = 70, BGRA8Unorm = 80;
+    private const nuint R8Unorm = 10, RG8Unorm = 30, RGBA8Unorm = 70, BGRA8Unorm = 80, R16Unorm = 20, RG16Unorm = 60, RGBA16Float = 115;
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")] private static extern IntPtr CGColorSpaceCreateWithName(IntPtr name);
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")] private static extern void CGColorSpaceRelease(IntPtr cs);
+    private static IntPtr CGConst(string name) =>
+        *(IntPtr*)NativeLibrary.GetExport(NativeLibrary.Load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"), name);
     private const nuint LoadClear = 2, StoreStore = 1, PrimitiveTriangle = 3, CommandBufferCompleted = 4;
     private const nuint BlendSourceAlpha = 4, BlendOneMinusSourceAlpha = 5, BlendOne = 1;
     private const nuint UsageShaderRead = 1, UsageRenderTarget = 4, StorageManaged = 1;
 
     private readonly IntPtr _window, _view, _layer, _device, _queue, _cache;
     private readonly IntPtr _pipeNv12, _pipeI420, _pipeOverlay, _pipeNv12Shot, _pipeI420Shot;
+    // HDR: the same shaders into a half-float EDR layer in the BT.2100 PQ colour space.
+    private readonly IntPtr _pipeNv12Hdr, _pipeI420Hdr, _pipeOverlayHdr;
+    private bool _layerHdr;
     private int _outW, _outH;
     private readonly bool _vsync;
 
@@ -320,6 +383,9 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
             _pipeOverlay = Pipeline(lib, "fsOverlay", BGRA8Unorm, blend: true);
             _pipeNv12Shot = Pipeline(lib, "fsNv12", RGBA8Unorm, blend: false);
             _pipeI420Shot = Pipeline(lib, "fsI420", RGBA8Unorm, blend: false);
+            _pipeNv12Hdr = Pipeline(lib, "fsNv12", RGBA16Float, blend: false);
+            _pipeI420Hdr = Pipeline(lib, "fsI420", RGBA16Float, blend: false);
+            _pipeOverlayHdr = Pipeline(lib, "fsOverlay", RGBA16Float, blend: true);
         }
         finally { ObjC.Release(lib); }
 
@@ -381,8 +447,9 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
         {
             var f = new Frame { PixelBuffer = CVPixelBufferRetain(p.PixelBuffer) };
             int w = p.Width, h = p.Height;
-            if (CVMetalTextureCacheCreateTextureFromImage(IntPtr.Zero, _cache, f.PixelBuffer, IntPtr.Zero, R8Unorm, (nuint)w, (nuint)h, 0, out f.CvY) != 0 ||
-                CVMetalTextureCacheCreateTextureFromImage(IntPtr.Zero, _cache, f.PixelBuffer, IntPtr.Zero, RG8Unorm, (nuint)(w / 2), (nuint)(h / 2), 1, out f.CvUV) != 0)
+            bool wide = p.Layout == PlaneLayout.P010; // HEVC Main10 ('x420'): 16-bit planes
+            if (CVMetalTextureCacheCreateTextureFromImage(IntPtr.Zero, _cache, f.PixelBuffer, IntPtr.Zero, wide ? R16Unorm : R8Unorm, (nuint)w, (nuint)h, 0, out f.CvY) != 0 ||
+                CVMetalTextureCacheCreateTextureFromImage(IntPtr.Zero, _cache, f.PixelBuffer, IntPtr.Zero, wide ? RG16Unorm : RG8Unorm, (nuint)(w / 2), (nuint)(h / 2), 1, out f.CvUV) != 0)
             {
                 Free(f);
                 return;
@@ -390,7 +457,7 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
             Retire();
             ReleaseOwnTextures();
             _current = f;
-            _layout = PlaneLayout.Nv12; _w = w; _h = h;
+            _layout = wide ? PlaneLayout.P010 : PlaneLayout.Nv12; _w = w; _h = h;
             return;
         }
 
@@ -400,14 +467,18 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
         {
             ReleaseOwnTextures();
             _w = p.Width; _h = p.Height; _layout = p.Layout;
-            _texY = Texture(R8Unorm, _w, _h, UsageShaderRead);
-            if (p.Layout == PlaneLayout.Nv12) _texUV = Texture(RG8Unorm, _w / 2, _h / 2, UsageShaderRead);
-            else { _texU = Texture(R8Unorm, _w / 2, _h / 2, UsageShaderRead); _texV = Texture(R8Unorm, _w / 2, _h / 2, UsageShaderRead); }
+            nuint one = Wide ? R16Unorm : R8Unorm, two = Wide ? RG16Unorm : RG8Unorm;
+            _texY = Texture(one, _w, _h, UsageShaderRead);
+            if (TwoPlanes) _texUV = Texture(two, _w / 2, _h / 2, UsageShaderRead);
+            else { _texU = Texture(one, _w / 2, _h / 2, UsageShaderRead); _texV = Texture(one, _w / 2, _h / 2, UsageShaderRead); }
         }
         Replace(_texY, p.Plane(0), p.Pitch(0), _w, _h);
-        if (p.Layout == PlaneLayout.Nv12) Replace(_texUV, p.Plane(1), p.Pitch(1), _w / 2, _h / 2);
+        if (TwoPlanes) Replace(_texUV, p.Plane(1), p.Pitch(1), _w / 2, _h / 2);
         else { Replace(_texU, p.Plane(1), p.Pitch(1), _w / 2, _h / 2); Replace(_texV, p.Plane(2), p.Pitch(2), _w / 2, _h / 2); }
     }
+
+    private bool Wide => _layout is PlaneLayout.P010 or PlaneLayout.Yuv420p16;
+    private bool TwoPlanes => _layout is PlaneLayout.Nv12 or PlaneLayout.P010;
 
     private IntPtr Texture(nuint format, int w, int h, nuint usage, nuint storage = 0)
     {
@@ -465,8 +536,10 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
         try
         {
             SyncSize();
+            SyncHdr();
             var (videoRect, prm) = Layout(sharpenLevel, scaling, fit);
             if (screenshot is not null && HasPicture) Screenshot(screenshot, prm, scaling == VideoScaling.Fit ? videoRect : (0, 0, _outW, _outH));
+            prm.OutMode = _layerHdr ? 2 : 0;
 
             var drawable = ObjC.Call(_layer, S.nextDrawable);
             if (drawable == IntPtr.Zero) return;
@@ -492,8 +565,9 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
                 else if (overlay.NeedsRender && overlayPixels?.Invoke(overlay) is { } px) UploadOverlay(px);
                 var r = fit(overlay.Width, overlay.Height, _outW, _outH);
                 ObjC.SetViewport(enc, new MtlViewport { X = r.X, Y = r.Y, W = r.W, H = r.H, ZFar = 1 });
-                ObjC.Void(enc, S.setRenderPipelineState, _pipeOverlay);
+                ObjC.Void(enc, S.setRenderPipelineState, _layerHdr ? _pipeOverlayHdr : _pipeOverlay);
                 ObjC.VoidPU(enc, S.setFragmentTexture_atIndex, _ovTex, 0);
+                ObjC.SetFragmentBytes(enc, &prm, (nuint)sizeof(Params), 0);
                 ObjC.Draw(enc, PrimitiveTriangle, 0, 3);
             }
 
@@ -561,10 +635,40 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
         }
     }
 
+    /// <summary>
+    /// HDR streams: switch the layer to half-float, BT.2100 PQ, with extended dynamic range on, so macOS shows the
+    /// stream's real brightness (on an XDR or HDR display) or fits it to the display; back to 8-bit sRGB otherwise.
+    /// </summary>
+    private void SyncHdr()
+    {
+        bool want = HdrContent && Environment.GetEnvironmentVariable("XSTREAM_HDR") is not "off";
+        if (want == _layerHdr) return;
+        _layerHdr = want;
+        IntPtr cs = want ? CGColorSpaceCreateWithName(CGConst("kCGColorSpaceITUR_2100_PQ")) : CGColorSpaceCreateWithName(CGConst("kCGColorSpaceSRGB"));
+        ObjC.VoidU(_layer, S.setPixelFormat, want ? RGBA16Float : BGRA8Unorm);
+        ObjC.VoidB(_layer, S.setWantsExtendedDynamicRangeContent, want);
+        ObjC.Void(_layer, S.setColorspace, cs);
+        if (cs != IntPtr.Zero) CGColorSpaceRelease(cs);
+    }
+
+    /// <summary>The main screen can show more than SDR white (XDR, HDR displays): NSScreen's potential EDR headroom.</summary>
+    public static bool ScreenHasEdr()
+    {
+        try
+        {
+            var screen = ObjC.Call(ObjC.Class("NSScreen"), ObjC.Sel("mainScreen"));
+            return screen != IntPtr.Zero && ObjC.CallD(screen, ObjC.Sel("maximumPotentialExtendedDynamicRangeColorComponentValue")) > 1.0;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>For the log.</summary>
+    public string HdrSummary => _layerHdr ? "HDR: EDR layer, BT.2100 PQ" : "SDR";
+
     private ((int X, int Y, int W, int H) rect, Params prm) Layout(int sharpenLevel, VideoScaling scaling, Func<int, int, int, int, (int X, int Y, int W, int H)> fit)
     {
         (int X, int Y, int W, int H) rect = (0, 0, _outW, _outH);
-        var prm = new Params { TexelX = 1f / Math.Max(1, _w), TexelY = 1f / Math.Max(1, _h), Sharpen = Sharpen.Strength(sharpenLevel) / 16f, Pad = ColorFlags, ScaleX = 1, ScaleY = 1, Pad2 = Enhance && !SimpleScaling ? 1 : 0 };
+        var prm = new Params { TexelX = 1f / Math.Max(1, _w), TexelY = 1f / Math.Max(1, _h), Sharpen = Sharpen.Strength(sharpenLevel) / 16f, Pad = ColorFlags, ScaleX = 1, ScaleY = 1, Pad2 = Enhance && !SimpleScaling ? 1 : 0, ContentHdr = HdrContent ? 1 : 0, TenBit = Wide ? 1 : 0 };
         prm.SetColor(ColorMatrix);
         if (!HasPicture) return (rect, prm);
         if (scaling == VideoScaling.Fill)
@@ -581,21 +685,23 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
 
     private void DrawPicture(IntPtr enc, Params prm, bool forScreenshot)
     {
+        IntPtr nv12 = forScreenshot ? _pipeNv12Shot : _layerHdr ? _pipeNv12Hdr : _pipeNv12;
+        IntPtr i420 = forScreenshot ? _pipeI420Shot : _layerHdr ? _pipeI420Hdr : _pipeI420;
         if (_current is not null)
         {
-            ObjC.Void(enc, S.setRenderPipelineState, forScreenshot ? _pipeNv12Shot : _pipeNv12);
+            ObjC.Void(enc, S.setRenderPipelineState, nv12);
             ObjC.VoidPU(enc, S.setFragmentTexture_atIndex, CVMetalTextureGetTexture(_current.CvY), 0);
             ObjC.VoidPU(enc, S.setFragmentTexture_atIndex, CVMetalTextureGetTexture(_current.CvUV), 1);
         }
-        else if (_layout == PlaneLayout.Nv12)
+        else if (TwoPlanes)
         {
-            ObjC.Void(enc, S.setRenderPipelineState, forScreenshot ? _pipeNv12Shot : _pipeNv12);
+            ObjC.Void(enc, S.setRenderPipelineState, nv12);
             ObjC.VoidPU(enc, S.setFragmentTexture_atIndex, _texY, 0);
             ObjC.VoidPU(enc, S.setFragmentTexture_atIndex, _texUV, 1);
         }
         else
         {
-            ObjC.Void(enc, S.setRenderPipelineState, forScreenshot ? _pipeI420Shot : _pipeI420);
+            ObjC.Void(enc, S.setRenderPipelineState, i420);
             ObjC.VoidPU(enc, S.setFragmentTexture_atIndex, _texY, 0);
             ObjC.VoidPU(enc, S.setFragmentTexture_atIndex, _texU, 1);
             ObjC.VoidPU(enc, S.setFragmentTexture_atIndex, _texV, 2);
@@ -656,7 +762,7 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
         ReleaseOwnTextures();
         while (_shown.Count > 0) ObjC.Release(_shown.Dequeue().Drawable);
         if (_ovTex != IntPtr.Zero) ObjC.Release(_ovTex);
-        foreach (var o in new[] { _pipeNv12, _pipeI420, _pipeOverlay, _pipeNv12Shot, _pipeI420Shot, _queue })
+        foreach (var o in new[] { _pipeNv12, _pipeI420, _pipeOverlay, _pipeNv12Shot, _pipeI420Shot, _pipeNv12Hdr, _pipeI420Hdr, _pipeOverlayHdr, _queue })
             if (o != IntPtr.Zero) ObjC.Release(o);
         if (_cache != IntPtr.Zero) CFRelease(_cache);
         if (_view != IntPtr.Zero) SDL_Metal_DestroyView(_view);
@@ -686,7 +792,8 @@ internal sealed unsafe class MetalRenderer : IVideoRenderer
             retain = ObjC.Sel("retain"), renderPassDescriptor = ObjC.Sel("renderPassDescriptor"), setTexture = ObjC.Sel("setTexture:"),
             setLoadAction = ObjC.Sel("setLoadAction:"), setStoreAction = ObjC.Sel("setStoreAction:"),
             blitCommandEncoder = ObjC.Sel("blitCommandEncoder"), synchronizeResource = ObjC.Sel("synchronizeResource:"),
-            waitUntilCompleted = ObjC.Sel("waitUntilCompleted");
+            waitUntilCompleted = ObjC.Sel("waitUntilCompleted"),
+            setWantsExtendedDynamicRangeContent = ObjC.Sel("setWantsExtendedDynamicRangeContent:"), setColorspace = ObjC.Sel("setColorspace:");
     }
 }
 
@@ -702,6 +809,10 @@ internal interface IVideoRenderer : IDisposable
     bool Enhance { get; set; }
     /// <summary>Colour-blind filter: three float4 rows of a linear-RGB matrix (see <see cref="ColorFilters.ShaderRows"/>), null = off.</summary>
     float[]? ColorMatrix { get; set; }
+    /// <summary>On an HDR display, lift a normal (SDR) picture's highlights toward the display's peak.</summary>
+    bool HdrBoost { get; set; }
+    /// <summary>The pictures are HDR10 (PQ, BT.2020): shown at their brightness on an HDR display, tone-mapped otherwise.</summary>
+    bool HdrContent { get; set; }
     void Upload(DecodedPicture p);
     void Render(int sharpenLevel, VideoScaling scaling, IVideoOverlay? overlay, Func<IVideoOverlay, byte[]?>? overlayPixels,
         Action<byte[], int, int>? screenshot, Func<int, int, int, int, (int X, int Y, int W, int H)> fit);

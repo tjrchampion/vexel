@@ -203,6 +203,25 @@ public sealed unsafe partial class VideoWindow : IDisposable
     }
     /// <summary>The Direct3D 11 device the video is drawn with (Windows), for the decoder to decode on. Zero otherwise.</summary>
     public IntPtr D3D11Device => _d3d?.DevicePointer ?? IntPtr.Zero;
+    /// <summary>
+    /// Vexel's own renderer is drawing (Metal or Direct3D 11), so 10-bit and HDR pictures can be shown: worth asking
+    /// a gaming PC or PS5 for HDR. SDL's renderer (Linux, the Steam Deck, fallbacks) takes 8-bit pictures only.
+    /// </summary>
+    public bool CanShowHdr => _gpu is not null;
+
+    /// <summary>
+    /// The screen can show HDR, so it's worth asking for it: Windows with HDR on for this display (Vexel's renderer
+    /// then draws in scRGB), or a Mac display with extended dynamic range (XDR, HDR monitors). Main thread.
+    /// </summary>
+    public bool DisplayIsHdr
+    {
+        get
+        {
+            if (_d3d is not null) return _d3d.HdrOutput;
+            if (_gpu is MetalRenderer) return MetalRenderer.ScreenHasEdr();
+            return false;
+        }
+    }
 
     private IntPtr _ovTex;
     private int _ovW, _ovH;
@@ -239,6 +258,13 @@ public sealed unsafe partial class VideoWindow : IDisposable
     private volatile ColorFilter _colorFilter;
     private double _colorStrength = 1;
     private void UpdateColorMatrix() { if (_gpu is { } g) g.ColorMatrix = ColorFilters.ShaderRows(_colorFilter, _colorStrength); }
+
+    /// <summary>HDR boost: on an HDR display, lift a normal picture's highlights toward the display's peak. Any thread.</summary>
+    public bool HdrBoost { get => _hdrBoost; set { _hdrBoost = value; if (_gpu is { } g) g.HdrBoost = value; } }
+    private volatile bool _hdrBoost;
+    /// <summary>The stream is HDR10 (PQ, BT.2020): set by the session when the host turns HDR on. Any thread.</summary>
+    public bool HdrContent { get => _hdrContent; set { _hdrContent = value; if (_gpu is { } g) g.HdrContent = value; } }
+    private volatile bool _hdrContent;
 
     /// <summary>The stream's own colour signalling (from its SPS): the GPU renderers convert to RGB to match. Any thread.</summary>
     public H264Format? Format
@@ -401,6 +427,7 @@ public sealed unsafe partial class VideoWindow : IDisposable
         }
         using var p = _mailbox.Take();
         if (p is null || p.Layout == PlaneLayout.Unsupported) return;
+        if (_gpu is null && p.Layout is PlaneLayout.P010 or PlaneLayout.Yuv420p16) return; // SDL can't show 10-bit (HDR isn't asked for then)
         if (NoRender) return; // XSTREAM_NO_RENDER=1 (testing): decode but don't draw
         Present(p);
     }
@@ -416,7 +443,7 @@ public sealed unsafe partial class VideoWindow : IDisposable
             long n = Math.Max(1, _sharpened + _uploads);
             return $"Render: sharpen {(_sharpened > 0 ? _sharpenMs / _sharpened : 0):F2} ms, upload {_uploadMs / n:F2} ms, " +
                    $"draw + present {_presentMs / n:F2} ms per picture ({n} pictures)" +
-                   (_gpu is MetalRenderer m ? "\n" + m.PresentSummary : _gpu is D3D11Renderer d ? "\n" + d.PresentSummary : "");
+                   (_gpu is MetalRenderer m ? "\n" + m.PresentSummary : _gpu is D3D11Renderer d ? "\n" + d.PresentSummary + "\n" + d.HdrSummary : "");
         }
     }
 

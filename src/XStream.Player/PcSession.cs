@@ -145,6 +145,7 @@ public sealed class PcSession
                 window.Enhance = live.Enhance;
                 window.Scaling = live.Scaling;
                 window.ColorFilter = live.ColorFilter;
+                window.HdrBoost = live.HdrBoost;
                 window.ColorFilterStrength = live.ColorFilterStrength;
                 overlay = _overlay = new StreamOverlay(pcName, live, o.Fullscreen, clips: replay is not null);
                 window.Overlay = overlay;
@@ -293,6 +294,7 @@ public sealed class PcSession
                 {
                     window.Scaling = next.Scaling; window.Sharpen = (int)next.Clarity; window.Enhance = next.Enhance;
                     window.ColorFilter = next.ColorFilter; window.ColorFilterStrength = next.ColorFilterStrength;
+                    window.HdrBoost = next.HdrBoost;
                 }
                 if (audio is not null) audio.Volume = next.Audio ? Math.Clamp(next.Volume, 0, 100) / 100f : 0;
             };
@@ -306,6 +308,13 @@ public sealed class PcSession
             video?.Notify();
         };
         client.Audio += (opus, seq) => { audio?.Push(opus, seq); replay?.AddAudio(opus); };
+        client.CodecChosen += codec =>
+        {
+            if (codec == VideoCodec.H264 || video is null || window is null) return;
+            var d3d = window.D3D11Device;
+            video.SwitchDecoder(() => VideoDecoder.Create(o.HardwareDecode, d3d, codec));
+        };
+        client.HdrModeChanged += on => { if (window is not null) window.HdrContent = on; };
         client.Rumble += (pad, low, high) =>
         {
             float k = Math.Clamp(live.RumbleStrength, 0, 100) / 100f;
@@ -327,6 +336,9 @@ public sealed class PcSession
 
         // Max: the stream is this screen's size (read on this thread: SDL wants its window calls here).
         var display = window?.DisplayPixels();
+        // HDR: asked for when this screen can show it and the decoder can do HEVC (the PC may still say no).
+        bool hdr = live.Hdr && window is { CanShowHdr: true, DisplayIsHdr: true } && VideoDecoder.CanDecodeHevc;
+        if (live.Hdr && window is not null) Log?.Invoke(hdr ? "HDR: this screen can show it; asking the PC" : "HDR: off (this screen isn't in HDR mode, or this renderer can't show it)");
         if (display is { } dp) Log?.Invoke($"Display {dp.Width}x{dp.Height} @ {dp.Hz} Hz; asking the PC for {LaunchFor(live, display).Width}x{LaunchFor(live, display).Height}");
         // Connect off the main thread (the window keeps drawing meanwhile).
         overlay?.SetGuestStatus($"Starting {title} on {pcName}", "Connecting to the PC. This usually takes a few seconds.");
@@ -336,7 +348,7 @@ public sealed class PcSession
         {
             try
             {
-                await client.StartAsync(api, o.AppId, LaunchFor(live, display), quitOther: o.QuitOther);
+                await client.StartAsync(api, o.AppId, LaunchFor(live, display) with { Hdr = hdr }, quitOther: o.QuitOther);
                 overlay?.SetGuestStatus(null);
                 SetStage(window is null ? PlayerStage.Streaming : PlayerStage.StartingVideo, window is null ? $"Connected to {pcName} (no picture)" : "Starting the picture");
                 pump?.Start();
