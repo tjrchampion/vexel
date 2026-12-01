@@ -8,7 +8,7 @@
   <Panel>
     <Panel.Background>
       <RadialGradientBrush Center="50%,25%" GradientOrigin="50%,25%" RadiusX="75%" RadiusY="75%">
-        <GradientStop Color="#FF123328" Offset="0" /><GradientStop Color="#FF0C0E12" Offset="1" />
+        <GradientStop Color="#FF123328" Offset="0" /><GradientStop Color="{DynamicResource BgAFF}" Offset="1" />
       </RadialGradientBrush>
     </Panel.Background>
     <ScrollViewer>

@@ -5,7 +5,7 @@
              x:Class="XStream.App.Views.PhoneSignInView"
              x:DataType="vm:PhoneSignInViewModel">
   <!-- "Sign in with your phone", over everything: a QR code of the sign-in page and the short code. B cancels. -->
-  <Panel Background="#E60C0E12">
+  <Panel Background="{DynamicResource BgAE6Brush}">
     <Border Classes="card" Width="760" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="34,30">
       <StackPanel Spacing="22">
         <Grid ColumnDefinitions="Auto,*">

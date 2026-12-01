@@ -18,7 +18,7 @@
       <Setter Property="Background" Value="{StaticResource Surface2}" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="16,14" />
     </Style>
     <Style Selector="Border.pill">
-      <Setter Property="CornerRadius" Value="99" /><Setter Property="Padding" Value="10,4" /><Setter Property="Background" Value="#CC0C0E12" />
+      <Setter Property="CornerRadius" Value="99" /><Setter Property="Padding" Value="10,4" /><Setter Property="Background" Value="{DynamicResource BgACCBrush}" />
     </Style>
     <Style Selector="Border.pill > StackPanel > TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="LetterSpacing" Value="1" /></Style>
     <Style Selector="Button.tile">
@@ -33,7 +33,7 @@
       <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
     <Style Selector="Button.tile:pointerover Border.ring, Button.tile:focus Border.ring"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Style>
-    <Style Selector="Border.hero"><Setter Property="BorderBrush" Value="#553DDC97" /></Style>
+    <Style Selector="Border.hero"><Setter Property="BorderBrush" Value="{StaticResource AccentLine}" /></Style>
     <Style Selector="Border.hero.ended"><Setter Property="BorderBrush" Value="{StaticResource Line}" /></Style>
     <Style Selector="Border.hero.failed"><Setter Property="BorderBrush" Value="#80E5484D" /></Style>
     <Style Selector="Ellipse.verdict"><Setter Property="Width" Value="8" /><Setter Property="Height" Value="8" /><Setter Property="Fill" Value="{StaticResource Accent}" /></Style>
@@ -42,11 +42,11 @@
     <!-- "Cloud" on a game tile that can also be played in the cloud -->
     <Style Selector="Button.cloud-badge">
       <Setter Property="Padding" Value="9,4" /><Setter Property="MinHeight" Value="0" /><Setter Property="CornerRadius" Value="99" />
-      <Setter Property="Background" Value="#CC0C0E12" /><Setter Property="Foreground" Value="{StaticResource Accent}" />
+      <Setter Property="Background" Value="{DynamicResource BgACCBrush}" /><Setter Property="Foreground" Value="{StaticResource Accent}" />
       <Setter Property="BorderThickness" Value="2" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="FocusAdorner" Value="{x:Null}" />
     </Style>
     <Style Selector="Button.cloud-badge:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.cloud-badge:focus /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="#0C0E12" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="{StaticResource OnAccent}" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
     </Style>
   </UserControl.Styles>
   <UserControl.Resources>
@@ -72,11 +72,11 @@
               <Border.Background>
                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
                   <GradientStop Color="#00000000" Offset="0.4" />
-                  <GradientStop Color="#E6101318" Offset="1" />
+                  <GradientStop Color="{DynamicResource BgAE6}" Offset="1" />
                 </LinearGradientBrush>
               </Border.Background>
             </Border>
-            <PathIcon Data="{StaticResource Icon.Gamepad}" Width="30" Height="30" Foreground="#40FFFFFF" Margin="0,0,0,24" IsVisible="{Binding !HasArt}" />
+            <PathIcon Data="{StaticResource Icon.Gamepad}" Width="30" Height="30" Foreground="{DynamicResource FgA40Brush}" Margin="0,0,0,24" IsVisible="{Binding !HasArt}" />
             <Border Classes="pill" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" IsVisible="{Binding !IsInstalled}">
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <PathIcon Data="{StaticResource Icon.Cloud}" Width="12" Height="12" Foreground="{StaticResource Accent}" />
@@ -128,7 +128,7 @@
           <Panel Height="200">
             <Panel.Background>
               <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                <GradientStop Color="#2A3DDC97" Offset="0" />
+                <GradientStop Color="{DynamicResource AccentTint}" Offset="0" />
                 <GradientStop Color="#0A1E9E8F" Offset="1" />
               </LinearGradientBrush>
             </Panel.Background>
@@ -136,17 +136,17 @@
             <Border>
               <Border.Background>
                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                  <GradientStop Color="#F2161A20" Offset="0" />
-                  <GradientStop Color="#99161A20" Offset="0.5" />
-                  <GradientStop Color="#20161A20" Offset="1" />
+                  <GradientStop Color="{DynamicResource SurfaceAF2}" Offset="0" />
+                  <GradientStop Color="{DynamicResource SurfaceA99}" Offset="0.5" />
+                  <GradientStop Color="{DynamicResource SurfaceA20}" Offset="1" />
                 </LinearGradientBrush>
               </Border.Background>
             </Border>
             <Border>
               <Border.Background>
                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                  <GradientStop Color="#00161A20" Offset="0.5" />
-                  <GradientStop Color="#FF161A20" Offset="1" />
+                  <GradientStop Color="{DynamicResource SurfaceA00}" Offset="0.5" />
+                  <GradientStop Color="{DynamicResource SurfaceAFF}" Offset="1" />
                 </LinearGradientBrush>
               </Border.Background>
             </Border>
@@ -159,21 +159,21 @@
                       <Ellipse Classes="dot good pulse" VerticalAlignment="Center" Classes.warn="{Binding Stream.IsReconnecting}" />
                       <TextBlock Text="LIVE" Foreground="{StaticResource Accent}" IsVisible="{Binding !Stream.IsReconnecting}" />
                       <TextBlock Text="RECONNECTING" Foreground="{StaticResource Warn}" IsVisible="{Binding Stream.IsReconnecting}" />
-                      <TextBlock Classes="mono" Text="{Binding Stream.Elapsed}" Foreground="#CCFFFFFF" LetterSpacing="0" />
+                      <TextBlock Classes="mono" Text="{Binding Stream.Elapsed}" Foreground="{DynamicResource FgACCBrush}" LetterSpacing="0" />
                     </StackPanel>
                   </Border>
                   <Border Classes="pill" IsVisible="{Binding Stream.ShowSummary}">
                     <StackPanel Orientation="Horizontal" Spacing="7">
-                      <TextBlock Text="SESSION ENDED" Foreground="#CCFFFFFF" IsVisible="{Binding !Stream.HasError}" />
+                      <TextBlock Text="SESSION ENDED" Foreground="{DynamicResource FgACCBrush}" IsVisible="{Binding !Stream.HasError}" />
                       <TextBlock Text="STREAM STOPPED" Foreground="{StaticResource Bad}" IsVisible="{Binding Stream.HasError}" />
                     </StackPanel>
                   </Border>
                   <Border Classes="pill">
-                    <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Stream.ProfileText}" Foreground="#B3FFFFFF" /></StackPanel>
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Stream.ProfileText}" Foreground="{DynamicResource FgAB3Brush}" /></StackPanel>
                   </Border>
                 </StackPanel>
                 <TextBlock Text="{Binding Stream.ConsoleName}" FontSize="30" FontWeight="Bold" LetterSpacing="-0.5" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding ActiveConsole.GameName, FallbackValue=''}" FontSize="14" Foreground="#CCFFFFFF" TextTrimming="CharacterEllipsis"
+                <TextBlock Text="{Binding ActiveConsole.GameName, FallbackValue=''}" FontSize="14" Foreground="{DynamicResource FgACCBrush}" TextTrimming="CharacterEllipsis"
                            IsVisible="{Binding ActiveConsole.HasGame, FallbackValue=False}" />
               </StackPanel>
               <!-- Actions -->
@@ -422,7 +422,7 @@
                 <Panel Height="150">
                   <Panel.Background>
                     <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                      <GradientStop Color="#1F3DDC97" Offset="0" />
+                      <GradientStop Color="{DynamicResource AccentTint}" Offset="0" />
                       <GradientStop Color="#0A1E9E8F" Offset="1" />
                     </LinearGradientBrush>
                   </Panel.Background>
@@ -431,13 +431,13 @@
                     <Border.Background>
                       <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
                         <GradientStop Color="#33000000" Offset="0" />
-                        <GradientStop Color="#00161A20" Offset="0.35" />
-                        <GradientStop Color="#F2161A20" Offset="1" />
+                        <GradientStop Color="{DynamicResource SurfaceA00}" Offset="0.35" />
+                        <GradientStop Color="{DynamicResource SurfaceAF2}" Offset="1" />
                       </LinearGradientBrush>
                     </Border.Background>
                   </Border>
-                  <PathIcon Data="{StaticResource Icon.Console}" Width="40" Height="40" Foreground="#40FFFFFF" IsVisible="{Binding !HasArt}" />
-                  <Border Classes="chip accent" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Background="#CC0C0E12">
+                  <PathIcon Data="{StaticResource Icon.Console}" Width="40" Height="40" Foreground="{DynamicResource FgA40Brush}" IsVisible="{Binding !HasArt}" />
+                  <Border Classes="chip accent" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Background="{DynamicResource BgACCBrush}">
                     <Border.IsVisible>
                       <MultiBinding Converter="{x:Static BoolConverters.And}">
                         <Binding Path="IsLastUsed" />
@@ -449,7 +449,7 @@
                   <StackPanel VerticalAlignment="Bottom" Margin="20,0,20,10" Spacing="1" IsVisible="{Binding HasGame}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Ellipse Classes="dot good pulse" VerticalAlignment="Center" IsVisible="{Binding IsPlayingNow}" />
-                      <TextBlock Classes="label" Text="{Binding GameLabel}" Foreground="#CCFFFFFF" />
+                      <TextBlock Classes="label" Text="{Binding GameLabel}" Foreground="{DynamicResource FgACCBrush}" />
                     </StackPanel>
                     <TextBlock Text="{Binding GameName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                   </StackPanel>

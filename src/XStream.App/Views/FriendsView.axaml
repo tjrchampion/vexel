@@ -106,7 +106,7 @@
         <Grid ColumnDefinitions="Auto,*">
           <Border Width="72" Height="72" CornerRadius="10" ClipToBounds="True" Background="{StaticResource Surface3}">
             <Panel>
-              <PathIcon Data="{StaticResource Icon.Gamepad}" Width="26" Height="26" Foreground="#55FFFFFF" IsVisible="{Binding !HasArt}" />
+              <PathIcon Data="{StaticResource Icon.Gamepad}" Width="26" Height="26" Foreground="{DynamicResource FgA55Brush}" IsVisible="{Binding !HasArt}" />
               <Image Source="{Binding Art}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
             </Panel>
           </Border>
@@ -135,10 +135,10 @@
         <Grid Classes="body" ColumnDefinitions="Auto,*,Auto">
           <Border Width="112" Height="63" CornerRadius="8" ClipToBounds="True" Background="{StaticResource Surface3}">
             <Panel>
-              <PathIcon Data="{StaticResource Icon.Trophy}" Width="22" Height="22" Foreground="#55FFFFFF" IsVisible="{Binding !HasIcon}" />
+              <PathIcon Data="{StaticResource Icon.Trophy}" Width="22" Height="22" Foreground="{DynamicResource FgA55Brush}" IsVisible="{Binding !HasIcon}" />
               <Image Source="{Binding Icon}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
               <Border Background="#99000000" IsVisible="{Binding !Unlocked}">
-                <PathIcon Data="{StaticResource Icon.Lock}" Width="16" Height="16" Foreground="#CCFFFFFF" />
+                <PathIcon Data="{StaticResource Icon.Lock}" Width="16" Height="16" Foreground="{DynamicResource FgACCBrush}" />
               </Border>
             </Panel>
           </Border>

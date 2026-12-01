@@ -29,6 +29,38 @@ public partial class CouchView : UserControl
         AddHandler(TextInputEvent, OnTextInput, RoutingStrategies.Tunnel);
         Rows.AddHandler(ContextRequestedEvent, OnContextRequested, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+        Services.Theme.Changed += ApplyBackground;
+        ApplyBackground();
+    }
+
+    /// <summary>Game art or a moving background, as chosen.</summary>
+    private void ApplyBackground()
+    {
+        bool moving = Services.Theme.CouchBackground != "art";
+        Ambient.IsVisible = moving;
+        if (moving) Ambient.Kind = Services.Theme.CouchBackground;
+        BackA.IsVisible = BackB.IsVisible = !moving;
+        // The shade that keeps text readable over game art is lighter over the (already dark) moving ones.
+        ShadeV.Opacity = moving ? 0.3 : 1;
+        ShadeH.Opacity = moving ? 0.5 : 1;
+        if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_AMBIENT_T") is { } t && double.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, out double secs))
+            Ambient.FixedTime = secs; // a still of one moment, for screenshots
+        UpdatePause();
+    }
+
+    /// <summary>The moving background rests while nobody's looking: Vexel behind something, or a stream playing.</summary>
+    private void UpdatePause() =>
+        Ambient.Paused = TopLevel.GetTopLevel(this) is Window { IsActive: false } || _vm?.IsStreaming == true;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (TopLevel.GetTopLevel(this) is Window w)
+        {
+            w.Activated += (_, _) => UpdatePause();
+            w.Deactivated += (_, _) => UpdatePause();
+        }
+        UpdatePause();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -46,6 +78,7 @@ public partial class CouchView : UserControl
             _vm.RowJumpRequested += JumpRow;
             _vm.Home.JumpBackIn.CollectionChanged += OnJumpBackInChanged;
             _vm.Home.Rows.CollectionChanged += OnJumpBackInChanged; // signed out there's no "Jump back in": the first row
+            _vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CouchViewModel.IsStreaming)) UpdatePause(); };
         }
     }
 

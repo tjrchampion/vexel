@@ -37,7 +37,7 @@ public partial class HomeView : UserControl
                         if (ring.Classes.Contains("ring"))
                         {
                             ring.BorderBrush = (Avalonia.Media.IBrush?)this.FindResource("Accent");
-                            ring.BoxShadow = Avalonia.Media.BoxShadows.Parse("0 0 24 4 #B33DDC97");
+                            ring.BoxShadow = Avalonia.Media.BoxShadows.Parse($"0 0 24 4 #B3{XStream.App.Services.Theme.AccentColor.R:X2}{XStream.App.Services.Theme.AccentColor.G:X2}{XStream.App.Services.Theme.AccentColor.B:X2}");
                         }
                 }
             }, System.TimeSpan.FromSeconds(4.5));

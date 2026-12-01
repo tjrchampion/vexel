@@ -8,10 +8,10 @@
   <UserControl.Styles>
     <Style Selector="Border.card.expired"><Setter Property="BorderBrush" Value="#59F5B841" /></Style>
   </UserControl.Styles>
-  <Border Classes="card" Padding="22,20" BorderBrush="#333DDC97" Classes.expired="{Binding IsExpired}">
+  <Border Classes="card" Padding="22,20" BorderBrush="{StaticResource AccentLine}" Classes.expired="{Binding IsExpired}">
     <Border.Background>
       <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#1A3DDC97" Offset="0" /><GradientStop Color="#00161A20" Offset="0.6" />
+        <GradientStop Color="{DynamicResource AccentTintSoft}" Offset="0" /><GradientStop Color="{DynamicResource SurfaceA00}" Offset="0.6" />
       </LinearGradientBrush>
     </Border.Background>
     <Grid ColumnDefinitions="Auto,*,Auto">

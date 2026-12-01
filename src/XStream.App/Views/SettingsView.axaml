@@ -24,6 +24,10 @@
     <Style Selector="Button.tab.on /template/ ContentPresenter#PART_ContentPresenter, Button.tab.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="Foreground" Value="{StaticResource Accent}" />
     </Style>
+    <!-- Theme swatches: the one in use gets a ring -->
+    <Style Selector="Button.swatch"><Setter Property="BorderBrush" Value="Transparent" /></Style>
+    <Style Selector="Button.swatch.on"><Setter Property="BorderBrush" Value="{StaticResource Text}" /></Style>
+    <Style Selector="Button.swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="{StaticResource Muted}" /></Style>
   </UserControl.Styles>
 
   <ScrollViewer>
@@ -439,6 +443,67 @@
       </StackPanel>
 
       <StackPanel Spacing="22" IsVisible="{Binding IsLauncher}">
+      <!-- Appearance: the theme -->
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <StackPanel>
+            <TextBlock Classes="h2" Text="Theme" />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Vexel's colour and background, everywhere: buttons, highlights, couch mode and quick settings. Changes straight away." />
+          </StackPanel>
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock FontWeight="SemiBold" Text="Colour" />
+              <TextBlock Grid.Column="1" Classes="caption" Text="{Binding ThemeAccentName}" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding ThemeAccents}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ChoiceItem">
+                  <Button Classes="swatch" Classes.on="{Binding IsOn}" Margin="0,0,10,10" Padding="4" CornerRadius="99" Background="Transparent"
+                          BorderThickness="2" ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
+                          Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).SetThemeAccentCommand}" CommandParameter="{Binding Value}">
+                    <Ellipse Width="30" Height="30" Fill="{Binding Swatch}" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <StackPanel Spacing="8">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Couch mode background" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="The game you're on, or a moving background in the theme's colours. It rests while you play." />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding CouchBackgrounds}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ChoiceItem">
+                  <Button Classes="swatch" Classes.on="{Binding IsOn}" Margin="0,0,8,0" Padding="8,9" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" BorderThickness="2" Background="{StaticResource Surface2}" AutomationProperties.Name="{Binding Label}"
+                          Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).SetCouchBackgroundCommand}" CommandParameter="{Binding Value}">
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <StackPanel Spacing="8">
+            <TextBlock FontWeight="SemiBold" Text="Background" />
+            <ItemsControl ItemsSource="{Binding ThemeBackgrounds}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ChoiceItem">
+                  <Button Classes="swatch" Classes.on="{Binding IsOn}" Margin="0,0,10,0" Padding="12,10" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Left" BorderThickness="2" Background="{Binding Swatch}" AutomationProperties.Name="{Binding Label}"
+                          Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).SetThemeBackgroundCommand}" CommandParameter="{Binding Value}">
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" Foreground="{Binding TextBrush}" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <!-- Launcher -->
       <Border Classes="card">
         <StackPanel>
@@ -472,6 +537,8 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding StartWithComputer}" />
           </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding ShowXboxHomeHint}" Margin="0,4"
+                     Text="So the Xbox app doesn't open first at sign-in: Windows Settings › Gaming › Full screen experience › Choose home app › None. Windows' list of home apps isn't open to apps like Vexel, so this is the way round it (or use Vexel instead of the desktop, below)." />
           <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsDeckGameMode}" Margin="0,4"
                      Text="In a Steam Deck's Game Mode, Steam always starts first. Add Vexel to Steam (below) to open it in one press." />
           <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding CanReplaceDesktop}">
@@ -482,6 +549,28 @@
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReplaceDesktop}" />
           </Grid>
           <TextBlock Classes="caption" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Text="{Binding StartupStatus}" IsVisible="{Binding HasStartupStatus}" />
+          <Separator />
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Startup animation and sound" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="The Vexel logo and its sound when Vexel opens. A press of any button skips it." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding BootIntro}" />
+          </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding CanOverlay}">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Quick settings over a game: keep the game in front" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Quick settings opens over the game in its own see-through window (nothing goes into the game, so anti-cheat isn't involved). Off: it takes the front while it's open, so the game ignores your controller, then hands it back. On: the game never loses the front (for games that pause or minimise), but it also sees your presses while the menu's open." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding OverlayKeepsGameInFront}" />
+          </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding HasHandheldButton}">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Armoury Crate button opens Vexel's menu" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="The Armoury Crate and Command Center buttons open Vexel's quick settings instead, and Vexel sends Armoury Crate away if it opens too. Off: they work as usual. The Xbox button and both sticks pressed in always open it." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding HandheldButtonMenu}" />
+          </Grid>
           <Separator />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <StackPanel>

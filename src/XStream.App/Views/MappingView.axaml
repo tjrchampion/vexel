@@ -38,7 +38,7 @@
       <Setter Property="CornerRadius" Value="14" /><Setter Property="BorderThickness" Value="3" /><Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
-    <Style Selector="Button.game:pointerover Border.ring, Button.game:focus Border.ring"><Setter Property="BorderBrush" Value="#803DDC97" /></Style>
+    <Style Selector="Button.game:pointerover Border.ring, Button.game:focus Border.ring"><Setter Property="BorderBrush" Value="{StaticResource AccentLineStrong}" /></Style>
     <Style Selector="Button.game.selected Border.ring"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Style>
 
     <!-- Controller buttons -->
@@ -138,14 +138,14 @@
       <Setter Property="Margin" Value="0,-12,-16,0" /><Setter Property="Padding" Value="6,1" /><Setter Property="CornerRadius" Value="8" />
       <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="IsHitTestVisible" Value="False" />
     </Style>
-    <Style Selector="Button.slot Border.badge > TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="Foreground" Value="#0C0E12" /></Style>
+    <Style Selector="Button.slot Border.badge > TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="Foreground" Value="{StaticResource OnAccent}" /></Style>
     <Style Selector="Button.slot Border.badge.off"><Setter Property="Background" Value="{StaticResource Muted}" /></Style>
     <Style Selector="Button.slot Border.badge.keytag"><Setter Property="Margin" Value="0" /></Style>
     <Style Selector="Button.slot Border.mode">
       <Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="VerticalAlignment" Value="Bottom" />
       <Setter Property="Margin" Value="0,0,-8,-7" /><Setter Property="Width" Value="19" /><Setter Property="Height" Value="19" />
       <Setter Property="CornerRadius" Value="99" /><Setter Property="Background" Value="#F5B841" />
-      <Setter Property="BorderBrush" Value="#0C0E12" /><Setter Property="BorderThickness" Value="2" /><Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="BorderBrush" Value="{StaticResource Bg}" /><Setter Property="BorderThickness" Value="2" /><Setter Property="IsHitTestVisible" Value="False" />
     </Style>
     <Style Selector="Button.slot Border.mode.toggle"><Setter Property="Background" Value="#7DB7FF" /></Style>
     <Style Selector="Button.slot Border.mode > TextBlock">
@@ -207,28 +207,28 @@
                   <Border CornerRadius="14" ClipToBounds="True">
                     <Panel>
                       <Border Background="{StaticResource Surface2}" />
-                      <PathIcon Data="{StaticResource Icon.Gamepad}" Width="38" Height="38" Foreground="#55FFFFFF"
+                      <PathIcon Data="{StaticResource Icon.Gamepad}" Width="38" Height="38" Foreground="{DynamicResource FgA55Brush}"
                                 IsVisible="{Binding !HasArt}" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,18" />
                       <Image Source="{Binding Art}" Stretch="UniformToFill" />
                       <Border>
                         <Border.Background>
                           <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                            <GradientStop Color="#00000000" Offset="0.35" /><GradientStop Color="#EE101318" Offset="1" />
+                            <GradientStop Color="#00000000" Offset="0.35" /><GradientStop Color="{DynamicResource BgAEE}" Offset="1" />
                           </LinearGradientBrush>
                         </Border.Background>
                       </Border>
                     </Panel>
                   </Border>
                   <StackPanel Orientation="Horizontal" Spacing="6" Margin="10" HorizontalAlignment="Left" VerticalAlignment="Top">
-                    <Border Classes="chip accent" Background="#E60C0E12" IsVisible="{Binding IsPlayingNow}">
+                    <Border Classes="chip accent" Background="{DynamicResource BgAE6Brush}" IsVisible="{Binding IsPlayingNow}">
                       <StackPanel Orientation="Horizontal" Spacing="5">
                         <Ellipse Classes="dot good pulse" VerticalAlignment="Center" />
                         <TextBlock Text="Playing now" />
                       </StackPanel>
                     </Border>
-                    <Border Classes="chip accent" Background="#E60C0E12" IsVisible="{Binding HasLayout}"><TextBlock Text="Own layout" /></Border>
-                    <Border Classes="chip accent" Background="#E60C0E12" IsVisible="{Binding ShowSettingsChip}"><TextBlock Text="Own settings" /></Border>
-                    <Border Classes="chip" Background="#E60C0E12" IsVisible="{Binding IsCloud}"><TextBlock Text="Cloud" /></Border>
+                    <Border Classes="chip accent" Background="{DynamicResource BgAE6Brush}" IsVisible="{Binding HasLayout}"><TextBlock Text="Own layout" /></Border>
+                    <Border Classes="chip accent" Background="{DynamicResource BgAE6Brush}" IsVisible="{Binding ShowSettingsChip}"><TextBlock Text="Own settings" /></Border>
+                    <Border Classes="chip" Background="{DynamicResource BgAE6Brush}" IsVisible="{Binding IsCloud}"><TextBlock Text="Cloud" /></Border>
                   </StackPanel>
                   <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                              VerticalAlignment="Bottom" Margin="12,0,12,10" />

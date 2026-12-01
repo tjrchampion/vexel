@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="XStream.App.Views.BootIntroView"
+             Focusable="True" Background="{StaticResource Bg}">
+  <!-- The startup animation: the Vexel logo drawn in parts (tile, play mark, two waves) so each can arrive in turn,
+       in time with BootSound. Any key, click or controller button skips it. Driven frame by frame in the code-behind. -->
+  <Panel>
+    <!-- A soft green glow behind the logo as it lands -->
+    <Ellipse Name="Glow" Width="560" Height="560" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"
+             Margin="0,0,0,60" IsHitTestVisible="False">
+      <Ellipse.Fill>
+        <RadialGradientBrush>
+          <GradientStop Offset="0" Color="{DynamicResource AccentGlowColor}" />
+          <GradientStop Offset="0.55" Color="{DynamicResource AccentTintSoft}" />
+          <GradientStop Offset="1" Color="{DynamicResource AccentClear}" />
+        </RadialGradientBrush>
+      </Ellipse.Fill>
+    </Ellipse>
+
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="26" Margin="0,0,0,60">
+      <!-- The logo, on the icon's own 256 grid -->
+      <Viewbox Name="Logo" Width="200" Height="200" RenderTransformOrigin="0.5,0.5">
+        <Canvas Width="256" Height="256">
+          <Border Name="Tile" Canvas.Left="25" Canvas.Top="25" Width="206" Height="206" CornerRadius="50" RenderTransformOrigin="0.5,0.5" Opacity="0">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#7DEBB9" />
+                <GradientStop Offset="0.55" Color="#3BCB93" />
+                <GradientStop Offset="1" Color="#22A988" />
+              </LinearGradientBrush>
+            </Border.Background>
+          </Border>
+          <!-- Sheen sweeping across the tile once -->
+          <Border Canvas.Left="25" Canvas.Top="25" Width="206" Height="206" CornerRadius="50" ClipToBounds="True" IsHitTestVisible="False">
+            <Rectangle Name="Sheen" Width="70" Height="320" Opacity="0" HorizontalAlignment="Left" VerticalAlignment="Center">
+              <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+                  <GradientStop Offset="0" Color="#00FFFFFF" />
+                  <GradientStop Offset="0.5" Color="#55FFFFFF" />
+                  <GradientStop Offset="1" Color="#00FFFFFF" />
+                </LinearGradientBrush>
+              </Rectangle.Fill>
+            </Rectangle>
+          </Border>
+          <Path Name="Play" Data="M 79,104 L 79,152 L 131,128 Z" Fill="#06130D" Stroke="#06130D" StrokeThickness="9"
+                StrokeLineCap="Round" StrokeJoin="Round" Opacity="0" RenderTransformOrigin="105,128" />
+          <Path Name="Wave1" Data="M 162,90 A 84,84 0 0 1 162,166" Stroke="#06130D" StrokeThickness="10.5" StrokeLineCap="Round"
+                Opacity="0" />
+          <Path Name="Wave2" Data="M 176,77 A 106,106 0 0 1 176,179" Stroke="#06130D" StrokeThickness="10.5" StrokeLineCap="Round"
+                Opacity="0" />
+        </Canvas>
+      </Viewbox>
+      <TextBlock Name="Word" Text="Vexel" FontSize="44" FontWeight="Bold" LetterSpacing="1" HorizontalAlignment="Center"
+                 Foreground="{StaticResource Text}" Opacity="0" />
+    </StackPanel>
+  </Panel>
+</UserControl>

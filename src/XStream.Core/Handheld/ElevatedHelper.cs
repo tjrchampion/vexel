@@ -7,7 +7,7 @@ namespace XStream.Core.Handheld;
 /// Windows: power limits that need admin rights (Legion Go's Lenovo firmware, RyzenAdj) go to a copy of Vexel started
 /// once with Windows' admin prompt ("--power-helper"). Vexel opens a pipe with a random name and the helper connects to
 /// it (an admin process can open a pipe its own user made), so nothing else can talk to it. The helper takes only
-/// fixed commands ("lenovo 15", "ryzenadj 15", and for the gaming boost "service-stop WSearch" for a fixed few services),
+/// fixed commands ("lenovo 15", "ryzenadj 15", "lenovo-mode 2", "lenovo-fan 1", and for the gaming boost "service-stop WSearch" for a fixed few services),
 /// finds RyzenAdj itself, and exits when Vexel does.
 /// </summary>
 public static class ElevatedHelper
@@ -96,6 +96,15 @@ public static class ElevatedHelper
             if (!Boost.GameBoost.Services.Any(s => s.Name == parts[1])) return "not a service Vexel pauses";
             var r = RunTool("sc.exe", [parts[0] == "service-stop" ? "stop" : "start", parts[1]]);
             return r is null || r.Contains("1062") || r.Contains("1056") ? null : r; // already stopped / already running
+        }
+        // Legion Go: Lenovo's own modes (1 quiet, 2 balanced, 3 performance) and the fan at full speed (1) or not (0).
+        if (parts.Length == 2 && parts[0] is "lenovo-mode" or "lenovo-fan" && int.TryParse(parts[1], out int n))
+        {
+            string call = parts[0] == "lenovo-mode"
+                ? n is >= 1 and <= 3 ? $"$g = Get-CimInstance -Namespace root/WMI -ClassName LENOVO_GAMEZONE_DATA; Invoke-CimMethod -InputObject $g -MethodName SetSmartFanMode -Arguments @{{Data={n}}} | Out-Null" : ""
+                : n is 0 or 1 ? $"$f = Get-CimInstance -Namespace root/WMI -ClassName LENOVO_FAN_METHOD; Invoke-CimMethod -InputObject $f -MethodName Fan_Set_FullSpeed -Arguments @{{Status={n}}} | Out-Null" : "";
+            if (call.Length == 0) return "bad command";
+            return RunTool("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; " + call]);
         }
         if (parts.Length != 2 || !int.TryParse(parts[1], out int watts) || watts is < 3 or > 60) return "bad command";
         switch (parts[0])

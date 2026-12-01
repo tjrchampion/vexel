@@ -56,6 +56,8 @@ public partial class App : Application
         {
             _xbox = new XboxService();
             var settings = new SettingsStore();
+            Theme.Apply(settings.Current.ThemeAccent, settings.Current.ThemeBackground); // before any window is drawn
+            Theme.SetCouchBackground(Environment.GetEnvironmentVariable("XSTREAM_DEMO_AMBIENT") ?? settings.Current.CouchBackground);
             var launcher = new StreamLauncher();
             var vm = new MainViewModel(_xbox, settings, launcher);
             var window = new MainWindow { DataContext = vm };
@@ -110,6 +112,10 @@ public partial class App : Application
             // Quick settings (brightness, power limit per game): the Xbox button, both sticks in, or a ROG Ally's own buttons
             // open it, from behind a game too (Vexel comes forward over it). While a game is in front, the rest of the
             // controller is the game's: Vexel ignores it.
+            // The ROG Ally's controller mode on Auto: a gamepad while Vexel is in front (its menus need one) or a game plays.
+            vm.Power.VexelInFront = () => window.IsActive;
+            window.Activated += (_, _) => _ = vm.Power.UpdateController();
+            window.Deactivated += (_, _) => _ = vm.Power.UpdateController();
             vm.Power.Start();
             vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.AskStartup)) _pad.FocusDefaultSoon(); };
             // First run on a handheld: offer to start with it (after the window's up; never in demos and screenshots).
@@ -118,13 +124,63 @@ public partial class App : Application
             else if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_STARTUP") == "1") DispatcherTimer.RunOnce(() => vm.AskStartup = true, TimeSpan.FromSeconds(2));
             // A gaming boost left over from a crash is put back (couch mode does this itself before boosting again).
             if (!vm.Couch.IsOn) _ = XStream.Core.Boost.GameBoost.RestoreLeftoverAsync(StreamLauncher.Trace);
-            vm.QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuickMenuViewModel.IsOpen)) _pad.FocusDefaultSoon(); };
-            _pad.Background = () => !window.IsActive && vm.Power.Active?.Local is not null && !vm.QuickMenu.IsOpen;
+            vm.QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(QuickMenuViewModel.IsOpen) or nameof(QuickMenuViewModel.Tab)) _pad.FocusDefaultSoon(); };
+            // The startup animation: the logo and its sound (not in demos and screenshots, unless asked for).
+            var intro = window.FindControl<BootIntroView>("Intro")!;
+            bool demo = Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(k => k.StartsWith("XSTREAM_DEMO_", StringComparison.Ordinal));
+            if (settings.Current.BootIntro && (!demo || Environment.GetEnvironmentVariable("XSTREAM_DEMO_INTRO") is not null))
+            {
+                intro.IsVisible = true; // covers the window from its first frame
+                window.Opened += (_, _) =>
+                {
+                    if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_INTRO") is { } at && double.TryParse(at, System.Globalization.CultureInfo.InvariantCulture, out double secs))
+                        intro.Frame(secs); // a still of one moment, for screenshots
+                    else intro.Run(sound: true);
+                };
+                intro.Finished += _pad.FocusDefaultSoon;
+            }
+            _pad.Background = () =>
+            {
+                // During the animation the controller only skips it.
+                if (intro.IsVisible) { if (GamepadNavigator.Latest is { } st && st.Buttons != default) intro.Skip(); return true; }
+                return !window.IsActive && vm.Power.Active?.Local is not null && !vm.QuickMenu.IsOpen;
+            };
+            OverlayWindow? overlay = null; // quick settings over a game (below)
+            _pad.HandheldButtonsOn = () => settings.Current.HandheldButtonMenu;
+            _pad.HandheldButton += () => XStream.Core.Handheld.HandheldButtons.SendMakerAppAway(() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                // Back on top of Armoury Crate: the overlay over a game, or Vexel's window.
+                if (vm.QuickMenu.InOverlay && overlay is not null)
+                {
+                    if (settings.Current.OverlayKeepsGameInFront) WindowFront.MakeOverlay(overlay, noActivate: true);
+                    else WindowFront.Bring(overlay);
+                }
+                else WindowFront.Bring(window);
+            }));
+            // Over a game running on this computer, quick settings opens in an overlay of its own (a see-through,
+            // always-on-top window: nothing goes into the game, so anti-cheat isn't involved) instead of bringing
+            // Vexel's window over the game, which knocked full-screen games out of full screen.
             _pad.QuickMenu += () =>
             {
-                if (vm.QuickMenu.IsOpen && window.IsActive) { vm.QuickMenu.Close(); return; }
+                if (vm.QuickMenu.IsOpen) { vm.QuickMenu.Close(); return; }
+                if (OverlayWindow.Supported && !window.IsActive && vm.Power.Active?.Local is not null)
+                {
+                    overlay ??= new OverlayWindow { DataContext = vm.QuickMenu };
+                    vm.QuickMenu.InOverlay = true;
+                    vm.QuickMenu.Open();
+                    overlay.ShowOverGame(window, settings.Current.OverlayKeepsGameInFront);
+                    _pad.Target = overlay;
+                    return;
+                }
                 if (!window.IsActive || !window.IsVisible) WindowFront.Bring(window);
                 vm.QuickMenu.Open();
+            };
+            vm.QuickMenu.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(QuickMenuViewModel.IsOpen) || vm.QuickMenu.IsOpen || !vm.QuickMenu.InOverlay) return;
+                overlay?.HideOverGame(giveBack: true);
+                vm.QuickMenu.InOverlay = false;
+                _pad.Target = window;
             };
             vm.QuickMenu.ReturnToGame = game =>
             {
@@ -132,6 +188,7 @@ public partial class App : Application
                 // Where Vexel can't hand the front to the game (Linux), it steps aside instead.
                 if (!WindowFront.Game(game.Local.ProcessId, game.Local.Program)) window.WindowState = WindowState.Minimized;
             };
+            vm.QuickMenu.StepAside = () => window.WindowState = WindowState.Minimized;
             vm.QuickMenu.SwitchTo = r =>
             {
                 if (WindowFront.Game(r.ProcessId, r.Program)) return;
@@ -377,6 +434,7 @@ public partial class App : Application
             desktop.Exit += (_, _) =>
             {
                 vm.Couch.EndBoostNow();
+                vm.Power.LeavingVexel();
                 // Instead of the Windows desktop: quitting opens the desktop, never a black screen.
                 if (XStream.Core.Native.StartupApp.RunningAsShell(desktop.Args ?? [])) XStream.Core.Native.StartupApp.OpenDesktop();
                 launcher.Stop(); launcher.DropStandby(); _pad.Dispose(); _xbox.Dispose(); vm.AccountsService.Dispose();
@@ -576,9 +634,25 @@ public partial class App : Application
                 // XSTREAM_DEMO_ADDAPP=1 (testing): open "Add an app" over Home (the real apps on this computer).
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_ADDAPP") == "1") vm.AddApp.Open();
                 // XSTREAM_DEMO_QUICK=1 (testing): open the quick menu (XSTREAM_HANDHELD="ROG Ally X" pretends to be one).
-                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_QUICK") == "1") DispatcherTimer.RunOnce(vm.QuickMenu.Open, TimeSpan.FromSeconds(3));
+                // XSTREAM_DEMO_PLAYING=title (testing): pretend that game is being streamed, so its profile shows.
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_PLAYING") is { Length: > 0 } playing)
+                    DispatcherTimer.RunOnce(() => vm.Power.SetStream("stream:" + playing, playing), TimeSpan.FromSeconds(2.5));
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_QUICK") == "1") DispatcherTimer.RunOnce(() =>
+                {
+                    vm.QuickMenu.Open();
+                    if (int.TryParse(Environment.GetEnvironmentVariable("XSTREAM_DEMO_TAB"), out int tab)) vm.QuickMenu.Tab = tab; // and that tab
+                }, TimeSpan.FromSeconds(3));
                 // XSTREAM_DEMO_SHOT=file.png (testing): save the window as it looks after a few seconds (XSTREAM_DEMO_SHOT_DELAY), then quit.
                 // XSTREAM_DEMO_SCROLL=pixels (testing): scroll the page down that far first (e.g. to Mapping's DualSense card).
+                // XSTREAM_DEMO_OVERLAY=1 (testing): quick settings in its overlay window, as over a game (the shot is of it).
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_OVERLAY") == "1") DispatcherTimer.RunOnce(() =>
+                {
+                    overlay ??= new OverlayWindow { DataContext = vm.QuickMenu };
+                    vm.QuickMenu.InOverlay = true;
+                    vm.QuickMenu.Open();
+                    overlay.ShowOverGame(window, keepGameInFront: false);
+                    _pad.Target = overlay;
+                }, TimeSpan.FromSeconds(3));
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SHOT") is { Length: > 0 } shot)
                     DispatcherTimer.RunOnce(() =>
                     {
@@ -588,10 +662,11 @@ public partial class App : Application
                                 sv.Offset = new Vector(sv.Offset.X, Math.Min(down, sv.Extent.Height - sv.Viewport.Height));
                             window.UpdateLayout();
                         }
-                        double k = window.RenderScaling;
+                        Window target = vm.QuickMenu.InOverlay && overlay is not null ? overlay : window;
+                        double k = target.RenderScaling;
                         using var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(
-                            new PixelSize((int)(window.Bounds.Width * k), (int)(window.Bounds.Height * k)), new Vector(96 * k, 96 * k));
-                        rtb.Render(window);
+                            new PixelSize((int)(target.Bounds.Width * k), (int)(target.Bounds.Height * k)), new Vector(96 * k, 96 * k));
+                        rtb.Render(target);
                         rtb.Save(shot);
                         desktop.Shutdown();
                     }, TimeSpan.FromSeconds(double.TryParse(Environment.GetEnvironmentVariable("XSTREAM_DEMO_SHOT_DELAY"), out var delay) ? delay : 8));

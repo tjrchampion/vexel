@@ -2,13 +2,32 @@ using System.Text.Json;
 
 namespace XStream.Core.Handheld;
 
-/// <summary>Power limit and brightness for a game, or for when no game is on. Only what you changed is set.</summary>
+/// <summary>
+/// Everything the quick menu sets, for a game or for when no game is on: power limit, brightness, performance mode
+/// (0 Quiet, 1 Balanced, 2 Performance), fan at full speed, volume, resolution ("1920x1080"), refresh rate, CPU boost
+/// the lights ("#RRGGBB" or "off") and the controller mode. Only what you changed is set; the rest follows the default.
+/// </summary>
 public sealed record PowerProfile
 {
     public string? Title { get; init; }
     public int? Power { get; init; }
     public int? Brightness { get; init; }
-    public bool IsEmpty => Power is null && Brightness is null;
+    public int? Mode { get; init; }
+    public bool? FanMax { get; init; }
+    public int? Volume { get; init; }
+    public string? Resolution { get; init; }
+    public int? RefreshRate { get; init; }
+    public bool? CpuBoost { get; init; }
+    public string? Lights { get; init; }
+    /// <summary>The ROG Ally's controller mode: "gamepad", "desktop" or "auto".</summary>
+    public string? Controller { get; init; }
+    /// <summary>AMD (Windows): Fluid Motion Frames, Radeon Super Resolution, and the frame rate limit (0: none).</summary>
+    public bool? FrameGeneration { get; init; }
+    public bool? SuperResolution { get; init; }
+    public int? FrameLimit { get; init; }
+    public bool IsEmpty => Power is null && Brightness is null && Mode is null && FanMax is null && Volume is null
+        && Resolution is null && RefreshRate is null && CpuBoost is null && Lights is null && Controller is null
+        && FrameGeneration is null && SuperResolution is null && FrameLimit is null;
 }
 
 /// <summary>
@@ -39,21 +58,47 @@ public sealed class PowerProfiles
     {
         var d = Default;
         if (For(game) is not { } g) return d;
-        return new PowerProfile { Title = g.Title, Power = g.Power ?? d.Power, Brightness = g.Brightness ?? d.Brightness };
+        return new PowerProfile
+        {
+            Title = g.Title, Power = g.Power ?? d.Power, Brightness = g.Brightness ?? d.Brightness,
+            Mode = g.Mode ?? d.Mode, FanMax = g.FanMax ?? d.FanMax, Volume = g.Volume ?? d.Volume,
+            Resolution = g.Resolution ?? d.Resolution, RefreshRate = g.RefreshRate ?? d.RefreshRate,
+            CpuBoost = g.CpuBoost ?? d.CpuBoost, Lights = g.Lights ?? d.Lights, Controller = g.Controller ?? d.Controller,
+            FrameGeneration = g.FrameGeneration ?? d.FrameGeneration, SuperResolution = g.SuperResolution ?? d.SuperResolution,
+            FrameLimit = g.FrameLimit ?? d.FrameLimit,
+        };
     }
 
     /// <summary>Saves a change: to the game's profile while one is on (null: the default).</summary>
-    public void Save(string? game, string? title, int? power = null, int? brightness = null)
+    /// <summary>Saves any change (the newer settings: volume, display, CPU boost, lights) to the game's profile, or the default.</summary>
+    public void Change(string? game, string? title, Func<PowerProfile, PowerProfile> change)
     {
-        if (game is null)
-        {
-            var d = Default;
-            _saved.Default = d with { Power = power ?? d.Power, Brightness = brightness ?? d.Brightness };
-        }
+        if (game is null) _saved.Default = change(Default);
         else
         {
-            var g = For(game) ?? new PowerProfile();
-            _saved.Games[game] = g with { Title = title ?? g.Title, Power = power ?? g.Power, Brightness = brightness ?? g.Brightness };
+            var g = change(For(game) ?? new PowerProfile());
+            _saved.Games[game] = g with { Title = title ?? g.Title };
+        }
+        Write();
+    }
+
+    /// <param name="forgetPower">Clear the saved power limit (a maker's mode that sets its own was picked).</param>
+    /// <param name="forgetMode">Clear the saved mode (the power limit was moved, which leaves a maker's mode).</param>
+    public void Save(string? game, string? title, int? power = null, int? brightness = null, int? mode = null, bool? fanMax = null,
+        bool forgetPower = false, bool forgetMode = false)
+    {
+        PowerProfile Change(PowerProfile p) => p with
+        {
+            Power = forgetPower ? null : power ?? p.Power,
+            Brightness = brightness ?? p.Brightness,
+            Mode = forgetMode ? null : mode ?? p.Mode,
+            FanMax = fanMax ?? p.FanMax,
+        };
+        if (game is null) _saved.Default = Change(Default);
+        else
+        {
+            var g = Change(For(game) ?? new PowerProfile());
+            _saved.Games[game] = g with { Title = title ?? g.Title };
         }
         Write();
     }

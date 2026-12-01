@@ -11,14 +11,14 @@
       <Setter Property="Height" Value="6" /><Setter Property="MinHeight" Value="6" /><Setter Property="CornerRadius" Value="3" />
       <Setter Property="Background" Value="#2EFFFFFF" />
       <Setter Property="Foreground" Value="{StaticResource Accent}" />
-      <Setter Property="Effect"><DropShadowEffect Color="#3DDC97" BlurRadius="14" OffsetX="0" OffsetY="0" Opacity="0.55" /></Setter>
+      <Setter Property="Effect"><DropShadowEffect Color="{DynamicResource AccentColor}" BlurRadius="14" OffsetX="0" OffsetY="0" Opacity="0.55" /></Setter>
     </Style>
     <Style Selector="ProgressBar.loader /template/ Border#PART_Indicator">
       <Setter Property="CornerRadius" Value="3" />
     </Style>
-    <Style Selector="TextBlock.phase"><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="#73FFFFFF" />
+    <Style Selector="TextBlock.phase"><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{DynamicResource FgA73Brush}" />
       <Setter Property="Transitions"><Transitions><BrushTransition Property="Foreground" Duration="0:0:0.4" /></Transitions></Setter></Style>
-    <Style Selector="TextBlock.phase.on"><Setter Property="Foreground" Value="#F2FFFFFF" /></Style>
+    <Style Selector="TextBlock.phase.on"><Setter Property="Foreground" Value="{DynamicResource FgAF2Brush}" /></Style>
 
     <!-- Slow-moving glow for when there's no game art yet -->
     <Style Selector="Ellipse.glow">
@@ -36,7 +36,7 @@
     <Panel IsVisible="{Binding !#Slides.HasArt}">
       <Ellipse Classes="glow" Width="1100" Height="900" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-200,-300,0,0">
         <Ellipse.Fill>
-          <RadialGradientBrush><GradientStop Color="#593DDC97" Offset="0" /><GradientStop Color="#003DDC97" Offset="1" /></RadialGradientBrush>
+          <RadialGradientBrush><GradientStop Color="{DynamicResource AccentGlowColor}" Offset="0" /><GradientStop Color="{DynamicResource AccentClear}" Offset="1" /></RadialGradientBrush>
         </Ellipse.Fill>
         <Ellipse.RenderTransform><TranslateTransform /></Ellipse.RenderTransform>
       </Ellipse>
@@ -55,19 +55,19 @@
     <Border IsHitTestVisible="False">
       <Border.Background>
         <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-          <GradientStop Color="#990C0E12" Offset="0" />
-          <GradientStop Color="#000C0E12" Offset="0.28" />
-          <GradientStop Color="#400C0E12" Offset="0.45" />
-          <GradientStop Color="#D90C0E12" Offset="0.72" />
-          <GradientStop Color="#F70C0E12" Offset="1" />
+          <GradientStop Color="{DynamicResource BgA99}" Offset="0" />
+          <GradientStop Color="{DynamicResource BgA00}" Offset="0.28" />
+          <GradientStop Color="{DynamicResource BgA40}" Offset="0.45" />
+          <GradientStop Color="{DynamicResource BgAD9}" Offset="0.72" />
+          <GradientStop Color="{DynamicResource BgAF7}" Offset="1" />
         </LinearGradientBrush>
       </Border.Background>
     </Border>
     <Border IsHitTestVisible="False">
       <Border.Background>
         <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-          <GradientStop Color="#B30C0E12" Offset="0" />
-          <GradientStop Color="#000C0E12" Offset="0.6" />
+          <GradientStop Color="{DynamicResource BgAB3}" Offset="0" />
+          <GradientStop Color="{DynamicResource BgA00}" Offset="0.6" />
         </LinearGradientBrush>
       </Border.Background>
     </Border>
@@ -88,16 +88,16 @@
       <StackPanel Grid.Row="2" Spacing="0" MaxWidth="1400">
         <!-- Game caption -->
         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,18" IsVisible="{Binding #Slides.CurrentName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-          <TextBlock Classes="label" Text="FROM YOUR LIBRARY" Foreground="#B3FFFFFF" VerticalAlignment="Center" />
-          <TextBlock Text="·" Foreground="#80FFFFFF" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding #Slides.CurrentName}" FontSize="14" Foreground="#E6FFFFFF" VerticalAlignment="Center" />
+          <TextBlock Classes="label" Text="FROM YOUR LIBRARY" Foreground="{DynamicResource FgAB3Brush}" VerticalAlignment="Center" />
+          <TextBlock Text="·" Foreground="{DynamicResource FgA80Brush}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding #Slides.CurrentName}" FontSize="14" Foreground="{DynamicResource FgAE6Brush}" VerticalAlignment="Center" />
         </StackPanel>
 
-        <TextBlock Text="{Binding TargetLabel}" FontSize="18" Foreground="#CCFFFFFF" />
+        <TextBlock Text="{Binding TargetLabel}" FontSize="18" Foreground="{DynamicResource FgACCBrush}" />
         <TextBlock Text="{Binding ConsoleName}" FontSize="52" FontWeight="Bold" LetterSpacing="-1" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,10,0,0" IsVisible="{Binding !StartFailed}">
           <Ellipse Classes="dot good pulse" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding LoaderText}" FontSize="16" Foreground="#E6FFFFFF" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding LoaderText}" FontSize="16" Foreground="{DynamicResource FgAE6Brush}" VerticalAlignment="Center" />
         </StackPanel>
 
         <!-- Progress: one bar that fills through waking, connecting and starting the stream -->
@@ -116,7 +116,7 @@
           <StackPanel Spacing="8">
             <TextBlock Text="Can't reach your friend directly. Send them this reply code" FontSize="16" FontWeight="SemiBold" />
             <TextBlock Text="On their stream they open the menu, choose Play together, then Paste reply code. It's already copied for you, and Vexel keeps trying meanwhile."
-                       FontSize="14" Foreground="#E6FFFFFF" TextWrapping="Wrap" />
+                       FontSize="14" Foreground="{DynamicResource FgAE6Brush}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ReplyCode}" FontFamily="Menlo, Consolas, monospace" FontSize="15" TextWrapping="Wrap" />
             <Button Classes="ghost" Background="#40000000" Content="Copy reply code" Command="{Binding CopyReplyCodeCommand}" HorizontalAlignment="Left" />
           </StackPanel>
@@ -127,7 +127,7 @@
                 CornerRadius="10" Padding="14,10" Margin="0,22,0,0" HorizontalAlignment="Left" MaxWidth="900">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <PathIcon Data="{StaticResource Icon.Alert}" Width="16" Height="16" Foreground="{StaticResource Warn}" />
-            <TextBlock Text="{Binding GameProblem}" FontSize="14" Foreground="#F2FFFFFF" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding GameProblem}" FontSize="14" Foreground="{DynamicResource FgAF2Brush}" VerticalAlignment="Center" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
 
@@ -136,7 +136,7 @@
                 CornerRadius="10" Padding="14,10" Margin="0,22,0,0" HorizontalAlignment="Left">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <PathIcon Data="{StaticResource Icon.Gamepad}" Width="16" Height="16" Foreground="{StaticResource Warn}" />
-            <TextBlock Text="No controller connected. Connect one before the game starts." FontSize="14" Foreground="#F2FFFFFF" VerticalAlignment="Center" />
+            <TextBlock Text="No controller connected. Connect one before the game starts." FontSize="14" Foreground="{DynamicResource FgAF2Brush}" VerticalAlignment="Center" />
           </StackPanel>
         </Border>
 
@@ -149,7 +149,7 @@
               <DataTemplate x:DataType="x:String">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <PathIcon Data="{StaticResource Icon.Wifi}" Width="15" Height="15" Foreground="{StaticResource Warn}" />
-                  <TextBlock Text="{Binding}" FontSize="14" Foreground="#F2FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding}" FontSize="14" Foreground="{DynamicResource FgAF2Brush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 </StackPanel>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -164,7 +164,7 @@
               <PathIcon Data="{StaticResource Icon.Alert}" Width="18" Height="18" Foreground="{StaticResource Bad}" VerticalAlignment="Top" Margin="0,2,12,0" />
               <StackPanel Grid.Column="1" Spacing="4">
                 <TextBlock Text="Couldn't start the stream" FontSize="16" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Error}" FontSize="14" Foreground="#E6FFFFFF" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Error}" FontSize="14" Foreground="{DynamicResource FgAE6Brush}" TextWrapping="Wrap" />
               </StackPanel>
             </Grid>
           </Border>
@@ -187,8 +187,8 @@
 
         <Grid ColumnDefinitions="*,Auto" Margin="0,30,0,0" IsVisible="{Binding !StartFailed}">
           <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <PathIcon Data="{StaticResource Icon.Gamepad}" Width="16" Height="16" Foreground="#99FFFFFF" />
-            <c:HintText Hint="{Binding Tip}" FontSize="14" Foreground="#B3FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <PathIcon Data="{StaticResource Icon.Gamepad}" Width="16" Height="16" Foreground="{DynamicResource FgA99Brush}" />
+            <c:HintText Hint="{Binding Tip}" FontSize="14" Foreground="{DynamicResource FgAB3Brush}" TextWrapping="Wrap" VerticalAlignment="Center" />
           </StackPanel>
           <Button Grid.Column="1" Classes="ghost" Command="{Binding StopCommand}" IsEnabled="{Binding !IsStopping}"
                   Background="#40000000" Padding="18,11" Margin="24,0,0,0">

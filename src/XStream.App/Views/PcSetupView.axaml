@@ -46,7 +46,7 @@
     </Border>
 
     <!-- Pairing: the PIN to type into Sunshine's web page -->
-    <Border Classes="card" IsVisible="{Binding IsPairing}" BorderBrush="#803DDC97" Padding="26">
+    <Border Classes="card" IsVisible="{Binding IsPairing}" BorderBrush="{StaticResource AccentLineStrong}" Padding="26">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Spacing="2" VerticalAlignment="Center" Margin="0,0,30,0">
           <TextBlock Classes="label" Text="PIN" />

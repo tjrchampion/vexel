@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:XStream.App.Views"
+        xmlns:vm="using:XStream.App.ViewModels"
+        x:Class="XStream.App.Views.OverlayWindow"
+        x:DataType="vm:QuickMenuViewModel"
+        Title="Vexel quick settings"
+        SystemDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
+        Topmost="True" ShowInTaskbar="False" CanResize="False" ShowActivated="False">
+  <!-- Quick settings over a game: a borderless, see-through window of Vexel's own, always on top. Nothing is put into
+       the game (no hooks, no injected code), so anti-cheat has nothing to object to: the same way Windows' Game Bar
+       and Handheld Companion show theirs. -->
+  <v:QuickMenuView />
+</Window>

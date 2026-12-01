@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
              xmlns:app="using:XStream.App"
+             xmlns:c="using:XStream.App.Controls"
              xmlns:home="using:XStream.App.ViewModels.Home"
              xmlns:boost="using:XStream.Core.Boost"
              x:Class="XStream.App.Views.CouchView"
@@ -42,7 +43,7 @@
       <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
       <Setter Property="ClipToBounds" Value="False" />
     </Style>
-    <Style Selector="Button.ctile:pointerover Border.ring"><Setter Property="BorderThickness" Value="3" /><Setter Property="BorderBrush" Value="#59FFFFFF" /></Style>
+    <Style Selector="Button.ctile:pointerover Border.ring"><Setter Property="BorderThickness" Value="3" /><Setter Property="BorderBrush" Value="{DynamicResource FgA59Brush}" /></Style>
     <Style Selector="Button.ctile:focus-visible"><Setter Property="RenderTransform" Value="scale(1.09)" /><Setter Property="ZIndex" Value="1" /></Style>
     <Style Selector="Button.ctile Border.ccard">
       <Setter Property="CornerRadius" Value="20" /><Setter Property="ClipToBounds" Value="True" /><Setter Property="Background" Value="{StaticResource Surface}" />
@@ -52,9 +53,9 @@
     </Style>
     <Style Selector="Button.ctile:focus-visible Border.ring">
       <Setter Property="BorderThickness" Value="6" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-      <Setter Property="BoxShadow" Value="0 0 40 4 #803DDC97" />
+      <Setter Property="BoxShadow" Value="{DynamicResource AccentGlowBig}" />
     </Style>
-    <Style Selector="Button.ctile:focus-visible TextBlock.name"><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.ctile:focus-visible TextBlock.name"><Setter Property="Foreground" Value="{StaticResource Text}" /></Style>
 
     <!-- Panel buttons (menu, options, "Exit couch mode?") -->
     <Style Selector="Button.cbig">
@@ -115,7 +116,7 @@
     <Style Selector="Button.ckey /template/ Border#FocusRing"><Setter Property="IsVisible" Value="False" /></Style>
     <!-- Where a game is: Xbox, Cloud, PC, PlayStation -->
     <Style Selector="Border.csource">
-      <Setter Property="CornerRadius" Value="99" /><Setter Property="Padding" Value="14,6" /><Setter Property="Background" Value="#D90C0E12" />
+      <Setter Property="CornerRadius" Value="99" /><Setter Property="Padding" Value="14,6" /><Setter Property="Background" Value="{DynamicResource BgAD9Brush}" />
       <Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="VerticalAlignment" Value="Top" /><Setter Property="Margin" Value="18" />
     </Style>
     <Style Selector="Border.csource TextBlock"><Setter Property="FontSize" Value="20" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
@@ -134,12 +135,12 @@
         <Panel Width="368" Height="207">
           <Border Classes="ccard">
             <Panel>
-              <PathIcon Data="{Binding SourceIcon, Converter={x:Static app:Conv.Icon}}" Width="56" Height="56" Foreground="#40FFFFFF" Margin="0,0,0,40" IsVisible="{Binding !HasArt}" />
+              <PathIcon Data="{Binding SourceIcon, Converter={x:Static app:Conv.Icon}}" Width="56" Height="56" Foreground="{DynamicResource FgA40Brush}" Margin="0,0,0,40" IsVisible="{Binding !HasArt}" />
               <Image Source="{Binding Art}" Stretch="UniformToFill" />
               <Border>
                 <Border.Background>
                   <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                    <GradientStop Color="#00000000" Offset="0.4" /><GradientStop Color="#E6101318" Offset="1" />
+                    <GradientStop Color="#00000000" Offset="0.4" /><GradientStop Color="{DynamicResource BgAE6}" Offset="1" />
                   </LinearGradientBrush>
                 </Border.Background>
               </Border>
@@ -164,20 +165,22 @@
       <!-- Backdrop: the focused tile's art fills the screen behind everything, crossfading as you move (two layers take
            turns), under a shade that keeps the text readable. Set from CouchView.axaml.cs. -->
       <Panel IsHitTestVisible="False" ClipToBounds="True">
+        <!-- Or a moving background (Settings › Launcher › Theme), in the theme's colours -->
+        <c:AnimatedBackdrop Name="Ambient" IsVisible="False" />
         <Image Name="BackA" Classes="backdrop" RenderOptions.BitmapInterpolationMode="HighQuality" />
         <Image Name="BackB" Classes="backdrop" RenderOptions.BitmapInterpolationMode="HighQuality" />
-        <Border>
+        <Border Name="ShadeV">
           <Border.Background>
             <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-              <GradientStop Color="#B30C0E12" Offset="0" /><GradientStop Color="#800C0E12" Offset="0.35" />
-              <GradientStop Color="#D90C0E12" Offset="0.75" /><GradientStop Color="#F20C0E12" Offset="1" />
+              <GradientStop Color="{DynamicResource BgAB3}" Offset="0" /><GradientStop Color="{DynamicResource BgA80}" Offset="0.35" />
+              <GradientStop Color="{DynamicResource BgAD9}" Offset="0.75" /><GradientStop Color="{DynamicResource BgAF2}" Offset="1" />
             </LinearGradientBrush>
           </Border.Background>
         </Border>
-        <Border>
+        <Border Name="ShadeH">
           <Border.Background>
             <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-              <GradientStop Color="#990C0E12" Offset="0" /><GradientStop Color="#000C0E12" Offset="0.6" />
+              <GradientStop Color="{DynamicResource BgA99}" Offset="0" /><GradientStop Color="{DynamicResource BgA00}" Offset="0.6" />
             </LinearGradientBrush>
           </Border.Background>
         </Border>
@@ -255,7 +258,7 @@
               <TextBlock Text="{Binding SpotSource}" FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource Accent}" />
             </StackPanel>
             <TextBlock Classes="spot-title" Text="{Binding SpotTitle}" FontWeight="Bold" LetterSpacing="-1" TextTrimming="CharacterEllipsis" MaxWidth="1500" HorizontalAlignment="Left" />
-            <TextBlock Text="{Binding SpotLine}" FontSize="28" Foreground="#D9FFFFFF" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding SpotLine}" FontSize="28" Foreground="{DynamicResource FgAD9Brush}" TextTrimming="CharacterEllipsis" />
             <Button Classes="cplay" Focusable="False" HorizontalAlignment="Left" Margin="0,14,0,0" Command="{Binding PlaySpotCommand}" IsVisible="{Binding ShowSpotPlay}">
               <StackPanel Orientation="Horizontal" Spacing="14">
                 <Border Width="44" Height="44" CornerRadius="22" Background="#26000000">
@@ -315,7 +318,7 @@
                                   <GradientStop Color="#141821" Offset="1" />
                                 </LinearGradientBrush>
                               </Panel.Background>
-                              <PathIcon Data="{StaticResource Icon.Cloud}" Width="52" Height="52" Foreground="#40FFFFFF" Margin="0,0,0,90" IsVisible="{Binding !HasPoster}" />
+                              <PathIcon Data="{StaticResource Icon.Cloud}" Width="52" Height="52" Foreground="{DynamicResource FgA40Brush}" Margin="0,0,0,90" IsVisible="{Binding !HasPoster}" />
                               <TextBlock Classes="name" Text="{Binding Name}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="3"
                                          TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" Margin="20,0,20,20" IsVisible="{Binding !HasPoster}" />
                               <Image Source="{Binding Poster}" Stretch="UniformToFill" />
@@ -346,7 +349,7 @@
                           <Panel>
                             <Panel.Background>
                               <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                                <GradientStop Color="#2A3DDC97" Offset="0" />
+                                <GradientStop Color="{DynamicResource AccentTint}" Offset="0" />
                                 <GradientStop Color="#0F1E9E8F" Offset="1" />
                               </LinearGradientBrush>
                             </Panel.Background>
@@ -355,15 +358,15 @@
                               <Border.Background>
                                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
                                   <GradientStop Color="#00000000" Offset="0.15" />
-                                  <GradientStop Color="#F00C0E12" Offset="1" />
+                                  <GradientStop Color="{DynamicResource BgAF0}" Offset="1" />
                                 </LinearGradientBrush>
                               </Border.Background>
                             </Border>
-                            <PathIcon Data="{StaticResource Icon.Console}" Width="72" Height="72" Foreground="#40FFFFFF" Margin="0,0,0,70" IsVisible="{Binding !HasArt}" />
-                            <Border Classes="chip accent" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="18" Padding="14,6" Background="#CC0C0E12" IsVisible="{Binding IsStreaming}">
+                            <PathIcon Data="{StaticResource Icon.Console}" Width="72" Height="72" Foreground="{DynamicResource FgA40Brush}" Margin="0,0,0,70" IsVisible="{Binding !HasArt}" />
+                            <Border Classes="chip accent" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="18" Padding="14,6" Background="{DynamicResource BgACCBrush}" IsVisible="{Binding IsStreaming}">
                               <TextBlock Text="Streaming" FontSize="20" />
                             </Border>
-                            <TextBlock Text="{Binding TypeLabel}" FontSize="20" FontWeight="SemiBold" Foreground="#B3FFFFFF" LetterSpacing="0.5"
+                            <TextBlock Text="{Binding TypeLabel}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource FgAB3Brush}" LetterSpacing="0.5"
                                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="26,22,0,0" />
                             <StackPanel VerticalAlignment="Bottom" Margin="26,0,26,22" Spacing="6">
                               <TextBlock Classes="name" Text="{Binding Name}" FontSize="36" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
@@ -428,7 +431,7 @@
         <Border Background="#C0000000" PointerPressed="OnBackdropPressed" />
 
         <!-- Search: an on-screen keyboard on the left, what matches on the right -->
-        <Border IsVisible="{Binding SearchOpen}" Background="#F70C0E12" Padding="96,64,96,40">
+        <Border IsVisible="{Binding SearchOpen}" Background="{DynamicResource BgAF7Brush}" Padding="96,64,96,40">
           <DockPanel>
             <Border DockPanel.Dock="Top" CornerRadius="20" Background="{StaticResource Surface2}" Padding="30,20" Margin="0,0,0,36">
               <StackPanel Orientation="Horizontal" Spacing="20">
@@ -486,7 +489,7 @@
                           <Panel Width="170" Height="255">
                             <Border Classes="ccard">
                               <Panel>
-                                <PathIcon Data="{StaticResource Icon.Cloud}" Width="44" Height="44" Foreground="#40FFFFFF" Margin="0,0,0,70" IsVisible="{Binding !HasPoster}" />
+                                <PathIcon Data="{StaticResource Icon.Cloud}" Width="44" Height="44" Foreground="{DynamicResource FgA40Brush}" Margin="0,0,0,70" IsVisible="{Binding !HasPoster}" />
                                 <TextBlock Classes="name" Text="{Binding Name}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="3"
                                            VerticalAlignment="Bottom" Margin="16,0,16,16" IsVisible="{Binding !HasPoster}" />
                                 <Image Source="{Binding Poster}" Stretch="UniformToFill" />

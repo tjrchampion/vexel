@@ -24,7 +24,7 @@ public sealed class StickPlot : Control
     /// <summary>A controller is connected (the dots are drawn).</summary>
     public bool Live { get => GetValue(LiveProperty); set => SetValue(LiveProperty, value); }
 
-    internal static readonly Color AccentColor = Color.Parse("#3DDC97");
+    internal static Color AccentColor => XStream.App.Services.Theme.AccentColor;
 
     public override void Render(DrawingContext ctx)
     {
@@ -34,7 +34,7 @@ public sealed class StickPlot : Control
         var c = new Point(b.Width / 2, b.Height / 2);
         var s = Shape;
         ctx.DrawEllipse(new SolidColorBrush(Color.Parse("#12161B")), new Pen(new SolidColorBrush(Color.Parse("#3A434F")), 1.5), c, r, r);
-        var dash = new Pen(new SolidColorBrush(Color.Parse("#5D6672")), 1, new DashStyle([3, 3], 0));
+        var dash = new Pen(new SolidColorBrush(XStream.App.Services.Theme.FaintColor), 1, new DashStyle([3, 3], 0));
         ctx.DrawLine(dash, new Point(c.X - r, c.Y), new Point(c.X + r, c.Y));
         ctx.DrawLine(dash, new Point(c.X, c.Y - r), new Point(c.X, c.Y + r));
         // Deadzone: nothing happens inside it.
@@ -46,8 +46,8 @@ public sealed class StickPlot : Control
         var (ox, oy) = s.Apply(rx, ry);
         var raw = new Point(c.X + rx * r, c.Y - ry * r);
         var outp = new Point(c.X + ox * r, c.Y - oy * r);
-        ctx.DrawEllipse(new SolidColorBrush(Color.Parse("#8E98A5")), null, raw, 6, 6);
-        ctx.DrawEllipse(new SolidColorBrush(AccentColor), new Pen(new SolidColorBrush(Color.Parse("#0C0E12")), 2), outp, 7, 7);
+        ctx.DrawEllipse(new SolidColorBrush(XStream.App.Services.Theme.MutedColor), null, raw, 6, 6);
+        ctx.DrawEllipse(new SolidColorBrush(AccentColor), new Pen(new SolidColorBrush(XStream.App.Services.Theme.BgColor), 2), outp, 7, 7);
     }
 }
 
@@ -77,7 +77,7 @@ public sealed class CurveGraph : Control
         if (w < 20 || h < 20) return;
         Point P(double x, double y) => new(pad + x * w, pad + (1 - y) * h);
         ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#12161B")), new Pen(new SolidColorBrush(Color.Parse("#3A434F")), 1.5), new Rect(pad, pad, w, h), 8, 8);
-        ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#5D6672")), 1, new DashStyle([3, 3], 0)), P(0, 0), P(1, 1));
+        ctx.DrawLine(new Pen(new SolidColorBrush(XStream.App.Services.Theme.FaintColor), 1, new DashStyle([3, 3], 0)), P(0, 0), P(1, 1));
         var s = Shape;
         if (s.Inner > 0) ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(50, 0xE5, 0x48, 0x4D)), null, new Rect(P(0, 1), P(s.Inner, 0)));
         var line = new StreamGeometry();
@@ -97,6 +97,6 @@ public sealed class CurveGraph : Control
         ctx.DrawGeometry(null, new Pen(new SolidColorBrush(StickPlot.AccentColor), 2.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), line);
         if (!Live) return;
         float mag = (float)Math.Min(1, Math.Sqrt(RawX * RawX + RawY * RawY));
-        ctx.DrawEllipse(new SolidColorBrush(StickPlot.AccentColor), new Pen(new SolidColorBrush(Color.Parse("#0C0E12")), 2), P(mag, s.Response(mag)), 6, 6);
+        ctx.DrawEllipse(new SolidColorBrush(StickPlot.AccentColor), new Pen(new SolidColorBrush(XStream.App.Services.Theme.BgColor), 2), P(mag, s.Response(mag)), 6, 6);
     }
 }

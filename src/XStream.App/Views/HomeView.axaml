@@ -46,7 +46,7 @@
     <Style Selector="Border.ring">
       <Setter Property="CornerRadius" Value="14" /><Setter Property="BorderThickness" Value="3" /><Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="IsHitTestVisible" Value="False" />
-      <Setter Property="BoxShadow" Value="0 0 0 0 #003DDC97" />
+      <Setter Property="BoxShadow" Value="{DynamicResource AccentGlowNone}" />
       <Setter Property="Transitions"><Transitions>
         <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
         <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.18" />
@@ -54,7 +54,7 @@
     </Style>
     <!-- Focused or under the pointer: the green ring, with a soft green glow around it. -->
     <Style Selector="Button.hometile:pointerover Border.ring, Button.hometile:focus Border.ring">
-      <Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="BoxShadow" Value="0 0 24 4 #B33DDC97" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="BoxShadow" Value="{DynamicResource AccentGlow}" />
     </Style>
     <Style Selector="TextBlock.tile-name"><Setter Property="Transitions"><Transitions><BrushTransition Property="Foreground" Duration="0:0:0.12" /></Transitions></Setter></Style>
     <Style Selector="Button.hometile:pointerover TextBlock.tile-name, Button.hometile:focus TextBlock.tile-name"><Setter Property="Foreground" Value="{StaticResource Accent}" /></Style>
@@ -74,7 +74,7 @@
 
     <!-- Where a game comes from: a small badge on the art -->
     <Style Selector="Border.source">
-      <Setter Property="CornerRadius" Value="99" /><Setter Property="Padding" Value="8,4" /><Setter Property="Background" Value="#D90C0E12" />
+      <Setter Property="CornerRadius" Value="99" /><Setter Property="Padding" Value="8,4" /><Setter Property="Background" Value="{DynamicResource BgAD9Brush}" />
       <Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="VerticalAlignment" Value="Top" /><Setter Property="Margin" Value="10" />
     </Style>
     <Style Selector="Border.source TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="LetterSpacing" Value="0.6" /></Style>
@@ -89,8 +89,8 @@
     <Style Selector="Image.hero-art"><Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.35" /></Transitions></Setter></Style>
     <Style Selector="Button.round">
       <Setter Property="Width" Value="44" /><Setter Property="Height" Value="44" /><Setter Property="CornerRadius" Value="22" />
-      <Setter Property="Padding" Value="0" /><Setter Property="Background" Value="#990C0E12" />
-      <Setter Property="BorderBrush" Value="#40FFFFFF" /><Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="0" /><Setter Property="Background" Value="{DynamicResource BgA99Brush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource FgA40Brush}" /><Setter Property="BorderThickness" Value="1" />
       <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.dot">
@@ -103,10 +103,10 @@
 
     <!-- Source filter chips -->
     <Style Selector="Button.chip-filter">
-      <Setter Property="Padding" Value="14,7" /><Setter Property="CornerRadius" Value="99" /><Setter Property="Background" Value="#B30C0E12" />
-      <Setter Property="BorderBrush" Value="#33FFFFFF" /><Setter Property="BorderThickness" Value="1" /><Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="14,7" /><Setter Property="CornerRadius" Value="99" /><Setter Property="Background" Value="{DynamicResource BgAB3Brush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource FgA33Brush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="FontSize" Value="13" />
     </Style>
-    <Style Selector="Button.chip-filter.on"><Setter Property="Foreground" Value="#0C0E12" /></Style>
+    <Style Selector="Button.chip-filter.on"><Setter Property="Foreground" Value="{StaticResource OnAccent}" /></Style>
     <Style Selector="Button.chip-filter.on /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
     </Style>
@@ -122,7 +122,7 @@
       <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style Selector="Button.device:pointerover Border.ring, Button.device:focus Border.ring">
-      <Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="BoxShadow" Value="0 0 24 4 #B33DDC97" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="BoxShadow" Value="{DynamicResource AccentGlow}" />
     </Style>
   </UserControl.Styles>
 
@@ -152,7 +152,7 @@
                   <Border IsHitTestVisible="False">
                     <Border.Background>
                       <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                        <GradientStop Color="#660C0E12" Offset="0" /><GradientStop Color="#000C0E12" Offset="0.35" />
+                        <GradientStop Color="{DynamicResource BgA66}" Offset="0" /><GradientStop Color="{DynamicResource BgA00}" Offset="0.35" />
                       </LinearGradientBrush>
                     </Border.Background>
                   </Border>
@@ -212,21 +212,21 @@
           </StackPanel>
         </Panel>
         <Panel Height="540" IsVisible="{Binding HasHero}" PointerEntered="OnHeroEnter" PointerExited="OnHeroLeave">
-          <Panel.Background><SolidColorBrush Color="#0C0E12" /></Panel.Background>
+          <Panel.Background><SolidColorBrush Color="{DynamicResource BgAFF}" /></Panel.Background>
           <Image Classes="hero-art" Source="{Binding HeroArt}" Stretch="UniformToFill"
                  Opacity="{Binding HasHeroArt, Converter={x:Static vm:HomeIcons.BoolToOpacity}}" />
           <Border IsHitTestVisible="False">
             <Border.Background>
               <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                <GradientStop Color="#E60C0E12" Offset="0" /><GradientStop Color="#800C0E12" Offset="0.4" /><GradientStop Color="#000C0E12" Offset="0.75" />
+                <GradientStop Color="{DynamicResource BgAE6}" Offset="0" /><GradientStop Color="{DynamicResource BgA80}" Offset="0.4" /><GradientStop Color="{DynamicResource BgA00}" Offset="0.75" />
               </LinearGradientBrush>
             </Border.Background>
           </Border>
           <Border IsHitTestVisible="False">
             <Border.Background>
               <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                <GradientStop Color="#B30C0E12" Offset="0" /><GradientStop Color="#000C0E12" Offset="0.25" />
-                <GradientStop Color="#000C0E12" Offset="0.6" /><GradientStop Color="#FF0C0E12" Offset="1" />
+                <GradientStop Color="{DynamicResource BgAB3}" Offset="0" /><GradientStop Color="{DynamicResource BgA00}" Offset="0.25" />
+                <GradientStop Color="{DynamicResource BgA00}" Offset="0.6" /><GradientStop Color="{DynamicResource BgAFF}" Offset="1" />
               </LinearGradientBrush>
             </Border.Background>
           </Border>
@@ -241,7 +241,7 @@
                   <TextBlock Text="{Binding Hero.SourceLabel, FallbackValue=''}" />
                 </StackPanel>
               </Border>
-              <TextBlock Text="{Binding Hero.SubText, FallbackValue=''}" Foreground="#CCFFFFFF" FontSize="13" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Hero.SubText, FallbackValue=''}" Foreground="{DynamicResource FgACCBrush}" FontSize="13" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock Text="{Binding Hero.Title, FallbackValue=''}" FontSize="50" FontWeight="Bold" LetterSpacing="-1" TextWrapping="Wrap" MaxLines="2" />
             <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,12,0,0">
@@ -287,12 +287,12 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
-            <TextBox Text="{Binding Search}" Watermark="Search your games" Width="260" Background="#CC0C0E12" IsVisible="{Binding HasGames}">
+            <TextBox Text="{Binding Search}" Watermark="Search your games" Width="260" Background="{DynamicResource BgACCBrush}" IsVisible="{Binding HasGames}">
               <TextBox.InnerLeftContent>
                 <PathIcon Data="{StaticResource Icon.Search}" Width="16" Height="16" Margin="12,0,0,0" Foreground="{StaticResource Muted}" />
               </TextBox.InnerLeftContent>
             </TextBox>
-            <Button Classes="ghost" Command="{Binding OpenDevicesCommand}" Background="#CC0C0E12" ToolTip.Tip="Set up consoles, PCs and PlayStations">
+            <Button Classes="ghost" Command="{Binding OpenDevicesCommand}" Background="{DynamicResource BgACCBrush}" ToolTip.Tip="Set up consoles, PCs and PlayStations">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Devices}" />
                 <TextBlock Text="Devices" />
@@ -304,7 +304,7 @@
 
       <StackPanel Margin="36,8,36,40" Spacing="34">
         <!-- Streaming right now -->
-        <Border Classes="card" Padding="18,14" IsVisible="{Binding Stream.IsRunning}" BorderBrush="#553DDC97">
+        <Border Classes="card" Padding="18,14" IsVisible="{Binding Stream.IsRunning}" BorderBrush="{StaticResource AccentLine}">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <Ellipse Classes="dot good pulse" VerticalAlignment="Center" Margin="0,0,12,0" />
             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -366,7 +366,7 @@
                                   <TextBlock Classes="caption" Text="{Binding TypeLabel}" Foreground="{StaticResource Accent}" FontWeight="Bold" />
                                 </StackPanel>
                                 <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Classes="caption" Text="{Binding PowerLabel}" Foreground="#CCFFFFFF" />
+                                <TextBlock Classes="caption" Text="{Binding PowerLabel}" Foreground="{DynamicResource FgACCBrush}" />
                               </StackPanel>
                             </Panel>
                           </Border>

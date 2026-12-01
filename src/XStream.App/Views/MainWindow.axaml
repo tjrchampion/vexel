@@ -38,7 +38,7 @@
       <Setter Property="Background" Value="{StaticResource Surface3}" />
     </Style>
     <Style Selector="Button.account.on /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="BorderBrush" Value="#553DDC97" />
+      <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="BorderBrush" Value="{StaticResource AccentLine}" />
     </Style>
     <Style Selector="TextBlock.caption.warn"><Setter Property="Foreground" Value="{StaticResource Warn}" /></Style>
   </Window.Styles>
@@ -197,7 +197,7 @@
 
     <!-- "Add an app": Discord, Spotify or anything else on this computer, onto Home (B closes) -->
     <v:AddAppView DataContext="{Binding AddApp}" IsVisible="{Binding IsOpen}" />
-    <v:QuickMenuView DataContext="{Binding QuickMenu}" IsVisible="{Binding IsOpen}" />
+    <v:QuickMenuView DataContext="{Binding QuickMenu}" IsVisible="{Binding ShowInWindow}" />
     <!-- First run on a handheld: start with it? (asked once; Settings › Launcher changes it later) -->
     <Panel IsVisible="{Binding AskStartup}">
       <Border Background="#B3000000" />
@@ -233,5 +233,8 @@
         </Button>
       </StackPanel>
     </Grid>
+
+    <!-- The startup animation and sound, over everything for two seconds (Settings › Launcher turns it off) -->
+    <v:BootIntroView Name="Intro" IsVisible="False" />
   </Panel>
 </Window>

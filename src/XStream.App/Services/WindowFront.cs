@@ -57,6 +57,42 @@ public static class WindowFront
         return false;
     }
 
+    /// <summary>The window in front now (Windows), to give the front back to when the overlay closes.</summary>
+    public static IntPtr Foreground() => OperatingSystem.IsWindows() ? GetForegroundWindow() : IntPtr.Zero;
+
+    /// <summary>Gives the front back to a window (the game) after the overlay had it.</summary>
+    public static void Restore(IntPtr hwnd)
+    {
+        if (!OperatingSystem.IsWindows() || hwnd == IntPtr.Zero) return;
+        try { if (IsIconic(hwnd)) ShowWindow(hwnd, 9); SetForegroundWindow(hwnd); } catch { }
+    }
+
+    /// <summary>
+    /// Windows: makes the overlay a tool window (never in Alt+Tab or the taskbar), always on top, and, when the game
+    /// should keep the front, one that never takes it (WS_EX_NOACTIVATE).
+    /// </summary>
+    public static void MakeOverlay(Window window, bool noActivate)
+    {
+        if (!OperatingSystem.IsWindows() || window.TryGetPlatformHandle()?.Handle is not { } hwnd || hwnd == IntPtr.Zero) return;
+        const int GwlExStyle = -20;
+        const long ToolWindow = 0x80, TopMost = 0x8, NoActivate = 0x08000000, AppWindow = 0x40000;
+        long style = GetWindowLongPtrW(hwnd, GwlExStyle).ToInt64();
+        style = (style | ToolWindow | TopMost) & ~AppWindow;
+        style = noActivate ? style | NoActivate : style & ~NoActivate;
+        SetWindowLongPtrW(hwnd, GwlExStyle, new IntPtr(style));
+        SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x20); // HWND_TOPMOST; no size/move/activate; frame changed
+    }
+
+    /// <summary>Shows the overlay without taking the front from the game.</summary>
+    public static void ShowWithoutActivating(Window window)
+    {
+        if (OperatingSystem.IsWindows() && window.TryGetPlatformHandle()?.Handle is { } hwnd && hwnd != IntPtr.Zero)
+            ShowWindow(hwnd, 8); // SW_SHOWNA
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();

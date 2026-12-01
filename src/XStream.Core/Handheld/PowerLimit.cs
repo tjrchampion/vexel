@@ -14,8 +14,7 @@ public enum ControlState
 }
 
 /// <summary>
-/// A handheld's power limit (TDP), in watts, or one of a few named steps where watts can't be set (Windows' power
-/// mode). Lower saves battery and heat; higher runs games faster.
+/// A handheld's power limit (TDP), in watts. Lower saves battery and heat; higher runs games faster.
 /// </summary>
 public interface IPowerLimit
 {
@@ -52,9 +51,10 @@ public static class PowerLimits
             if (device.Maker == HandheldMaker.Asus) return new AsusAcpiLimit(device);
             if (device.Maker == HandheldMaker.Lenovo) return new HelperLimit(device, "lenovo", "Lenovo firmware");
             if (device.Cpu == CpuMaker.Amd && RyzenAdj.FindWindows() is not null) return new HelperLimit(device, "ryzenadj", "RyzenAdj");
-            return new WindowsPowerMode(device.Cpu == CpuMaker.Amd
-                ? "Watts need RyzenAdj: put ryzenadj.exe in " + RyzenAdj.ToolsFolder + " (Vexel doesn't include it: its driver is flagged by Windows Defender)."
-                : null);
+            // Others: Windows' power mode (Performance, above) does what it can; watts need RyzenAdj.
+            return new NoLimit(device.Cpu == CpuMaker.Amd
+                ? "Watts need RyzenAdj: put ryzenadj.exe in " + RyzenAdj.ToolsFolder + " (Vexel doesn't include it: its driver is flagged by Windows Defender). The performance mode above works without it."
+                : "This handheld's watts can't be set from Windows. The performance mode above works.");
         }
         if (OperatingSystem.IsLinux()) return SysfsLimit.Find(device) ?? (IPowerLimit?)RyzenAdjLinux.Find(device)
             ?? new NoLimit("This handheld's power limit isn't reachable here. Installing ryzenadj (AMD) lets Vexel set it.");
@@ -162,42 +162,6 @@ internal sealed class HelperLimit(HandheldDevice d, string kind, string method) 
         if (!ElevatedHelper.Running && await ElevatedHelper.StartAsync() is { } e) return e;
         return await ElevatedHelper.SendAsync($"{kind} {Math.Clamp(watts, Min, Max)}");
     }
-}
-
-/// <summary>
-/// Windows' own power mode (Best power efficiency / Balanced / Best performance), for handhelds whose watts Vexel can't
-/// set (Intel ones like the MSI Claw; AMD ones without RyzenAdj). No admin rights needed.
-/// </summary>
-internal sealed class WindowsPowerMode(string? hint) : IPowerLimit
-{
-    private static readonly Guid[] Modes =
-    [
-        new("961cc777-2547-4f9d-8174-7d86181b8a7a"), // best power efficiency
-        Guid.Empty,                                  // balanced
-        new("ded574b5-45a0-4f42-8737-46345c09c238"), // best performance
-    ];
-
-    public string Method => "Windows power mode";
-    public int Min => 0;
-    public int Max => 2;
-    public int Default => 1;
-    public IReadOnlyList<string>? StepNames { get; } = ["Battery saver", "Balanced", "Best performance"];
-    public ControlState State => ControlState.Ready;
-    public string? Hint => hint;
-    public Task<string?> SetUpAsync() => Task.FromResult<string?>(null);
-
-    public Task<string?> SetAsync(int value)
-    {
-        if (!OperatingSystem.IsWindows()) return Task.FromResult<string?>("Windows only");
-        try
-        {
-            uint r = PowerSetActiveOverlayScheme(Modes[Math.Clamp(value, 0, 2)]);
-            return Task.FromResult(r == 0 ? null : $"Windows refused the power mode (error {r})");
-        }
-        catch (EntryPointNotFoundException) { return Task.FromResult<string?>("This version of Windows has no power modes"); }
-    }
-
-    [DllImport("powrprof.dll")] private static extern uint PowerSetActiveOverlayScheme(Guid scheme);
 }
 
 /// <summary>
@@ -363,11 +327,14 @@ public static class LinuxPowerSetup
 
     public static string ScriptText(int gid) => $$"""
         #!/bin/sh
-        # Vexel: lets the signed-in user's group set the power limit and screen brightness (Vexel's quick menu).
+        # Vexel: lets the signed-in user's group set the power limit, performance mode, fan, CPU boost, lights and screen brightness (Vexel's quick menu).
         for f in /sys/class/hwmon/hwmon*/power1_cap /sys/class/hwmon/hwmon*/power2_cap \
                  /sys/class/firmware-attributes/*/attributes/ppt_*/current_value \
-                 /sys/devices/platform/asus-nb-wmi/ppt_* /sys/firmware/acpi/platform_profile \
-                 /sys/class/powercap/intel-rapl:0/constraint_*_power_limit_uw /sys/class/backlight/*/brightness; do
+                 /sys/devices/platform/asus-nb-wmi/ppt_* /sys/firmware/acpi/platform_profile /sys/class/hwmon/hwmon*/pwm1_enable \
+                 /sys/class/powercap/intel-rapl:0/constraint_*_power_limit_uw /sys/class/backlight/*/brightness \
+                 /sys/devices/system/cpu/cpufreq/boost /sys/devices/system/cpu/cpufreq/policy*/boost \
+                 /sys/class/leds/*rgb*/multi_intensity /sys/class/leds/*rgb*/brightness \
+                 /sys/class/leds/*joystick*/multi_intensity /sys/class/leds/*joystick*/brightness; do
             [ -e "$f" ] && chgrp {{gid}} "$f" && chmod g+w "$f"
         done
         exit 0

@@ -54,12 +54,12 @@ static class HandheldTests
         {
             Eq("--stapm-limit=12000 --slow-limit=12000 --fast-limit=12000", string.Join(' ', RyzenAdj.Args(12)));
         }),
-        ("Power limit text: watts, or Windows' power mode names", () =>
+        ("Power limit text in watts; Windows' power mode is the performance mode (any PC, no watts)", () =>
         {
-            var mode = new WindowsPowerMode(null);
-            Eq("Battery saver", mode.Describe(0));
-            Eq("Best performance", mode.Describe(2));
             Eq("15 W", new NoLimit("x").Describe(15));
+            var mode = new WindowsPowerMode();
+            True(mode.HasModes && !mode.CanMaxFan && !mode.ModeReplacesLimit, "modes, no fan");
+            Eq("Performance", XStream.Core.Handheld.Performance.ModeNames[2]);
         }),
         ("Profiles: a change while a game is on is saved to that game; the default fills the rest; reset forgets it", () =>
         {
@@ -182,6 +182,179 @@ static class HandheldTests
             var s = LinuxPowerSetup.ScriptText(1000);
             True(s.Contains("chgrp 1000") && s.Contains("chmod g+w"), "group write");
             True(s.Contains("power1_cap") && s.Contains("ppt_") && s.Contains("intel-rapl") && s.Contains("backlight"), "every kind of file");
+            True(s.Contains("platform_profile") && s.Contains("pwm1_enable"), "performance mode and fan");
+        }),
+        ("Performance: ASUS's thermal policy values, the full-speed fan curve and the driver's buffer", () =>
+        {
+            Eq(2u, AsusPerformance.PolicyFor[XStream.Core.Handheld.Performance.Quiet]);    // Silent
+            Eq(0u, AsusPerformance.PolicyFor[XStream.Core.Handheld.Performance.Balanced]); // Performance
+            Eq(1u, AsusPerformance.PolicyFor[XStream.Core.Handheld.Performance.Fast]);     // Turbo
+            var curve = AsusPerformance.FlatCurve(100);
+            Eq(16, curve.Length);
+            True(curve.Take(8).SequenceEqual(new byte[] { 30, 40, 50, 60, 70, 80, 90, 100 }), "temperatures rise");
+            True(curve.Skip(8).All(x => x == 100), "100% everywhere");
+            var b = Asus.Buffer(0x53564544, [.. BitConverter.GetBytes(AsusPerformance.ThermalPolicy), .. BitConverter.GetBytes(1u)]);
+            Eq(0x53564544u, BitConverter.ToUInt32(b, 0));
+            Eq(8u, BitConverter.ToUInt32(b, 4));
+            Eq(AsusPerformance.ThermalPolicy, BitConverter.ToUInt32(b, 8));
+            // Same layout as the power limits' buffer.
+            True(b.SequenceEqual(AsusAcpiLimit.Command(AsusPerformance.ThermalPolicy, 1)), "matches the power limit's");
+        }),
+        ("Performance: Linux's platform profile names, from what the machine offers", () =>
+        {
+            string[] asus = ["quiet", "balanced", "performance"];
+            string[] lenovo = ["low-power", "balanced", "balanced-performance", "performance", "custom"];
+            Eq("quiet", LinuxPerformance.KernelName(0, asus));
+            Eq("low-power", LinuxPerformance.KernelName(0, lenovo));
+            Eq("balanced", LinuxPerformance.KernelName(1, lenovo));
+            Eq("performance", LinuxPerformance.KernelName(2, lenovo));
+            Eq(null, LinuxPerformance.KernelName(0, ["balanced", "performance"]));
+        }),
+        ("Profiles: mode and fan are saved per game; a maker's mode and the power limit replace each other", () =>
+        {
+            var file = Path.Combine(Path.GetTempPath(), "vexel-profiles-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var p = new PowerProfiles(file);
+                p.Save(null, null, mode: 1);
+                p.Save("g", "Game", power: 20);
+                p.Save("g", "Game", fanMax: true);
+                Eq(1, p.Effective("g").Mode);       // the default's mode fills in
+                Eq(true, p.Effective("g").FanMax);
+                Eq(false, p.Effective(null).FanMax ?? false);
+                p.Save("g", "Game", mode: 2, forgetPower: true); // Lenovo: its own mode sets its own limits
+                Eq(null, p.For("g")!.Power);
+                Eq(2, p.For("g")!.Mode);
+                p.Save("g", "Game", power: 12, forgetMode: true); // moving the slider leaves the mode
+                Eq(null, p.For("g")!.Mode);
+                Eq(12, new PowerProfiles(file).For("g")!.Power); // kept on disk
+                Eq(true, new PowerProfiles(file).For("g")!.FanMax);
+            }
+            finally { File.Delete(file); }
+        }),
+        ("Handheld button: only Armoury Crate's windows are sent away", () =>
+        {
+            True(HandheldButtons.IsMakerApp("ArmouryCrateSE"), "Armoury Crate SE");
+            True(HandheldButtons.IsMakerApp("ArmouryCrate"), "Armoury Crate");
+            True(HandheldButtons.IsMakerApp("CommandCenter"), "Command Center");
+            True(!HandheldButtons.IsMakerApp("Vexel"), "not Vexel");
+            True(!HandheldButtons.IsMakerApp("steam"), "not Steam");
+        }),
+        ("Startup sound: 2.4 s of stereo, quiet at both ends, never clipping", () =>
+        {
+            var pcm = XStream.Core.Audio.BootSound.Render();
+            Eq((int)(XStream.Core.Audio.BootSound.Seconds * XStream.Core.Audio.BootSound.Rate) * 2, pcm.Length);
+            float peak = pcm.Max(Math.Abs);
+            True(peak is > 0.4f and < 0.5f, $"peak {peak}");
+            True(Math.Abs(pcm[^1]) < 0.01 && Math.Abs(pcm[^2]) < 0.01, "fades out");
+            True(pcm.Take(480).All(x => Math.Abs(x) < 0.05), "starts softly");
+            True(pcm.SequenceEqual(XStream.Core.Audio.BootSound.Render()), "the same every time");
+            var wav = XStream.Core.Audio.BootSound.Wav();
+            Eq("RIFF", System.Text.Encoding.ASCII.GetString(wav, 0, 4));
+            Eq(44 + pcm.Length * 2, wav.Length);
+        }),
+        ("Volume: wpctl's and pactl's answers", () =>
+        {
+            Eq(45, Volume.ParseWpctl("Volume: 0.45"));
+            Eq(100, Volume.ParseWpctl("Volume: 1.00 [MUTED]"));
+            Eq(null, Volume.ParseWpctl("nothing"));
+            Eq(45, Volume.ParsePactl("Volume: front-left: 29491 /  45% / -20.81 dB,   front-right: 29491 /  45% / -20.81 dB"));
+        }),
+        ("Display: xrandr's and kscreen-doctor's modes, and which sizes and rates are offered", () =>
+        {
+            var x = LinuxDisplay.ParseXrandr("""
+                Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384
+                eDP-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 309mm x 174mm
+                   1920x1080    120.00*+  60.00
+                   1280x720      60.00
+                HDMI-1 disconnected (normal left inverted right x axis y axis)
+                """, out var output);
+            Eq("eDP-1", output);
+            Eq(3, x.Count);
+            Eq(new DisplayMode(1920, 1080, 120), x.Single(m => m.Current).Mode);
+            var k = LinuxDisplay.ParseKscreen("Output: 1 eDP-1 enabled connected priority 1 Panel Modes: 1:1920x1200@60*! 2:1920x1200@120 3:1280x800@60 Geometry: 0,0 1920x1200", out var kout);
+            Eq("eDP-1", kout);
+            Eq(new DisplayMode(1920, 1200, 60), k.Single(m => m.Current).Mode);
+            DisplayMode[] modes = [new(1920, 1080, 120), new(1920, 1080, 60), new(1600, 900, 60), new(1280, 720, 60), new(1024, 768, 60), new(1280, 800, 60)];
+            var sizes = XStream.Core.Handheld.Display.Sizes(modes);
+            True(sizes.SequenceEqual(new[] { (1920, 1080), (1600, 900), (1280, 720) }), "same shape as the screen, biggest first");
+            True(XStream.Core.Handheld.Display.Sizes(modes, new DisplayMode(1280, 800, 60)).Contains((1280, 800)), "the one in use is offered");
+            True(XStream.Core.Handheld.Display.Rates(modes, 1920, 1080).SequenceEqual(new[] { 120, 60 }), "highest first");
+            Eq((1920, 1080), DisplayMode.ParseKey("1920x1080"));
+        }),
+        ("CPU boost: powercfg's AC and battery values", () =>
+        {
+            var text = """
+                Power Setting GUID: be337238-0d82-4146-a960-4f3749d470c7  (Processor performance boost mode)
+                  Possible Setting Index: 000
+                  Possible Setting Friendly Name: Disabled
+                Current AC Power Setting Index: 0x00000002
+                Current DC Power Setting Index: 0x00000000
+                """;
+            Eq((2, 0), XStream.Core.Handheld.CpuBoost.ParsePowercfg(text));
+            Eq(null, XStream.Core.Handheld.CpuBoost.ParsePowercfg("nothing"));
+        }),
+        ("Lights: colours, and the ROG Ally's packets (colour, set, apply; off is brightness 0)", () =>
+        {
+            Eq(((byte)61, (byte)220, (byte)151), Lighting.Parse("#3DDC97"));
+            Eq(null, Lighting.Parse("off"));
+            var on = Lighting.AllyPackets("#FF0000");
+            Eq(4, on.Count);
+            True(on.All(p => p.Length == 64 && p[0] == 0x5A), "64-byte reports, id 0x5A");
+            Eq((byte)0xB3, on[1][1]);
+            True(on[1][4] == 0xFF && on[1][5] == 0 && on[1][6] == 0, "red");
+            Eq((byte)0xB5, on[2][1]);
+            Eq((byte)0xB4, on[3][1]);
+            var off = Lighting.AllyPackets("off");
+            True(off.Count == 1 && off[0][1] == 0xBA && off[0][4] == 0, "brightness 0");
+            True(Lighting.Swatches.Any(sw => sw.Color == "off"), "an off swatch");
+        }),
+        ("Profiles: volume, screen, CPU boost and lights are kept per game too", () =>
+        {
+            var file = Path.Combine(Path.GetTempPath(), "vexel-profiles-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var p = new PowerProfiles(file);
+                p.Change(null, null, x => x with { Volume = 40 });
+                p.Change("g", "Game", x => x with { Resolution = "1280x720", RefreshRate = 60, CpuBoost = false, Lights = "off" });
+                var e = new PowerProfiles(file).Effective("g");
+                Eq(40, e.Volume);
+                Eq("1280x720", e.Resolution);
+                Eq(60, e.RefreshRate);
+                Eq(false, e.CpuBoost);
+                Eq("off", e.Lights);
+                Eq("Game", new PowerProfiles(file).For("g")!.Title);
+                True(!new PowerProfile { Lights = "off" }.IsEmpty, "lights alone make a profile");
+            }
+            finally { File.Delete(file); }
+        }),
+        ("Controller mode: the ROG Ally's mode and commit reports, and what Auto means", () =>
+        {
+            var desk = XStream.Core.Handheld.ControllerMode.AllyPackets("desktop");
+            Eq(2, desk.Count);
+            True(desk[0][0] == 0x5A && desk[0][1] == 0xD1 && desk[0][2] == 0x01 && desk[0][4] == 0x03, "mouse mode");
+            True(desk[1][1] == 0xD1 && desk[1][2] == 0x0A, "commit");
+            Eq((byte)0x01, XStream.Core.Handheld.ControllerMode.AllyPackets("gamepad")[0][4]);
+            Eq("gamepad", XStream.Core.Handheld.ControllerMode.Resolve("auto", playing: true, vexelInFront: false));
+            Eq("gamepad", XStream.Core.Handheld.ControllerMode.Resolve("auto", playing: false, vexelInFront: true));
+            Eq("desktop", XStream.Core.Handheld.ControllerMode.Resolve("auto", playing: false, vexelInFront: false));
+            Eq("desktop", XStream.Core.Handheld.ControllerMode.Resolve("desktop", playing: true, vexelInFront: true));
+        }),
+        ("AMD: Fluid Motion Frames, RSR and the frame rate limit are kept per game; nothing loads off Windows", () =>
+        {
+            var file = Path.Combine(Path.GetTempPath(), "vexel-profiles-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var p = new PowerProfiles(file);
+                p.Change("g", "Game", x => x with { FrameGeneration = true, SuperResolution = false, FrameLimit = 40 });
+                var g = new PowerProfiles(file).For("g")!;
+                Eq(true, g.FrameGeneration);
+                Eq(false, g.SuperResolution);
+                Eq(40, g.FrameLimit);
+                True(!new PowerProfile { FrameLimit = 0 }.IsEmpty, "\"no limit\" is a setting too");
+            }
+            finally { File.Delete(file); }
+            if (!OperatingSystem.IsWindows()) Eq(null, AmdGraphics.Open());
         }),
     ];
 }

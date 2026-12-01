@@ -25,6 +25,13 @@ using XStream.WebRtc;
 //   xstream handheld                  which handheld this is, how its power limit and brightness are set, what's being played
 //   xstream handheld tdp <watts>      set the power limit ("xstream handheld setup": the one-time permission step)
 //   xstream handheld brightness <0-100>   set the built-in screen's brightness
+//   xstream handheld mode <quiet|balanced|performance>   the performance mode (maker's, Linux's or Windows' own)
+//   xstream handheld fan <max|auto>   the fan at full speed, or back to automatic (where the handheld allows it)
+//   xstream handheld lights <#RRGGBB|off>   the handheld's lights (ROG Ally's sticks)
+//   xstream handheld boost <on|off>   the processor's boost
+//   xstream handheld controller <gamepad|desktop>   the ROG Ally's controller mode
+//   xstream handheld amd [afmf on|off | rsr on|off | limit <fps>|off]   AMD's driver settings (Windows, AMD graphics)
+//   xstream boot-sound [file.wav]     the startup sound, as a WAV
 //   xstream boost [apply|restore]     the gaming boost: what it would close, or do it / put it all back
 //   xstream cloud [n]                  Xbox Cloud Gaming access and games (read-only)
 //   xstream messages [who] [--shape]  Xbox messages, read-only: the inbox, or one conversation (gamertag or xuid);
@@ -89,12 +96,67 @@ try
                 Console.WriteLine("Services running: " + string.Join(", ", XStream.Core.Boost.GameBoost.Services.Where(s => XStream.Core.Boost.GameBoost.ServiceRunning(s.Name)).Select(s => s.Title)));
             break;
         }
+        case "boot-sound":
+        {
+            // The startup sound as a WAV, to listen to it.
+            string file = args.Length > 1 ? args[1] : "vexel-boot.wav";
+            File.WriteAllBytes(file, XStream.Core.Audio.BootSound.Wav());
+            Console.WriteLine($"Wrote {file}");
+            break;
+        }
         case "handheld":
         {
             var device = XStream.Core.Handheld.HandheldDevice.Current;
             var limit = XStream.Core.Handheld.PowerLimits.For(device);
             var bright = XStream.Core.Handheld.Brightness.ForThisComputer();
+            var perf = XStream.Core.Handheld.Performance.For(device);
             string sub = args.Length > 1 ? args[1] : "";
+            if (sub == "mode" && args.Length > 2)
+            {
+                if (perf is not { HasModes: true }) throw new Exception("No performance modes on this computer");
+                int m = args[2] switch { "quiet" => 0, "balanced" => 1, "performance" => 2, _ => throw new Exception("quiet, balanced or performance") };
+                Console.WriteLine((await perf.SetModeAsync(m)) ?? $"Performance mode: {args[2]} ({perf.Method})");
+                break;
+            }
+            if (sub == "lights" && args.Length > 2)
+            {
+                if (XStream.Core.Handheld.Lighting.For(device) is not { } lt) throw new Exception("No lights Vexel can set here");
+                Console.WriteLine((await lt.SetAsync(args[2])) ?? $"Lights: {args[2]} ({lt.Method})");
+                break;
+            }
+            if (sub == "amd")
+            {
+                var amd = XStream.Core.Handheld.AmdGraphics.Open(Console.Error.WriteLine) ?? throw new Exception("No AMD driver settings here (Windows with AMD graphics only)");
+                string what = args.Length > 2 ? args[2] : "", value = args.Length > 3 ? args[3] : "";
+                string? result = what switch
+                {
+                    "afmf" => amd.SetFrameGeneration(value == "on") ?? $"Fluid Motion Frames {value}",
+                    "rsr" => amd.SetSuperResolution(value == "on") ?? $"Radeon Super Resolution {value}",
+                    "limit" => amd.SetFrameLimit(int.TryParse(value, out int fps) ? fps : null) ?? $"Frame rate limit {(int.TryParse(value, out int f2) ? f2 + " fps" : "off")}",
+                    _ => $"Fluid Motion Frames: {(amd.HasFrameGeneration ? amd.FrameGeneration ? "on" : "off" : "not supported")}\n" +
+                         $"Radeon Super Resolution: {(amd.HasSuperResolution ? amd.SuperResolution ? "on" : "off" : "not supported")}\n" +
+                         $"Frame rate limit: {(amd.HasFrameLimit ? amd.FrameLimit is { } fl ? fl + " fps" : "off" : "not supported")}",
+                };
+                Console.WriteLine(result);
+                break;
+            }
+            if (sub == "controller" && args.Length > 2 && args[2] is "gamepad" or "desktop")
+            {
+                Console.WriteLine((await XStream.Core.Handheld.ControllerMode.SetAsync(args[2])) ?? $"Controller mode: {args[2]}");
+                break;
+            }
+            if (sub == "boost" && args.Length > 2)
+            {
+                if (XStream.Core.Handheld.CpuBoost.ForThisComputer() is not { } cb) throw new Exception("No CPU boost switch here");
+                Console.WriteLine((await cb.SetAsync(args[2] == "on")) ?? $"CPU boost {args[2]} ({cb.Method})");
+                break;
+            }
+            if (sub == "fan" && args.Length > 2)
+            {
+                if (perf is not { CanMaxFan: true }) throw new Exception("This computer's fan can't be set from Vexel");
+                Console.WriteLine((await perf.SetFanAsync(args[2] == "max")) ?? $"Fan: {(args[2] == "max" ? "full speed" : "automatic")}");
+                break;
+            }
             if (sub == "tdp" && args.Length > 2 && int.TryParse(args[2], out int w))
             {
                 if (limit is null) throw new Exception("No power limit on this computer");
@@ -117,6 +179,15 @@ try
             Console.WriteLine($"Firmware:   {dmi.Vendor} | {dmi.Product} | {dmi.Board} | {dmi.Version} | CPU {dmi.Cpu}");
             Console.WriteLine($"Handheld:   {(device is null ? "not one Vexel knows" : $"{device.Name} ({device.MinWatts}-{device.MaxWatts} W, default {device.DefaultWatts})")}");
             Console.WriteLine($"Power:      {(limit is null ? "none" : $"{limit.Method}, {XStream.Core.Handheld.PowerLimits.Describe(limit, limit.Min)} to {XStream.Core.Handheld.PowerLimits.Describe(limit, limit.Max)}, {limit.State}{(limit.Hint is { } h ? " - " + h : "")}")}");
+            Console.WriteLine($"Performance:{(perf is null ? " none" : $" {perf.Method}, {perf.State}, modes {perf.HasModes} (now {(perf.Current is { } cm ? XStream.Core.Handheld.Performance.ModeNames[cm] : "?")}), full fan {perf.CanMaxFan}")}");
+            var vol = XStream.Core.Handheld.Volume.ForThisComputer();
+            var disp = XStream.Core.Handheld.Display.ForThisComputer();
+            var boost = XStream.Core.Handheld.CpuBoost.ForThisComputer();
+            var lights = XStream.Core.Handheld.Lighting.For(device);
+            Console.WriteLine($"Volume:     {(vol is null ? "none" : $"{vol.Method}, now {vol.Get()?.ToString() ?? "?"}%, mic muted {vol.MicMuted()?.ToString() ?? "?"}")}");
+            Console.WriteLine($"Display:    {(disp is null ? "none" : $"{disp.Method}, now {disp.Current()?.ToString() ?? "?"}, {disp.Modes().Count} modes{(disp.Unavailable is { } du ? " - " + du : "")}")}");
+            Console.WriteLine($"CPU boost:  {(boost is null ? "none" : $"{boost.Method}, {boost.State}, on {boost.Get()?.ToString() ?? "?"}")}");
+            Console.WriteLine($"Lights:     {(lights is null ? "none" : $"{lights.Method}, {lights.State}")}");
             Console.WriteLine($"Brightness: {(bright is null ? "none" : $"{bright.Method}, now {bright.Get()?.ToString() ?? "?"}%")}");
             var games = XStream.Core.Local.InstalledGames.Scan();
             var running = XStream.Core.Handheld.RunningGames.Find(games, Console.Error.WriteLine);

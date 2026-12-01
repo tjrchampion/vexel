@@ -132,6 +132,24 @@ public sealed record AppSettings
     public bool CouchModeFromSteam { get; init; } = true;
     /// <summary>Asked once on a handheld whether Vexel should start with it, in couch mode (see StartupApp).</summary>
     public bool AskedStartup { get; init; }
+    /// <summary>The theme: the accent colour ("green", "blue"…) and the background ("dark", "black", "slate").</summary>
+    public string ThemeAccent { get; init; } = "green";
+    public string ThemeBackground { get; init; } = "dark";
+    /// <summary>Couch mode's background: "art" (the focused game's), or a moving one ("aurora", "waves", "drift", "grid", "rings").</summary>
+    public string CouchBackground { get; init; } = "art";
+    /// <summary>The Vexel logo animation and sound when Vexel opens.</summary>
+    public bool BootIntro { get; init; } = true;
+    /// <summary>
+    /// A handheld's own buttons (ROG Ally: Armoury Crate, Command Center) open Vexel's quick menu, and the maker's app
+    /// is sent away if it opens too. Off: they do what the maker's app says, and Vexel leaves them alone.
+    /// </summary>
+    public bool HandheldButtonMenu { get; init; }
+    /// <summary>
+    /// Quick settings over a game leaves the game in front (it never pauses or leaves full screen, but it also sees the
+    /// controller while the menu's open). Off: the menu takes the front while it's open, so the game ignores the
+    /// controller, and gives it back when it closes.
+    /// </summary>
+    public bool OverlayKeepsGameInFront { get; init; }
     public string? LastServerId { get; init; }
     /// <summary>Controller rumble strength, 0-100%.</summary>
     public int RumbleStrength { get; init; } = 100;

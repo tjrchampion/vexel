@@ -6,6 +6,8 @@ namespace XStream.Core.Handheld;
 /// A handheld's own extra buttons, which aren't part of its controller: on the ROG Ally and Ally X, the Armoury Crate
 /// and Command Center buttons beside the screen. Read from the device's vendor HID interface through SDL's HIDAPI,
 /// shared (Armoury Crate still sees them too). Polled by the controller navigator; true when one was just pressed.
+/// Only when you turn it on (Settings, or the quick menu): then <see cref="SendMakerAppAway"/> keeps Armoury Crate from
+/// covering Vexel's menu.
 /// Other handhelds' buttons (Legion Go's Legion buttons, MSI Claw's) aren't read yet: the Xbox button or both sticks
 /// pressed in open Vexel's menu there.
 /// </summary>
@@ -48,7 +50,8 @@ public sealed class HandheldButtons : IDisposable
     public HandheldButtons(Action<string>? log = null) => _log = log;
 
     /// <summary>Is this a handheld whose buttons Vexel reads?</summary>
-    public static bool Supported(HandheldDevice? d) => d?.Maker == HandheldMaker.Asus && !OperatingSystem.IsMacOS();
+    public static bool Supported(HandheldDevice? d) => d?.Maker == HandheldMaker.Asus
+        && (!OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("XSTREAM_HANDHELD") is { Length: > 0 }); // a Mac pretending, for previews
 
     /// <summary>True if the menu button was pressed since the last poll.</summary>
     public bool Poll()
@@ -111,6 +114,41 @@ public sealed class HandheldButtons : IDisposable
         }
         if (_devices.Count > 0) _log?.Invoke($"Handheld buttons: reading {_devices.Count} ROG Ally interface(s)");
     }
+
+    /// <summary>
+    /// Windows: for a couple of seconds after the button, if the maker's app (Armoury Crate, its Command Center) comes to
+    /// the front, it's minimised so Vexel's menu stays on top. Nothing is closed or changed in its settings.
+    /// </summary>
+    public static void SendMakerAppAway(Action bringVexelBack)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Task.Run(async () =>
+        {
+            var until = Environment.TickCount64 + 2500;
+            while (Environment.TickCount64 < until)
+            {
+                await Task.Delay(100);
+                try
+                {
+                    var fg = GetForegroundWindow();
+                    if (fg == IntPtr.Zero || GetWindowThreadProcessId(fg, out uint pid) == 0) continue;
+                    using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+                    if (!IsMakerApp(p.ProcessName)) continue;
+                    ShowWindow(fg, 6); // minimise
+                    bringVexelBack();
+                }
+                catch { /* gone, or not ours to look at */ }
+            }
+        });
+    }
+
+    /// <summary>The maker's button app: ASUS Armoury Crate (and its SE and Command Center parts). Public for tests.</summary>
+    public static bool IsMakerApp(string process) =>
+        process.StartsWith("ArmouryCrate", StringComparison.OrdinalIgnoreCase) || process.Equals("CommandCenter", StringComparison.OrdinalIgnoreCase);
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmd);
 
     public void Dispose()
     {

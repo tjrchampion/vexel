@@ -22,7 +22,14 @@ namespace XStream.App.Services;
 /// </summary>
 public sealed class GamepadNavigator : IDisposable
 {
-    private readonly TopLevel _top;
+    private TopLevel _top;
+    private readonly TopLevel _main;
+    /// <summary>The window being driven: Vexel's, or the quick menu's overlay over a game while it's open.</summary>
+    public TopLevel Target
+    {
+        get => _top;
+        set { _top = value ?? _main; FocusDefaultSoon(); }
+    }
     private readonly DispatcherTimer _timer;
     private IGamepadBackend? _backend;
     private GamepadState[] _states = [];
@@ -43,6 +50,10 @@ public sealed class GamepadNavigator : IDisposable
     /// <summary>True while Vexel is behind a game: then only the quick menu's buttons do anything here.</summary>
     public Func<bool>? Background { get; set; }
     private XStream.Core.Handheld.HandheldButtons? _handheldButtons;
+    /// <summary>Set by the app: is answering the handheld's own buttons turned on (off by default)?</summary>
+    public Func<bool>? HandheldButtonsOn { get; set; }
+    /// <summary>The handheld's own button was pressed (after <see cref="QuickMenu"/>), so the maker's app can be sent away.</summary>
+    public event Action? HandheldButton;
 
     public bool Available { get; private set; }
     /// <summary>Controllers connected right now (-1: not known, i.e. not polling).</summary>
@@ -60,7 +71,7 @@ public sealed class GamepadNavigator : IDisposable
 
     public GamepadNavigator(TopLevel top)
     {
-        _top = top;
+        _top = _main = top;
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Input, (_, _) => Tick());
         _timer.Stop(); // this constructor starts it; only poll once Enable() is called
     }
@@ -79,9 +90,20 @@ public sealed class GamepadNavigator : IDisposable
             catch { Available = false; return; } // no SDL2 / XInput: keyboard and mouse still work
         }
         _held = GamepadButtons.None;
+        _timer.Start();
+    }
+
+    /// <summary>The handheld's own buttons, read only while that's turned on (the device is let go when it's off).</summary>
+    private bool PollHandheldButtons()
+    {
+        if (HandheldButtonsOn?.Invoke() != true)
+        {
+            if (_handheldButtons is not null) { _handheldButtons.Dispose(); _handheldButtons = null; }
+            return false;
+        }
         if (_handheldButtons is null && XStream.Core.Handheld.HandheldButtons.Supported(XStream.Core.Handheld.HandheldDevice.Current))
             _handheldButtons = new XStream.Core.Handheld.HandheldButtons(StreamLauncher.Trace);
-        _timer.Start();
+        return _handheldButtons?.Poll() == true;
     }
 
     /// <summary>Stop polling and release the controller (so the stream process has it to itself).</summary>
@@ -133,8 +155,8 @@ public sealed class GamepadNavigator : IDisposable
         // The quick menu: Xbox button, or both sticks pressed in (for pads and handhelds without one), or the handheld's own.
         const GamepadButtons sticks = GamepadButtons.LeftThumb | GamepadButtons.RightThumb;
         bool quick = pressed.HasFlag(GamepadButtons.Nexus) || ((now & sticks) == sticks && (before & sticks) != sticks);
-        if (_handheldButtons?.Poll() == true) quick = true;
-        if (quick) { QuickMenu?.Invoke(); return; }
+        bool oem = PollHandheldButtons();
+        if (quick || oem) { QuickMenu?.Invoke(); if (oem) HandheldButton?.Invoke(); return; }
         if (Background?.Invoke() == true) { _repeatButton = 0; return; }
 
         const GamepadButtons dirs = GamepadButtons.DPadUp | GamepadButtons.DPadDown | GamepadButtons.DPadLeft | GamepadButtons.DPadRight;
