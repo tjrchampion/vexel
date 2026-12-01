@@ -1,13 +1,13 @@
 {
-    "version": "0.7.5",
+    "version": "0.8.0",
     "description": "Every game you play, one app: Xbox remote play, Xbox Cloud Gaming, PC streaming and PlayStation Remote Play.",
     "homepage": "https://github.com/tjrchampion/vexel",
     "license": "MIT",
     "notes": "Vexel updates itself in the background; `scoop update vexel` also works.",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/tjrchampion/vexel/releases/download/v0.7.5/Vexel.exe",
-            "hash": "5c7857748a53e18417c587350961cbc87640676454b1e76f065cebab145f13c3"
+            "url": "https://github.com/tjrchampion/vexel/releases/download/v0.8.0/Vexel.exe",
+            "hash": "d8ee455f52d66dcc5ad7a320f3722c28f61e700b65188f0e1a71731d44f4eb94"
         }
     },
     "bin": "Vexel.exe",
