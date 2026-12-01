@@ -20,6 +20,9 @@ public sealed partial class HomeTileViewModel : ObservableObject
     public partial HomeGame Game { get; set; }
 
     public IAsyncRelayCommand<HomeTileViewModel> PlayCommand { get; }
+    /// <summary>Take it off Home (installed games and added apps; see <see cref="CanRemove"/>).</summary>
+    public IRelayCommand<HomeTileViewModel>? RemoveCommand { get; set; }
+    [ObservableProperty] public partial bool CanRemove { get; set; }
     public string Key => Game.Key;
     public string Title => Game.Title;
     public string DeviceName => Game.DeviceName;
@@ -27,14 +30,16 @@ public sealed partial class HomeTileViewModel : ObservableObject
     public string? Status => Game.Status;
     public bool HasStatus => !string.IsNullOrEmpty(Game.Status);
     public GameSourceKind Source => Game.Source;
-    public string SourceLabel => HomeViewModel.Label(Game.Source);
+    public string SourceLabel => Game.App ? "App" : HomeViewModel.Label(Game.Source);
     public string SourceIcon => HomeViewModel.Icon(Game.Source);
     public bool IsXbox => Game.Source == GameSourceKind.Xbox;
     public bool IsCloud => Game.Source == GameSourceKind.XboxCloud;
     public bool IsPc => Game.Source == GameSourceKind.Pc;
     public bool IsPlayStation => Game.Source == GameSourceKind.PlayStation;
-    /// <summary>"Living Room", "Cloud", or the status when it can't start right now.</summary>
-    public string SubText => HasStatus && !Ready ? Status! : Game.Source == GameSourceKind.XboxCloud ? "Xbox Cloud Gaming" : Game.DeviceName;
+    public bool IsLocal => Game.Source == GameSourceKind.Local;
+    /// <summary>"Living Room", "Cloud", "Steam · 12 h played", or the status when it can't start right now.</summary>
+    public string SubText => HasStatus && !Ready ? Status! : Game.Detail is { Length: > 0 } d ? d
+        : Game.Source == GameSourceKind.XboxCloud ? "Xbox Cloud Gaming" : Game.DeviceName;
 
     /// <summary>Art for a tile: wide art fills it; tall box art sits in the middle over a dimmed copy of itself.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasArt), nameof(ArtPending), nameof(ShowIcon))] public partial Bitmap? Art { get; set; }
@@ -58,7 +63,7 @@ public sealed partial class HomeTileViewModel : ObservableObject
         {
             var bmp = await Task.Run(() => { using var f = File.OpenRead(path); return Bitmap.DecodeToWidth(f, 480); });
             if (_loaded != path) { bmp.Dispose(); return; }
-            ArtIsTall = bmp.PixelSize.Height > bmp.PixelSize.Width;
+            ArtIsTall = bmp.PixelSize.Height >= bmp.PixelSize.Width; // square art (an app icon) sits in the middle too
             Art = bmp;
         }
         catch { /* placeholder */ }
@@ -66,18 +71,22 @@ public sealed partial class HomeTileViewModel : ObservableObject
 }
 
 /// <summary>A row of tiles on Home: one per device (or the cloud).</summary>
-public sealed class HomeRowViewModel(string title, string icon, GameSourceKind kind)
+public sealed partial class HomeRowViewModel(string title, string icon, GameSourceKind kind, IRelayCommand? add = null) : ObservableObject
 {
     public string Title { get; } = title;
     public string Icon { get; } = icon;
     public GameSourceKind Kind { get; } = kind;
+    /// <summary>"Add an app" beside the title (the rows of things on this computer).</summary>
+    public IRelayCommand? AddCommand { get; } = add;
+    /// <summary>Shown on one row only: Apps when there is one, else the installed games.</summary>
+    [ObservableProperty] public partial bool CanAdd { get; set; }
     /// <summary>The cloud games you've played (couch mode shows the whole cloud library in its own row instead); not the
     /// preview's rows ("New in Xbox Cloud Gaming", genres), which it shows like any other.</summary>
     public bool IsCloud => Kind == GameSourceKind.XboxCloud && Title == "Xbox Cloud Gaming";
     public ObservableCollection<HomeTileViewModel> Tiles { get; } = [];
 }
 
-/// <summary>A source filter chip ("All", "Xbox", "Cloud", "PC", "PlayStation").</summary>
+/// <summary>A source filter chip ("All", "Installed", "Xbox", "Cloud", "PC", "PlayStation").</summary>
 public sealed partial class HomeFilterViewModel(string title, GameSourceKind? kind) : ObservableObject
 {
     public string Title { get; } = title;
@@ -86,8 +95,8 @@ public sealed partial class HomeFilterViewModel(string title, GameSourceKind? ki
 }
 
 /// <summary>
-/// Home: every game you can play, whichever device it's on (Xbox consoles, Xbox Cloud, PCs, PlayStations),
-/// artwork first. A big banner for what you played last, "Jump back in" across all of them, then a row per
+/// Home: every game you can play, whichever device it's on (installed on this computer, Xbox consoles, Xbox Cloud,
+/// PCs, PlayStations), artwork first. A big banner for what you played last, "Jump back in" across all of them, then a row per
 /// device. Setting devices up lives on the Devices page.
 /// </summary>
 public sealed partial class HomeViewModel : ObservableObject
@@ -127,6 +136,18 @@ public sealed partial class HomeViewModel : ObservableObject
     public event Action? DevicesRequested;
     /// <summary>Open the Cloud page (browse the whole cloud library).</summary>
     public event Action? CloudRequested;
+    /// <summary>Open "Add an app" (Discord, Spotify, anything on this computer).</summary>
+    public event Action? AddAppRequested;
+
+    [RelayCommand] private void AddApp() => AddAppRequested?.Invoke();
+
+    [RelayCommand]
+    private void Remove(HomeTileViewModel? t)
+    {
+        if (t is null) return;
+        foreach (var s in _sources.OfType<IRemovableHomeSource>())
+            if (s.CanRemove(t.Game)) { s.Remove(t.Game); return; }
+    }
 
     public void AddSource(IHomeSource source)
     {
@@ -278,6 +299,7 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         var picked = new List<HomeGame>();
         var seen = new HashSet<string>();
+        sources = sources.Select(s => (IReadOnlyList<HomeGame>)s.Where(g => !g.App).ToList()).ToList(); // apps aren't games to jump back into
         foreach (var g in sources.SelectMany(s => s).Where(g => mine(g.Key) is not null).OrderByDescending(g => mine(g.Key)))
             if (seen.Add(g.Key)) picked.Add(g);
         var queues = sources.Select(s => new Queue<HomeGame>(s
@@ -290,7 +312,7 @@ public sealed partial class HomeViewModel : ObservableObject
                 if (q.Count == 0) continue;
                 var g = q.Dequeue();
                 // Installed but never played isn't "jump back in", nor is a game from the public preview.
-                if (g.Preview || (g.LastPlayed is null && g.Source == GameSourceKind.Xbox)) continue;
+                if (g.Preview || (g.LastPlayed is null && g.Source is GameSourceKind.Xbox or GameSourceKind.Local)) continue;
                 picked.Add(g);
                 if (picked.Count >= count) break;
             }
@@ -322,8 +344,9 @@ public sealed partial class HomeViewModel : ObservableObject
 
     private HomeTileViewModel Tile(HomeGame g)
     {
-        if (!_tiles.TryGetValue(g.Key, out var t)) _tiles[g.Key] = t = new HomeTileViewModel(g, PlayCommand);
+        if (!_tiles.TryGetValue(g.Key, out var t)) _tiles[g.Key] = t = new HomeTileViewModel(g, PlayCommand) { RemoveCommand = RemoveCommand };
         else if (!ReferenceEquals(t.Game, g)) t.Game = g;
+        t.CanRemove = _sources.OfType<IRemovableHomeSource>().Any(s => s.CanRemove(g));
         t.LoadArt();
         return t;
     }
@@ -375,7 +398,8 @@ public sealed partial class HomeViewModel : ObservableObject
         foreach (var group in _sources.OrderBy(s => s.Kind).SelectMany(s => s.Games).Where(Show).GroupBy(g => (g.Source, Title: RowTitle(g))))
         {
             var (rowKind, title) = group.Key;
-            var existing = Rows.FirstOrDefault(r => r.Kind == rowKind && r.Title == title) ?? new HomeRowViewModel(title, Icon(rowKind), rowKind);
+            var existing = Rows.FirstOrDefault(r => r.Kind == rowKind && r.Title == title)
+                ?? new HomeRowViewModel(title, group.First().App ? "Icon.Grid" : Icon(rowKind), rowKind, rowKind == GameSourceKind.Local ? AddAppCommand : null);
             var games = rowKind == GameSourceKind.PlayStation ? group.ToList()
                 : group.Select((g, i) => (g, i)).OrderByDescending(x => When(x.g) ?? DateTimeOffset.MinValue).ThenBy(x => x.i).Select(x => x.g).ToList();
             // The same game twice on one device (two store products with one name): show it once.
@@ -385,6 +409,8 @@ public sealed partial class HomeViewModel : ObservableObject
             if (existing.Tiles.Count > 0) rows.Add(existing);
         }
         Sync(Rows, rows);
+        var addOn = rows.LastOrDefault(r => r.AddCommand is not null);
+        foreach (var r in rows) r.CanAdd = r == addOn;
 
         OnPropertyChanged(nameof(HasJumpBackIn));
         OnPropertyChanged(nameof(HasGames));
@@ -410,6 +436,7 @@ public sealed partial class HomeViewModel : ObservableObject
 
     public static string Label(GameSourceKind k) => k switch
     {
+        GameSourceKind.Local => "Installed",
         GameSourceKind.Xbox => "Xbox",
         GameSourceKind.XboxCloud => "Cloud",
         GameSourceKind.Pc => "PC",
@@ -422,6 +449,7 @@ public sealed partial class HomeViewModel : ObservableObject
         GameSourceKind.XboxCloud => "Icon.Cloud",
         GameSourceKind.Pc => "Icon.Pc",
         GameSourceKind.PlayStation => "Icon.PlayStation",
+        GameSourceKind.Local => "Icon.Gamepad",
         _ => "Icon.Console",
     };
 

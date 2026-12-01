@@ -14,7 +14,7 @@
     <!-- Exe icon on Windows: Explorer, taskbar, and the SDL video window (same exe). -->
     <ApplicationIcon>Assets/xstream.ico</ApplicationIcon>
     <Product>XStream</Product>
-    <Version>0.7.5</Version>
+    <Version>0.8.0</Version>
     <Description>Xbox remote play client built around stream stability</Description>
   </PropertyGroup>
   <!-- Release publish (scripts/publish-windows.sh passes XsTrim=true): drop framework code XStream never uses.
@@ -42,6 +42,8 @@
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <PackageReference Include="Avalonia.Diagnostics" Version="11.3.23" />
+    <!-- Screenshots without a screen (XSTREAM_HEADLESS=1, Debug builds only): renders with Skia into memory. -->
+    <PackageReference Include="Avalonia.Headless" Version="11.3.23" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../XStream.Core/XStream.Core.csproj" />

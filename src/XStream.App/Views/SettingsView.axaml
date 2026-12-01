@@ -465,6 +465,23 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding CouchModeFromSteam}" />
           </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding CanStartWithComputer}">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Start with this computer" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Vexel opens in couch mode when you sign in, ready to play." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding StartWithComputer}" />
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsDeckGameMode}" Margin="0,4"
+                     Text="In a Steam Deck's Game Mode, Steam always starts first. Add Vexel to Steam (below) to open it in one press." />
+          <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding CanReplaceDesktop}">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Use Vexel instead of the Windows desktop (advanced)" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Like a console: Windows starts Vexel and nothing else, so it boots faster and games get more memory. Vexel's menu opens the desktop, sleeps, restarts or shuts down. Only for you, from your next sign-in. If you're ever stuck: Ctrl+Alt+Delete, Task Manager, Run new task, explorer." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReplaceDesktop}" />
+          </Grid>
+          <TextBlock Classes="caption" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Text="{Binding StartupStatus}" IsVisible="{Binding HasStartupStatus}" />
           <Separator />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <StackPanel>

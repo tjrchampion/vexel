@@ -76,6 +76,17 @@ public sealed partial class MainViewModel : ObservableObject
         Home = new Home.HomeViewModel(Stream, Consoles);
         var xboxHome = new Home.XboxHomeSource(Consoles);
         var cloudHome = new Home.CloudHomeSource(Cloud);
+        // Games installed on this computer (Steam, Epic, GOG, Heroic, the system's apps): played here, not streamed.
+        var localHome = new Home.LocalHomeSource(Consoles.Say);
+        LocalHome = localHome;
+        Home.AddSource(localHome);
+        AddApp = new AddAppViewModel(localHome) { Storage = () => Services.Platform.MainWindow?.StorageProvider };
+        Home.AddAppRequested += AddApp.Open;
+        AddApp.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AddAppViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
+        // Quick settings (brightness, power limit, per-game profiles): watches the installed games Home found.
+        Power = new Services.PowerService(() => localHome.Found, () => localHome.AddedApps);
+        QuickMenu = new QuickMenuViewModel(Power);
+        QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuickMenuViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
         Home.AddSource(xboxHome);
         Home.AddSource(cloudHome);
         Home.AddSource(Pc.Home);
@@ -220,10 +231,43 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The Accounts page is showing (the sidebar's account card is highlighted).</summary>
     public bool IsAccountsPage => CurrentPage == Accounts;
     /// <summary>The sidebar and pages take input (not while the connecting screen, a sign-in or the first-run step is over them).</summary>
-    public bool ShellEnabled => !Stream.ShowStartScreen && !PhoneSignIn.IsOpen && !Accounts.IsFirstRun && !SwitchPrompt.IsOpen;
+    public bool ShellEnabled => !Stream.ShowStartScreen && !PhoneSignIn.IsOpen && !Accounts.IsFirstRun && !SwitchPrompt.IsOpen && AddApp is not { IsOpen: true } && QuickMenu is not { IsOpen: true } && !AskStartup;
 
     /// <summary>"End this stream and play …?": Play on another game while a stream is running (browsing).</summary>
     public SwitchPromptViewModel SwitchPrompt { get; } = new();
+    public AddAppViewModel AddApp { get; }
+    public Services.PowerService Power { get; }
+    public Home.LocalHomeSource LocalHome { get; }
+    [CommunityToolkit.Mvvm.Input.RelayCommand] private void OpenQuickMenu() => QuickMenu.Open();
+
+    /// <summary>First run on a handheld: "Start Vexel with this handheld?" (asked once).</summary>
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] public partial bool AskStartup { get; set; }
+    partial void OnAskStartupChanged(bool value) => OnPropertyChanged(nameof(ShellEnabled));
+    public string StartupQuestion => $"Start Vexel with this {Core.Handheld.HandheldDevice.Current?.Name ?? "handheld"}?";
+
+    /// <summary>Asks, if this is a handheld that hasn't been asked and Vexel doesn't start with it already.</summary>
+    public void MaybeAskStartup()
+    {
+        if (Settings.Current.AskedStartup || Core.Handheld.HandheldDevice.Current is null || !Core.Native.StartupApp.Supported
+            || Core.Native.StartupApp.IsEnabled || Core.Native.StartupApp.IsShell) return;
+        AskStartup = true;
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void StartupYes()
+    {
+        AskStartup = false;
+        Settings.Update(s => s with { AskedStartup = true });
+        Consoles.Say(Core.Native.StartupApp.SetEnabled(true) ?? "Vexel will open in couch mode when you sign in. Change it in Settings › Launcher.");
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void StartupNo()
+    {
+        AskStartup = false;
+        Settings.Update(s => s with { AskedStartup = true });
+    }
+    public QuickMenuViewModel QuickMenu { get; }
 
     partial void OnSelectedNavChanged(NavItem? value)
     {
@@ -309,6 +353,9 @@ public sealed partial class MainViewModel : ObservableObject
         if (PhoneSignIn.IsOpen) { PhoneSignIn.Close(); return; }
         if (Accounts.IsFirstRun) { Accounts.FinishFirstRunCommand.Execute(null); return; }
         if (SwitchPrompt.IsOpen) { SwitchPrompt.Answer(false); return; }
+        if (AskStartup) { StartupNo(); return; }
+        if (QuickMenu is { IsOpen: true }) { QuickMenu.Close(); return; }
+        if (AddApp is { IsOpen: true }) { AddApp.Close(); return; }
         if (Stream.IsAway && !Stream.IsBrowsing) { Stream.ReturnToGameCommand.Execute(null); return; } // Settings over the stream (browsing: B goes back as usual)
         if (Stream.ShowLoader) { Stream.StopCommand.Execute(null); return; }
         if (Stream.StartFailed && !Stream.IsRunning) { Stream.DismissCommand.Execute(null); return; }

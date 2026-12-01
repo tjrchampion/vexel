@@ -106,6 +106,55 @@ public partial class App : Application
             };
             vm.Accounts.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AccountsViewModel.IsFirstRun)) _pad.FocusDefaultSoon(); };
             vm.SwitchPrompt.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SwitchPromptViewModel.IsOpen)) _pad.FocusDefaultSoon(); };
+            vm.AddApp.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AddAppViewModel.IsOpen)) _pad.FocusDefaultSoon(); };
+            // Quick settings (brightness, power limit per game): the Xbox button, both sticks in, or a ROG Ally's own buttons
+            // open it, from behind a game too (Vexel comes forward over it). While a game is in front, the rest of the
+            // controller is the game's: Vexel ignores it.
+            vm.Power.Start();
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.AskStartup)) _pad.FocusDefaultSoon(); };
+            // First run on a handheld: offer to start with it (after the window's up; never in demos and screenshots).
+            if (!Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(k => k.StartsWith("XSTREAM_DEMO_", StringComparison.Ordinal)))
+                DispatcherTimer.RunOnce(vm.MaybeAskStartup, TimeSpan.FromSeconds(2));
+            else if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_STARTUP") == "1") DispatcherTimer.RunOnce(() => vm.AskStartup = true, TimeSpan.FromSeconds(2));
+            // A gaming boost left over from a crash is put back (couch mode does this itself before boosting again).
+            if (!vm.Couch.IsOn) _ = XStream.Core.Boost.GameBoost.RestoreLeftoverAsync(StreamLauncher.Trace);
+            vm.QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuickMenuViewModel.IsOpen)) _pad.FocusDefaultSoon(); };
+            _pad.Background = () => !window.IsActive && vm.Power.Active?.Local is not null && !vm.QuickMenu.IsOpen;
+            _pad.QuickMenu += () =>
+            {
+                if (vm.QuickMenu.IsOpen && window.IsActive) { vm.QuickMenu.Close(); return; }
+                if (!window.IsActive || !window.IsVisible) WindowFront.Bring(window);
+                vm.QuickMenu.Open();
+            };
+            vm.QuickMenu.ReturnToGame = game =>
+            {
+                if (game.Local is null) { if (vm.Stream.IsBrowsing) vm.Stream.ReturnToGameCommand.Execute(null); return; }
+                // Where Vexel can't hand the front to the game (Linux), it steps aside instead.
+                if (!WindowFront.Game(game.Local.ProcessId, game.Local.Program)) window.WindowState = WindowState.Minimized;
+            };
+            vm.QuickMenu.SwitchTo = r =>
+            {
+                if (WindowFront.Game(r.ProcessId, r.Program)) return;
+                // No window to bring forward (an app in the tray): starting it again brings it up; a game Vexel can't
+                // reach (Linux): Vexel steps aside.
+                if (r.Game.Id.StartsWith("added:", StringComparison.Ordinal)) XStream.Core.Local.InstalledGames.Start(r.Game.Launch);
+                else window.WindowState = WindowState.Minimized;
+            };
+            // A stream is a game too: its profile applies while it plays.
+            vm.Stream.RunningChanged += running =>
+            {
+                if (!running) { vm.Power.SetStream(null, null); return; }
+                string game = vm.Stream.StartingGame, console = vm.Stream.ConsoleName;
+                if (game.Length > 0) vm.Power.SetStream("stream:" + game, game);
+                else vm.Power.SetStream("stream:" + console, $"Streaming from {console}");
+            };
+            // "Brightness & power" in the stream's menu: browse Vexel with the quick menu open.
+            launcher.QuickMenuRequested += () => Dispatcher.UIThread.Post(() =>
+            {
+                vm.Stream.IsBrowsing = true;
+                vm.Stream.IsAway = true;
+                vm.QuickMenu.Open();
+            });
 
             // Browsing Vexel with the game in the floating mini player (bottom right): moving right or down past the last
             // thing on screen puts the focus on the mini player itself (it lights up); A zooms back into the game, and
@@ -325,7 +374,13 @@ public partial class App : Application
             desktop.Exit += (_, _) => discord.Dispose();
 
             window.Closing += (_, _) => { if (vm.Stream.IsRunning) launcher.Stop(); };
-            desktop.Exit += (_, _) => { launcher.Stop(); launcher.DropStandby(); _pad.Dispose(); _xbox.Dispose(); vm.AccountsService.Dispose(); };
+            desktop.Exit += (_, _) =>
+            {
+                vm.Couch.EndBoostNow();
+                // Instead of the Windows desktop: quitting opens the desktop, never a black screen.
+                if (XStream.Core.Native.StartupApp.RunningAsShell(desktop.Args ?? [])) XStream.Core.Native.StartupApp.OpenDesktop();
+                launcher.Stop(); launcher.DropStandby(); _pad.Dispose(); _xbox.Dispose(); vm.AccountsService.Dispose();
+            };
 
             // Another launch handed over (a shortcut, or Vexel opened again): come to the front and start its stream.
             SingleInstance.Listen(args => Dispatcher.UIThread.Post(async () =>
@@ -518,6 +573,10 @@ public partial class App : Application
                         if (demoAccounts == "signin") _ = vm.PhoneSignIn.ConnectAsync(vm.Accounts.Xbox.Provider);
                         _pad.FocusDefaultSoon();
                     }, TimeSpan.FromSeconds(1.2));
+                // XSTREAM_DEMO_ADDAPP=1 (testing): open "Add an app" over Home (the real apps on this computer).
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_ADDAPP") == "1") vm.AddApp.Open();
+                // XSTREAM_DEMO_QUICK=1 (testing): open the quick menu (XSTREAM_HANDHELD="ROG Ally X" pretends to be one).
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_QUICK") == "1") DispatcherTimer.RunOnce(vm.QuickMenu.Open, TimeSpan.FromSeconds(3));
                 // XSTREAM_DEMO_SHOT=file.png (testing): save the window as it looks after a few seconds (XSTREAM_DEMO_SHOT_DELAY), then quit.
                 // XSTREAM_DEMO_SCROLL=pixels (testing): scroll the page down that far first (e.g. to Mapping's DualSense card).
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SHOT") is { Length: > 0 } shot)

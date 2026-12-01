@@ -17,6 +17,15 @@ public sealed class CouchAction(string title, string icon, Action run)
     public IRelayCommand Command { get; } = new RelayCommand(run);
 }
 
+/// <summary>One line in the boost's details: what it is, how it stands, and one small action.</summary>
+public sealed class BoostRow(string title, string detail, string action, Action run)
+{
+    public string Title { get; } = title;
+    public string Detail { get; } = detail;
+    public string Action { get; } = action;
+    public IRelayCommand Command { get; } = new RelayCommand(run);
+}
+
 /// <summary>
 /// Couch mode: the launcher as big rows for a TV, driven by a controller. The rows are the Home page's (every device:
 /// jump back in, then each console, PC and PlayStation), the cloud library, your consoles and friends online; it holds
@@ -106,13 +115,19 @@ public sealed partial class CouchViewModel : ObservableObject
         CloseOverlays();
         Home.ShowEverything();
         IsOn = true;
-        if (_main.IsSignedIn) LoadRows();
+        // Up to date with everything: installed games and apps scanned again, consoles, cloud and friends fetched
+        // again, and Vexel checks for an update.
+        _main.LocalHome.Refresh();
+        if (_main.IsSignedIn) { bool fresh = !Consoles.Loaded; LoadRows(); if (!fresh) Refresh(); }
+        _ = _main.Updates.CheckAsync();
+        StartBoost();
     }
 
     /// <summary>Back to the usual layout. Turned on in Settings: the setting goes off too, so it stays off next time.</summary>
     [RelayCommand]
     private void Leave()
     {
+        EndBoost();
         CloseOverlays();
         Peeking = false;
         IsOn = false;
@@ -161,7 +176,7 @@ public sealed partial class CouchViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool MenuOpen { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay), nameof(HasOptions))] public partial string OptionsTitle { get; set; } = "";
     public bool HasOptions => OptionsTitle.Length > 0;
-    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen;
+    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen || BoostOpen;
     public ObservableCollection<CouchAction> Options { get; } = [];
     public ObservableCollection<CouchAction> MenuItems { get; private set; } = [];
 
@@ -180,6 +195,7 @@ public sealed partial class CouchViewModel : ObservableObject
         if (!IsOn) return false;
         if (Peeking) { if (!Stream.IsAway) Peeking = false; return !Stream.IsAway; }
         if (!ShowCouch) return false;
+        if (BoostOpen && BoostDetails) { BoostDetails = false; return true; } // B in Details: back to the summary
         if (HasOverlay) { CloseOverlays(); return true; }
         AskingExit = true;
         return true;
@@ -188,6 +204,7 @@ public sealed partial class CouchViewModel : ObservableObject
     [RelayCommand]
     private void CloseOverlays()
     {
+        BoostOpen = false;
         AskingExit = false;
         SearchOpen = false;
         MenuOpen = false;
@@ -204,11 +221,22 @@ public sealed partial class CouchViewModel : ObservableObject
         MenuItems =
         [
             new("Search", "Icon.Search", OpenSearch),
+            new("Quick settings", "Icon.Bolt", () => { CloseOverlays(); _main.QuickMenu.Open(); }),
+            new("Add an app", "Icon.Grid", () => { CloseOverlays(); _main.AddApp.Open(); }),
+            new("Gaming boost", "Icon.Gamepad", () => { CloseOverlays(); ShowBoost(); }),
             new("Refresh", "Icon.Refresh", () => { CloseOverlays(); Refresh(); }),
             new("Settings", "Icon.Settings", () => { CloseOverlays(); Peeking = true; _main.SelectedNav = _main.Nav.First(n => n.Page == _main.SettingsPage); }),
             new("Exit couch mode", "Icon.Grid", Leave),
-            new("Quit Vexel", "Icon.Power", () => { CloseOverlays(); _main.ExitCommand.Execute(null); }),
         ];
+        if (XStream.Core.Native.StartupApp.RunningAsShell(Environment.GetCommandLineArgs()))
+        {
+            // Vexel is all there is (instead of the Windows desktop): the desktop and the power buttons live here.
+            MenuItems.Add(new("Windows desktop", "Icon.Home", () => { CloseOverlays(); XStream.Core.Native.StartupApp.OpenDesktop(); }));
+            MenuItems.Add(new("Sleep", "Icon.Pause", () => { CloseOverlays(); XStream.Core.Native.StartupApp.Sleep(); }));
+            MenuItems.Add(new("Restart", "Icon.Refresh", () => { CloseOverlays(); EndBoostNow(); XStream.Core.Native.StartupApp.Restart(); }));
+            MenuItems.Add(new("Shut down", "Icon.Power", () => { CloseOverlays(); EndBoostNow(); XStream.Core.Native.StartupApp.ShutDown(); }));
+        }
+        else MenuItems.Add(new("Quit Vexel", "Icon.Power", () => { CloseOverlays(); _main.ExitCommand.Execute(null); }));
         OnPropertyChanged(nameof(MenuItems));
         MenuOpen = true;
     }
@@ -243,6 +271,7 @@ public sealed partial class CouchViewModel : ObservableObject
             case Home.HomeTileViewModel t:
                 title = t.Title;
                 list.Add(new("Play", "Icon.Play", () => Run(t.PlayCommand, t)));
+                if (t.CanRemove && t.RemoveCommand is { } remove) list.Add(new("Remove from Home", "Icon.Close", () => Run(remove, t)));
                 break;
             case CloudGameViewModel cg:
                 title = cg.Name;
@@ -294,7 +323,7 @@ public sealed partial class CouchViewModel : ObservableObject
             case Home.HomeTileViewModel t:
                 SpotTitle = t.Title; SpotSource = t.SourceLabel; SpotIcon = t.SourceIcon;
                 var played = t.Game.LastPlayed is { } at ? "Played " + Ago(at) : "";
-                SpotLine = t.HasStatus && !t.Ready ? t.Status! : string.Join("  ·  ", new[] { t.IsCloud ? "" : t.DeviceName, played }.Where(x => x.Length > 0));
+                SpotLine = t.HasStatus && !t.Ready ? t.Status! : string.Join("  ·  ", new[] { t.IsCloud ? "" : t.DeviceName, t.IsLocal ? t.Game.Detail ?? "" : "", played }.Where(x => x.Length > 0));
                 SpotAction = "Play";
                 // An Xbox or cloud game with no Xbox account connected (the public preview, or an expired sign-in).
                 if (Home.NeedsSignIn?.Invoke(t) == true) { SpotLine = "Connect your Xbox account to play"; SpotAction = "Sign in"; }
@@ -434,5 +463,201 @@ public sealed partial class CouchViewModel : ObservableObject
         Friends.Online.Add(new FriendViewModel(new Friend("3", "QuietOtter", null, true, false, null, null, null, "", null), now));
         OnPropertyChanged(nameof(HasFriends));
         FillCloud();
+    }
+
+    // ---- Gaming boost: background apps, notifications, power, services out of the way while couch mode is on -------
+
+    private XStream.Core.Boost.BoostState? _boost;
+    private Task? _boosting;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool BoostOpen { get; set; }
+    private bool _boostSummaryHooked;
+    [ObservableProperty] public partial bool BoostBusy { get; set; }
+    [ObservableProperty] public partial string BoostCheck { get; set; } = "";
+    [ObservableProperty] public partial string BoostUpdate { get; set; } = "";
+    public ObservableCollection<XStream.Core.Boost.BoostStep> BoostSteps { get; } = [];
+    /// <summary>The details view's choices: keep an app running, pause services, close a heavy program, boost on/off.</summary>
+    public ObservableCollection<BoostRow> BoostRows { get; } = [];
+    private List<BoostRow> _heavyRows = [];
+    private List<XStream.Core.Boost.HeavyApp> _heavy = [];
+    /// <summary>The summary view (one line and Let's play) or the details (every step and choice).</summary>
+    [ObservableProperty] public partial bool BoostDetails { get; set; }
+    partial void OnBoostDetailsChanged(bool value) => FocusRequested?.Invoke();
+    [RelayCommand] private void ShowBoostDetails() => BoostDetails = true;
+    [RelayCommand] private void HideBoostDetails() => BoostDetails = false;
+
+    /// <summary>"Closed OneDrive, Teams · notifications off · best performance".</summary>
+    public string BoostSummary
+    {
+        get
+        {
+            var parts = BoostSteps.Where(st => st.Done).Select(st => st.Title switch
+            {
+                "Background apps" => st.Detail,
+                "Notifications" => "notifications off",
+                "Windows Game Mode" => "Game Mode on",
+                "Power mode" or "Power profile" => st.Detail.ToLowerInvariant(),
+                "File indexing" => "file indexing paused",
+                _ => st.Detail,
+            }).Where(x => x.Length > 0).ToList();
+            if (parts.Count == 0) return BoostSteps.Count == 0 ? "" : string.Join(" · ", BoostSteps.Select(st => st.Detail));
+            parts[0] = char.ToUpperInvariant(parts[0][0]) + parts[0][1..];
+            return string.Join("  ·  ", parts);
+        }
+    }
+
+    /// <summary>"Google Chrome and Visual Studio Code are using a lot. Details to close them."</summary>
+    public string HeavySummary => _heavy.Count switch
+    {
+        0 => "",
+        1 => $"{_heavy[0].Name} is using a lot. Close it from Details.",
+        2 => $"{_heavy[0].Name} and {_heavy[1].Name} are using a lot. Close them from Details.",
+        _ => $"{_heavy[0].Name}, {_heavy[1].Name} and {_heavy.Count - 2} more are using a lot. Close them from Details.",
+    };
+    public bool HasHeavySummary => _heavy.Count > 0;
+
+    private void SetHeavy(List<XStream.Core.Boost.HeavyApp> heavy)
+    {
+        _heavy = heavy;
+        _heavyRows = heavy.Select(h => new BoostRow(h.Name, h.Usage, "Close", () =>
+        {
+            Consoles.Say($"Closing {h.Name}…");
+            Task.Run(() => XStream.Core.Boost.HeavyApps.Close(h)).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                BoostSteps.Add(new("Closed", h.Name, true));
+                FindHeavy();
+            }));
+        })).ToList();
+        OnPropertyChanged(nameof(HeavySummary));
+        OnPropertyChanged(nameof(HasHeavySummary));
+        FillBoostActions();
+    }
+
+    private void FindHeavy()
+    {
+        var skip = _main.Power.Running.Where(r => r.ProcessId is not null).Select(r => r.ProcessId!.Value).ToList();
+        Task.Run(() =>
+        {
+            var heavy = XStream.Core.Boost.HeavyApps.Find(skip).ToList();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => SetHeavy(heavy));
+        });
+    }
+
+    /// <summary>Couch mode started: boost (unless it's turned off), and show what was done.</summary>
+    private void StartBoost()
+    {
+        var o = XStream.Core.Boost.BoostOptions.Load();
+        if (!o.Enabled || _boost is not null || _boosting is not null) return;
+        BoostSteps.Clear();
+        // Demos and screenshots never touch the computer: they show what a boost looks like.
+        if (Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(k => k.StartsWith("XSTREAM_DEMO_", StringComparison.Ordinal)))
+        {
+            if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_BOOST") != "1") return;
+            foreach (var st in new XStream.Core.Boost.BoostStep[]
+                     {
+                         new("Background apps", "Closed OneDrive, Microsoft Teams, Widgets", true),
+                         new("Notifications", "Off until you leave couch mode", true),
+                         new("Windows Game Mode", "On", true),
+                         new("Power mode", "Best performance", true),
+                     })
+                BoostSteps.Add(st);
+            _boost = new XStream.Core.Boost.BoostState { Closed = [new("OneDrive", "", null), new("Microsoft Teams", "", null)] };
+            ShowBoost();
+            _boost = null;
+            return;
+        }
+        BoostBusy = true;
+        ShowBoost();
+        _boosting = Task.Run(async () =>
+        {
+            await XStream.Core.Boost.GameBoost.RestoreLeftoverAsync(Services.StreamLauncher.Trace); // a crash's leftovers first
+            var (state, steps) = await XStream.Core.Boost.GameBoost.ApplyAsync(o, Services.StreamLauncher.Trace);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                _boost = state;
+                _boosting = null;
+                BoostBusy = false;
+                foreach (var st in steps) BoostSteps.Add(st);
+                FillBoostActions();
+            });
+        });
+    }
+
+    /// <summary>Leaving couch mode (or quitting): everything goes back.</summary>
+    public void EndBoost()
+    {
+        var state = _boost;
+        _boost = null;
+        if (state is null) return;
+        _ = Task.Run(() => XStream.Core.Boost.GameBoost.RestoreAsync(state, Services.StreamLauncher.Trace));
+    }
+
+    /// <summary>Quitting Vexel: put things back before it goes (a few seconds at most).</summary>
+    public void EndBoostNow()
+    {
+        var state = _boost;
+        _boost = null;
+        if (state is not null) XStream.Core.Boost.GameBoost.RestoreAsync(state).Wait(TimeSpan.FromSeconds(8));
+    }
+
+    /// <summary>The "Ready to play" panel: what the boost did, a quick check of the computer, and the choices.</summary>
+    private void ShowBoost()
+    {
+        if (!_boostSummaryHooked)
+        {
+            _boostSummaryHooked = true;
+            BoostSteps.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BoostSummary));
+        }
+        BoostDetails = false;
+        OnPropertyChanged(nameof(BoostSummary));
+        var (free, total, plugged, battery) = XStream.Core.Boost.GameBoost.Check();
+        var parts = new List<string>();
+        if (free is { } f && total is { } t) parts.Add($"{f:0.#} GB of {t:0.#} GB memory free");
+        else if (total is { } t2) parts.Add($"{t2:0.#} GB memory");
+        parts.Add(plugged ? (battery is { } b ? $"plugged in ({b}%)" : "plugged in") : battery is { } b2 ? $"on battery ({b2}%)" : "on battery");
+        BoostCheck = string.Join("  ·  ", parts);
+        var u = _main.Updates;
+        BoostUpdate = u.Ready is { } r ? $"Vexel {r.Version} is ready: it installs when Vexel restarts" : u.Status is { Length: > 0 } s ? s : "Checking for a Vexel update…";
+        if (!XStream.Core.Boost.BoostOptions.Load().Enabled && _boost is null) { BoostSteps.Clear(); BoostSteps.Add(new("Gaming boost", "Off", false)); }
+        FillBoostActions();
+        BoostOpen = true;
+        if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_BOOST") != "1") FindHeavy();
+        else SetHeavy([new("Google Chrome", [1], 2.4, 12), new("Visual Studio Code", [2], 1.1, 1)]);
+        BoostDetails = Environment.GetEnvironmentVariable("XSTREAM_DEMO_BOOST_DETAILS") == "1";
+    }
+
+    private void FillBoostActions()
+    {
+        var o = XStream.Core.Boost.BoostOptions.Load();
+        BoostRows.Clear();
+        if (_boost is { } st)
+            foreach (var app in st.Closed.Select(c => c.Name).Distinct().ToList())
+                BoostRows.Add(new BoostRow(app, "Closed while you play", "Keep running", () =>
+                {
+                    var opts = XStream.Core.Boost.BoostOptions.Load();
+                    (opts with { KeepRunning = [.. opts.KeepRunning, app] }).Save();
+                    XStream.Core.Boost.GameBoost.Keep(st, app);
+                    BoostSteps.Add(new("Background apps", $"{app} started again, and stays running next time", true));
+                    FillBoostActions();
+                }));
+        if (o.Enabled && OperatingSystem.IsWindows() && !o.PauseServices && _boost is not null)
+            BoostRows.Add(new BoostRow("Windows services", "Search indexing, SysMain, Windows Update (asks permission)", "Pause", async () =>
+            {
+                (o with { PauseServices = true }).Save();
+                BoostBusy = true;
+                var step = await XStream.Core.Boost.GameBoost.PauseServicesAsync(_boost!, Services.StreamLauncher.Trace);
+                BoostBusy = false;
+                BoostSteps.Add(step);
+                FillBoostActions();
+            }));
+        foreach (var r in _heavyRows) BoostRows.Add(r);
+        BoostRows.Add(o.Enabled
+            ? new BoostRow("Gaming boost", "On when couch mode starts", "Turn off", () =>
+            {
+                (o with { Enabled = false }).Save();
+                EndBoost();
+                CloseOverlays();
+                Consoles.Say("Gaming boost is off: everything it changed is back.");
+            })
+            : new BoostRow("Gaming boost", "Off", "Turn on", () => { (o with { Enabled = true }).Save(); CloseOverlays(); StartBoost(); }));
     }
 }

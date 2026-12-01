@@ -130,6 +130,8 @@ public sealed record AppSettings
     public bool CouchMode { get; init; }
     /// <summary>Open in couch mode when started from Steam's Big Picture or a Steam Deck's Game Mode.</summary>
     public bool CouchModeFromSteam { get; init; } = true;
+    /// <summary>Asked once on a handheld whether Vexel should start with it, in couch mode (see StartupApp).</summary>
+    public bool AskedStartup { get; init; }
     public string? LastServerId { get; init; }
     /// <summary>Controller rumble strength, 0-100%.</summary>
     public int RumbleStrength { get; init; } = 100;

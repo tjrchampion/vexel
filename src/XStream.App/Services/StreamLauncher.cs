@@ -53,6 +53,8 @@ public sealed class StreamLauncher
     public event Action? OpenSettingsRequested;
     /// <summary>"Browse Vexel" in the stream menu: the stream went to the mini player; the launcher comes forward.</summary>
     public event Action? BrowseRequested;
+    /// <summary>"Brightness & power" in the stream menu: like Browse, with the quick menu open.</summary>
+    public event Action? QuickMenuRequested;
     /// <summary>The player went back to the game from the video window (tapped it).</summary>
     public event Action? ReturnedToGame;
     /// <summary>Where the stream's window was when it closed (windowed only): the launcher reopens there.</summary>
@@ -308,6 +310,7 @@ public sealed class StreamLauncher
                 case "log" when e.Message is not null: Log?.Invoke(e.Message); break;
                 case "open-settings": OpenSettingsRequested?.Invoke(); break;
                 case "browse": BrowseRequested?.Invoke(); break;
+                case "quick": BrowseRequested?.Invoke(); QuickMenuRequested?.Invoke(); break;
                 case "returned": ReturnedToGame?.Invoke(); break;
                 case "heartbeat": OnHeartbeat(e.Message); break;
                 case "window" when WindowPlace.Parse(e.Message) is { } w: WindowClosedAt?.Invoke(w); break;

@@ -4,6 +4,8 @@
     <PackageReference Include="Concentus" Version="2.2.3" />
     <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <!-- Tests check byte layouts and parsers that aren't part of the public surface (the handheld power controls). -->
+    <InternalsVisibleTo Include="XStream.Tests" />
   </ItemGroup>
   <!-- No external dependencies: the stability engine and Xbox session layer use only the .NET base library. -->
 </Project>

@@ -24,6 +24,21 @@ finish-args:
   - --filesystem=xdg-videos/Vexel:create      # clips
   - --filesystem=~/.local/share/Steam/userdata                                       # "Add to Steam" shortcuts
   - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/userdata      # ...for Steam's Flatpak too
+  # Installed games on Home (read only: Vexel reads the stores' lists and art, never changes them)
+  - --filesystem=~/.local/share/Steam:ro                                             # Steam's libraries, art, playtime
+  - --filesystem=~/.var/app/com.valvesoftware.Steam:ro                               # ...for Steam's Flatpak too
+  - --filesystem=xdg-config/autostart:create                                        # "Start with this computer" (couch mode at sign-in)
+  - --filesystem=~/.steam:ro                                                         # which Steam game is running (registry.vdf), for its quick-settings profile
+  - --filesystem=/run/media:ro                                                       # Steam libraries on SD cards and USB drives
+  - --filesystem=xdg-config/heroic:ro                                                # Heroic (Epic, GOG, Amazon)
+  - --filesystem=~/.var/app/com.heroicgameslauncher.hgl/config/heroic:ro             # ...for Heroic's Flatpak
+  - --filesystem=xdg-data/applications:ro                                            # games in the application menu
+  - --filesystem=xdg-data/icons:ro
+  - --filesystem=xdg-data/flatpak/exports/share:ro
+  - --filesystem=/var/lib/flatpak/exports/share:ro
+  - --filesystem=host-os:ro                                                          # the system's own games (/usr/share/applications)
+  - --talk-name=org.freedesktop.Flatpak       # start an installed game on the host (flatpak-spawn --host); quick settings set
+                                              # the power limit and brightness through the host too (sysfs, logind, pkexec)
   - --filesystem=xdg-run/discord-ipc-0        # Discord "Playing" status
   - --filesystem=xdg-run/app/com.discordapp.Discord:create
   - --env=DOTNET_CLI_TELEMETRY_OPTOUT=1

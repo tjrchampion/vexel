@@ -91,7 +91,7 @@ public sealed class PlayerSession
     /// <summary>"More settings…" chosen in the stream menu: the launcher should show its Settings page.</summary>
     public event Action? MoreSettingsRequested;
     /// <summary>"Browse Vexel" in the stream menu: the launcher should come forward (the stream goes to the mini player).</summary>
-    public event Action? BrowseRequested;
+    public event Action<bool>? BrowseRequested;
     /// <summary>The player came back to the game from the launcher's Settings (tapped the video).</summary>
     public event Action? ReturnedToGame;
 
@@ -331,7 +331,7 @@ public sealed class PlayerSession
                     window.Click = overlay.OnClick;
                     overlay.DisconnectRequested += Stop;
                     overlay.MoreSettingsRequested += () => MoreSettingsRequested?.Invoke();
-                    overlay.BrowseRequested += () => BrowseRequested?.Invoke();
+                    overlay.BrowseRequested += quick => BrowseRequested?.Invoke(quick);
                     overlay.CameBack += () => ReturnedToGame?.Invoke();
                     var win = window; var ov0 = overlay;
                     // Keyboard and mouse as a controller: pauses while the menu / typing / launcher has the input.

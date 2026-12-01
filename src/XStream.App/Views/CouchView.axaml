@@ -3,6 +3,7 @@
              xmlns:vm="using:XStream.App.ViewModels"
              xmlns:app="using:XStream.App"
              xmlns:home="using:XStream.App.ViewModels.Home"
+             xmlns:boost="using:XStream.Core.Boost"
              x:Class="XStream.App.Views.CouchView"
              x:Name="Root"
              x:DataType="vm:CouchViewModel"
@@ -501,6 +502,71 @@
               </ScrollViewer>
             </Grid>
           </DockPanel>
+        </Border>
+
+        <!-- Ready to play: what the boost did in a line, and Let's play. Details has every step and choice. -->
+        <Border IsVisible="{Binding BoostOpen}" Background="{StaticResource Surface}" CornerRadius="28" Padding="56,48" Width="1040"
+                HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <StackPanel Spacing="20">
+            <StackPanel Orientation="Horizontal" Spacing="18">
+              <PathIcon Data="{StaticResource Icon.Bolt}" Width="44" Height="44" Foreground="{StaticResource Accent}" />
+              <TextBlock Text="Ready to play" FontSize="54" FontWeight="Bold" />
+            </StackPanel>
+            <TextBlock Text="Getting things out of the way…" FontSize="30" IsVisible="{Binding BoostBusy}" Foreground="{StaticResource Accent}" />
+
+            <!-- Summary -->
+            <StackPanel Spacing="14" IsVisible="{Binding !BoostDetails}">
+              <TextBlock Text="{Binding BoostSummary}" FontSize="30" TextWrapping="Wrap" LineHeight="42" />
+              <TextBlock Text="{Binding HeavySummary}" FontSize="26" Foreground="{StaticResource Muted}" TextWrapping="Wrap" IsVisible="{Binding HasHeavySummary}" />
+              <TextBlock FontSize="24" Foreground="{StaticResource Faint}" TextWrapping="Wrap">
+                <Run Text="{Binding BoostCheck}" /><Run Text="  ·  " /><Run Text="{Binding BoostUpdate}" />
+              </TextBlock>
+              <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,14,0,0">
+                <Button Classes="cbig focus-first" Command="{Binding CloseOverlaysCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="16"><PathIcon Data="{StaticResource Icon.Play}" /><TextBlock Text="Let's play" /></StackPanel>
+                </Button>
+                <Button Classes="cbig" Command="{Binding ShowBoostDetailsCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="16"><PathIcon Data="{StaticResource Icon.List}" /><TextBlock Text="Details" /></StackPanel>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Details: each step, then one row per choice with a small action on the right -->
+            <StackPanel Spacing="18" IsVisible="{Binding BoostDetails}">
+              <ItemsControl ItemsSource="{Binding BoostSteps}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="boost:BoostStep">
+                    <Grid ColumnDefinitions="Auto,300,*">
+                      <PathIcon Data="{StaticResource Icon.Check}" Width="22" Height="22" Margin="0,0,16,0" VerticalAlignment="Center"
+                                Foreground="{StaticResource Accent}" Opacity="{Binding Done, Converter={x:Static vm:HomeIcons.BoolToOpacity}}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="24" Foreground="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Height="1" Background="{StaticResource Line}" />
+              <ItemsControl ItemsSource="{Binding BoostRows}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:BoostRow">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Detail}" FontSize="21" Foreground="{StaticResource Muted}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="ghost" Padding="22,10" FontSize="22" VerticalAlignment="Center"
+                              Command="{Binding Command}" Content="{Binding Action}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Classes="cbig focus-first" HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding HideBoostDetailsCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="16"><PathIcon Data="{StaticResource Icon.ChevronLeft}" /><TextBlock Text="Back" /></StackPanel>
+              </Button>
+            </StackPanel>
+          </StackPanel>
         </Border>
 
         <Border IsVisible="{Binding AskingExit}" Background="{StaticResource Surface}" CornerRadius="28" Padding="64,56" Width="980"

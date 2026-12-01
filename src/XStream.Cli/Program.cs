@@ -20,6 +20,12 @@ using XStream.WebRtc;
 //   xstream games [console] [--all]   that console's installed games Vexel can start (store product ids); --all: what's left out
 //   xstream launch <console> <productId>   wake the console and start that game on it (no stream)
 //   xstream library [--raw]           recently played games + art (what the connecting screen shows)
+//   xstream installed [launch <id>]   games installed on this computer (Steam, Epic, GOG, Heroic, apps), or start one
+//   xstream installed add <path>      put an app on Home (Discord.app, an .exe or shortcut, a .desktop file)
+//   xstream handheld                  which handheld this is, how its power limit and brightness are set, what's being played
+//   xstream handheld tdp <watts>      set the power limit ("xstream handheld setup": the one-time permission step)
+//   xstream handheld brightness <0-100>   set the built-in screen's brightness
+//   xstream boost [apply|restore]     the gaming boost: what it would close, or do it / put it all back
 //   xstream cloud [n]                  Xbox Cloud Gaming access and games (read-only)
 //   xstream messages [who] [--shape]  Xbox messages, read-only: the inbox, or one conversation (gamertag or xuid);
 //                                      --shape prints only the reply's structure (what people wrote is left out). Sends nothing.
@@ -42,6 +48,8 @@ using XStream.WebRtc;
 //   xstream ps fake | ps stream --fake  a pretend PlayStation on 127.0.0.1, or the whole flow against one in-process
 //   play/video-test options: --windowed  --headless (no video)  --software (no GPU decode)  --vsync
 
+if (args.Length == 3 && args[0] == XStream.Core.Handheld.ElevatedHelper.Arg) return XStream.Core.Handheld.ElevatedHelper.Run(args[1], args[2]);
+
 var dir = AppPaths.Root;
 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 var auth = new XboxAuth(http);
@@ -59,6 +67,85 @@ try
             var t = await auth.PollDeviceCodeAsync(prompt);
             store.Save(t);
             Console.WriteLine("Signed in. Tokens saved to " + XStream.Core.Security.SecretStore.Default.Name);
+            break;
+        }
+        case "boost":
+        {
+            string sub = args.Length > 1 ? args[1] : "";
+            if (sub == "apply")
+            {
+                var (_, steps) = await XStream.Core.Boost.GameBoost.ApplyAsync(XStream.Core.Boost.BoostOptions.Load(), Console.Error.WriteLine);
+                foreach (var st in steps) Console.WriteLine($"{(st.Done ? "done" : "skip"),-5} {st.Title}: {st.Detail}");
+                Console.WriteLine("Put it back with: xstream boost restore");
+                break;
+            }
+            if (sub == "restore") { await XStream.Core.Boost.GameBoost.RestoreAsync(null, Console.WriteLine); Console.WriteLine("Restored"); break; }
+            var (free, total, plugged, battery) = XStream.Core.Boost.GameBoost.Check();
+            Console.WriteLine($"Memory: {free?.ToString("0.0") ?? "?"} GB free of {total?.ToString("0.0") ?? "?"} GB; {(plugged ? "plugged in" : "on battery")} {battery?.ToString() ?? ""}%");
+            var running = XStream.Core.Boost.GameBoost.Running();
+            Console.WriteLine(running.Count == 0 ? "No background apps to close" : "Would close: " + string.Join(", ", running.Select(r => r.App.Name)));
+            foreach (var h in XStream.Core.Boost.HeavyApps.Find()) Console.WriteLine($"Using a lot (offered, never closed by itself): {h.Name}, {h.Usage}");
+            if (OperatingSystem.IsWindows())
+                Console.WriteLine("Services running: " + string.Join(", ", XStream.Core.Boost.GameBoost.Services.Where(s => XStream.Core.Boost.GameBoost.ServiceRunning(s.Name)).Select(s => s.Title)));
+            break;
+        }
+        case "handheld":
+        {
+            var device = XStream.Core.Handheld.HandheldDevice.Current;
+            var limit = XStream.Core.Handheld.PowerLimits.For(device);
+            var bright = XStream.Core.Handheld.Brightness.ForThisComputer();
+            string sub = args.Length > 1 ? args[1] : "";
+            if (sub == "tdp" && args.Length > 2 && int.TryParse(args[2], out int w))
+            {
+                if (limit is null) throw new Exception("No power limit on this computer");
+                Console.WriteLine((await limit.SetAsync(w)) ?? $"Power limit set to {XStream.Core.Handheld.PowerLimits.Describe(limit, Math.Clamp(w, limit.Min, limit.Max))} ({limit.Method})");
+                break;
+            }
+            if (sub == "setup")
+            {
+                if (limit is null) throw new Exception("No power limit on this computer");
+                Console.WriteLine((await limit.SetUpAsync()) ?? "Done");
+                break;
+            }
+            if (sub == "brightness" && args.Length > 2 && int.TryParse(args[2], out int b))
+            {
+                if (bright is null) throw new Exception("No built-in screen brightness here");
+                Console.WriteLine(bright.Set(b) ?? $"Brightness {b}% ({bright.Method})");
+                break;
+            }
+            var dmi = XStream.Core.Handheld.DmiInfo.Read();
+            Console.WriteLine($"Firmware:   {dmi.Vendor} | {dmi.Product} | {dmi.Board} | {dmi.Version} | CPU {dmi.Cpu}");
+            Console.WriteLine($"Handheld:   {(device is null ? "not one Vexel knows" : $"{device.Name} ({device.MinWatts}-{device.MaxWatts} W, default {device.DefaultWatts})")}");
+            Console.WriteLine($"Power:      {(limit is null ? "none" : $"{limit.Method}, {XStream.Core.Handheld.PowerLimits.Describe(limit, limit.Min)} to {XStream.Core.Handheld.PowerLimits.Describe(limit, limit.Max)}, {limit.State}{(limit.Hint is { } h ? " - " + h : "")}")}");
+            Console.WriteLine($"Brightness: {(bright is null ? "none" : $"{bright.Method}, now {bright.Get()?.ToString() ?? "?"}%")}");
+            var games = XStream.Core.Local.InstalledGames.Scan();
+            var running = XStream.Core.Handheld.RunningGames.Find(games, Console.Error.WriteLine);
+            foreach (var r in XStream.Core.Handheld.RunningGames.All(games, new XStream.Core.Local.HomeApps().Added))
+                Console.WriteLine($"Running:    {r.Game.Title} (pid {r.ProcessId?.ToString() ?? "?"}) {r.Program}");
+            Console.WriteLine($"Playing:    {(running is null ? "nothing Vexel can see" : $"{running.Game.Title} (pid {running.ProcessId?.ToString() ?? "?"}, {running.Program ?? "Steam says so"})")}");
+            break;
+        }
+        case "installed":
+        {
+            if (args.Length >= 3 && args[1] == "add")
+            {
+                var app = XStream.Core.Local.AppCatalog.FromPath(args[2]) ?? throw new Exception("Vexel can't start " + args[2]);
+                if (XStream.Core.Local.AppCatalog.IconFor(app, Path.Combine(AppPaths.Root, "local-art")) is { } icon) app = app with { ArtPath = icon };
+                new XStream.Core.Local.HomeApps().Add(app);
+                Console.WriteLine($"Added {app.Title} to Home ({app.Id})");
+                break;
+            }
+            var found = XStream.Core.Local.InstalledGames.Scan(log: Console.Error.WriteLine);
+            if (args.Length >= 3 && args[1] == "launch")
+            {
+                var g = found.FirstOrDefault(x => x.Id == args[2]) ?? throw new Exception("No installed game " + args[2]);
+                XStream.Core.Local.InstalledGames.Start(g.Launch);
+                Console.WriteLine("Started " + g.Title);
+                break;
+            }
+            foreach (var g in found)
+                Console.WriteLine($"{XStream.Core.Local.InstalledGames.StoreName(g.Store),-10} {g.Title,-36} {g.LastPlayed:yyyy-MM-dd} {(g.Playtime is { } t ? $"{t.TotalHours:0.#} h" : ""),-8} {g.Id}  art={(g.ArtPath is null ? "-" : "yes")} hero={(g.HeroPath is null ? "-" : "yes")}");
+            Console.WriteLine($"{found.Count} installed");
             break;
         }
         case "library":

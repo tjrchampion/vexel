@@ -66,6 +66,16 @@
             </StackPanel>
           </Button>
 
+          <!-- Quick settings: brightness and power limit, per game (also the Xbox button, or both sticks in) -->
+          <Button DockPanel.Dock="Bottom" Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                  Margin="0,0,0,6" Padding="12,10" Command="{Binding OpenQuickMenuCommand}"
+                  ToolTip.Tip="Switch between what's running; brightness and power limit, saved for each game">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <PathIcon Data="{StaticResource Icon.Bolt}" Width="16" Height="16" Foreground="{StaticResource Accent}" />
+              <TextBlock Text="Quick settings" FontSize="14" />
+            </StackPanel>
+          </Button>
+
           <!-- Accounts: who's connected; opens the Accounts page -->
           <Button DockPanel.Dock="Bottom" Classes="account" Classes.on="{Binding IsAccountsPage}" Command="{Binding OpenAccountsCommand}"
                   ToolTip.Tip="Accounts: Microsoft / Xbox, Twitch, YouTube, Discord" AutomationProperties.Name="Accounts">
@@ -184,6 +194,25 @@
 
     <!-- "Play …? This ends your stream": Play on another game while browsing (B keeps playing) -->
     <v:SwitchPromptView DataContext="{Binding SwitchPrompt}" IsVisible="{Binding IsOpen}" />
+
+    <!-- "Add an app": Discord, Spotify or anything else on this computer, onto Home (B closes) -->
+    <v:AddAppView DataContext="{Binding AddApp}" IsVisible="{Binding IsOpen}" />
+    <v:QuickMenuView DataContext="{Binding QuickMenu}" IsVisible="{Binding IsOpen}" />
+    <!-- First run on a handheld: start with it? (asked once; Settings › Launcher changes it later) -->
+    <Panel IsVisible="{Binding AskStartup}">
+      <Border Background="#B3000000" />
+      <Border Classes="card" Width="560" Padding="30,26" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h2" Text="{Binding StartupQuestion}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" TextWrapping="Wrap"
+                     Text="Vexel opens in couch mode when you sign in, so it's ready to play the moment the handheld is. You can change this in Settings › Launcher." />
+          <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Classes="ghost" Content="Not now" Command="{Binding StartupNoCommand}" />
+            <Button Classes="primary focus-first" Content="Start with it" Command="{Binding StartupYesCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Panel>
 
     <!-- Sign in with your phone: the QR code dialog, over everything (B cancels) -->
     <v:PhoneSignInView DataContext="{Binding PhoneSignIn}" IsVisible="{Binding IsOpen}" />

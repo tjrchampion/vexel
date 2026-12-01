@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XStream.App.ViewModels"
+             x:Class="XStream.App.Views.AddAppView"
+             x:DataType="vm:AddAppViewModel">
+  <!-- "Add an app": every app on this computer, searchable; Browse for anything else; hidden games to show again. B closes. -->
+  <Panel>
+    <Border Background="#B3000000" PointerPressed="OnBackdrop" />
+    <Border Classes="card" Width="620" MaxHeight="760" Margin="24" Padding="28,24" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="h2" Text="Add an app" />
+          <TextBlock Classes="muted" TextWrapping="Wrap"
+                     Text="Put Discord, Spotify, a browser or any other app on Home, next to your games." />
+        </StackPanel>
+        <TextBox Grid.Row="1" Name="SearchBox" Classes="focus-first" Margin="0,16,0,8" Watermark="Search apps" Text="{Binding Search}" />
+        <TextBlock Grid.Row="2" Classes="caption" Foreground="{StaticResource Accent}" Text="{Binding Message}"
+                   IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="2,0,0,8" />
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="muted" Text="Finding apps…" IsVisible="{Binding Loading}" Margin="2,8" />
+            <StackPanel IsVisible="{Binding HasHidden}" Spacing="2" Margin="0,0,0,12">
+              <TextBlock Classes="caption" Foreground="{StaticResource Muted}" Text="HIDDEN FROM HOME" Margin="2,4" />
+              <ItemsControl ItemsSource="{Binding Hidden}" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Apps}" />
+          </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,16,0,0">
+          <Button Classes="ghost" Command="{Binding BrowseCommand}" Content="Browse…" ToolTip.Tip="Pick a program that isn't listed" />
+          <Button Classes="primary" Command="{Binding CloseCommand}">
+            <TextBlock><Run Text="Done  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Panel>
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:AddAppItemViewModel">
+      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" Padding="8,6"
+              Command="{Binding $parent[UserControl].((vm:AddAppViewModel)DataContext).PickCommand}" CommandParameter="{Binding}"
+              AutomationProperties.Name="{Binding Title}">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Panel Width="32" Height="32" Margin="0,0,12,0">
+            <Border CornerRadius="8" Background="{StaticResource Surface3}" IsVisible="{Binding !HasIcon}">
+              <PathIcon Data="{StaticResource Icon.Grid}" Width="14" Height="14" Foreground="{StaticResource Faint}" />
+            </Border>
+            <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+          </Panel>
+          <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <TextBlock Grid.Column="2" Text="{Binding ActionText}" VerticalAlignment="Center" FontWeight="SemiBold"
+                     Foreground="{StaticResource Accent}" Opacity="{Binding !Added, Converter={x:Static vm:HomeIcons.BoolToOpacity}}" />
+          <TextBlock Grid.Column="2" Text="Added" VerticalAlignment="Center" Foreground="{StaticResource Muted}" IsVisible="{Binding Added}" />
+        </Grid>
+      </Button>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+</UserControl>

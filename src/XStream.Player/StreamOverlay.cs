@@ -31,7 +31,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     {
         Resume, XboxButton, Type,
         Profile, MaxBitrate, Tips,
-        Picture, Clarity, Enhance, ColorFilter, Fullscreen, MiniPlayer, Browse, Stats,
+        Picture, Clarity, Enhance, ColorFilter, Fullscreen, MiniPlayer, Browse, QuickSettings, Stats,
         Volume, Microphone, Party, Rumble, TriggerRumble, MouseSpeed,
         Screenshot, SaveClip, MoreSettings, Disconnect, TurnOff,
         PlayTogether, VoiceChat, VoiceVolume, GoLive, Achievements, Messages,
@@ -59,6 +59,8 @@ public sealed partial class StreamOverlay : IVideoOverlay
         if (clips) game.Add(Item.SaveClip);
         game.Add(Item.MiniPlayer);
         game.Add(Item.Browse);
+        // Brightness and the power limit (Vexel's quick menu), where this computer has either.
+        if (XStream.Core.Handheld.HandheldDevice.Current is not null || OperatingSystem.IsMacOS()) game.Add(Item.QuickSettings);
         var sound = new List<Item> { Item.Volume, Item.Microphone, Item.Rumble, Item.TriggerRumble };
         if (together == TogetherMode.Host) sound.InsertRange(2, [Item.VoiceChat, Item.VoiceVolume]); // Play together voice
         if (mouse) sound.Add(Item.MouseSpeed); // keyboard and mouse can play: tune the mouse while playing
@@ -113,7 +115,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     /// <summary>"More settings…": bring the launcher's Settings page forward.</summary>
     public event Action? MoreSettingsRequested;
     /// <summary>"Browse Vexel": the stream shrinks to the mini player and the launcher comes forward with the controller.</summary>
-    public event Action? BrowseRequested;
+    public event Action<bool>? BrowseRequested; // true: with the quick menu open
     private bool _pipFocus; // browsing: the launcher's controller focus is on the mini player (A zooms back in)
     /// <summary>Browsing: the launcher moved the controller's focus onto (or off) this mini player. Any thread.</summary>
     public void SetPipFocus(bool on) { lock (_gate) { if (_pipFocus == on) return; _pipFocus = on; _dirty = true; } }
@@ -725,7 +727,8 @@ public sealed partial class StreamOverlay : IVideoOverlay
             case Item.Clarity: Set(s => s with { Clarity = (ClarityLevel)(activate ? Cycle((int)s.Clarity, 4, 1) : Math.Clamp((int)s.Clarity + dir, 0, 3)) }); break;
             case Item.Fullscreen: ToggleFullscreen(); break;
             case Item.MiniPlayer: if (activate) ToggleMini(); break;
-            case Item.Browse: if (activate) { GoAway(browse: true); BrowseRequested?.Invoke(); } break;
+            case Item.Browse: if (activate) { GoAway(browse: true); BrowseRequested?.Invoke(false); } break;
+            case Item.QuickSettings: if (activate) { GoAway(browse: true); BrowseRequested?.Invoke(true); } break;
             case Item.ColorFilter:
                 Set(s => s with { ColorFilter = (ColorFilter)Cycle((int)s.ColorFilter, ColorFilterNames.Length, activate ? 1 : dir) });
                 break;
@@ -1365,6 +1368,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
         Item.Fullscreen => "Full screen",
         Item.MiniPlayer => "Mini player (F8)",
         Item.Browse => "Browse Vexel",
+        Item.QuickSettings => "Brightness & power…",
         Item.ColorFilter => "Colour filter",
         Item.Enhance => "Enhance (sharper when enlarged)",
         Item.Stats => "Stats on screen",

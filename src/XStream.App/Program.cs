@@ -9,8 +9,14 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Windows: Vexel's admin helper for power limits (started by the quick menu with Windows' admin prompt).
+        if (args.Length == 3 && args[0] == XStream.Core.Handheld.ElevatedHelper.Arg)
+            return XStream.Core.Handheld.ElevatedHelper.Run(args[1], args[2]);
         bool child = args.Length >= 2 && args[0] == StreamLauncherArgs.ChildCommand;
         CrashLog.Install(child ? "stream" : "launcher");
+        // Instead of the Windows desktop: if Vexel crashes, the desktop opens so you're never left with a black screen.
+        if (!child && XStream.Core.Native.StartupApp.RunningAsShell(args))
+            AppDomain.CurrentDomain.UnhandledException += (_, _) => XStream.Core.Native.StartupApp.OpenDesktop();
 
         // Single-file Windows build: SDL2/FFmpeg live in a folder unpacked from the exe (see NativeBundle).
         Services.NativeBundle.Register();
@@ -54,7 +60,19 @@ internal static class Program
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+    public static AppBuilder BuildAvaloniaApp()
+    {
+#if DEBUG
+        // Screenshots on a computer whose screen is off (or none): Skia renders into memory; XSTREAM_DEMO_SHOT saves it.
+        if (Environment.GetEnvironmentVariable("XSTREAM_HEADLESS") == "1")
+            return Avalonia.Headless.AvaloniaHeadlessPlatformExtensions.UseHeadless(AppBuilder.Configure<App>().UseSkia(),
+                new Avalonia.Headless.AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .WithInterFont().With(new FontManagerOptions { DefaultFamilyName = "fonts:Inter#Inter" });
+#endif
+        return Desktop();
+    }
+
+    private static AppBuilder Desktop() => AppBuilder.Configure<App>()
         .UsePlatformDetect()
         .WithInterFont()
         .With(new FontManagerOptions { DefaultFamilyName = "fonts:Inter#Inter" })

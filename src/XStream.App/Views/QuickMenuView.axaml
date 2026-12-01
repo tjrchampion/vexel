@@ -1,0 +1,106 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XStream.App.ViewModels"
+             x:Class="XStream.App.Views.QuickMenuView"
+             x:DataType="vm:QuickMenuViewModel">
+  <!-- The quick menu: brightness and power limit, saved per game as they change; back to the game. B closes. -->
+  <Panel>
+    <Border Background="#99000000" PointerPressed="OnBackdrop" />
+    <Border Classes="card" Width="420" Margin="16" Padding="26,22" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption" Foreground="{StaticResource Muted}" Text="{Binding DeviceName}" />
+          <TextBlock Classes="h2" Text="Quick settings" />
+          <Border IsVisible="{Binding HasGame}" Background="{StaticResource Surface3}" CornerRadius="10" Padding="12,10" Margin="0,10,0,0">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="caption" Foreground="{StaticResource Muted}" Text="PLAYING" />
+              <TextBlock Text="{Binding GameTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+          <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="{Binding SavingText}" Margin="0,8,0,0" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" Margin="0,16,0,0" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="22">
+            <TextBlock Classes="caption" Foreground="{StaticResource Accent}" Text="{Binding Message}" TextWrapping="Wrap"
+                       IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+            <StackPanel Spacing="4" IsVisible="{Binding HasRunning}">
+              <TextBlock Classes="caption" Foreground="{StaticResource Muted}" Text="RUNNING NOW" Margin="2,0,0,4" />
+              <ItemsControl ItemsSource="{Binding Running}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RunningItemViewModel">
+                    <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" Padding="8,6"
+                            Command="{Binding $parent[UserControl].((vm:QuickMenuViewModel)DataContext).SwitchCommand}" CommandParameter="{Binding}"
+                            AutomationProperties.Name="{Binding Title}" ToolTip.Tip="Switch to it">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Panel Width="36" Height="36" Margin="0,0,12,0">
+                          <Border CornerRadius="8" Background="{StaticResource Surface3}" IsVisible="{Binding !HasIcon}">
+                            <PathIcon Data="{StaticResource Icon.Gamepad}" Width="16" Height="16" Foreground="{StaticResource Faint}" />
+                          </Border>
+                          <Border CornerRadius="8" ClipToBounds="True" IsVisible="{Binding HasIcon}">
+                            <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                          </Border>
+                        </Panel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Muted}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="Switch" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Accent}" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding HasBrightness}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Brightness" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="{Binding BrightnessText}" Foreground="{StaticResource Muted}" />
+              </Grid>
+              <Slider Classes="focus-first" Minimum="1" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Brightness}"
+                      AutomationProperties.Name="Brightness" />
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding HasPower}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding PowerLabel}" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="{Binding PowerText}" Foreground="{StaticResource Muted}" IsVisible="{Binding PowerReady}" />
+              </Grid>
+              <Slider Minimum="{Binding PowerMin}" Maximum="{Binding PowerMax}" SmallChange="1" LargeChange="5" TickFrequency="1"
+                      IsSnapToTickEnabled="True" Value="{Binding Power}" IsVisible="{Binding PowerReady}"
+                      AutomationProperties.Name="{Binding PowerLabel}" />
+              <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="Lower lasts longer on battery and runs cooler; higher runs games faster."
+                         IsVisible="{Binding PowerReady}" />
+              <Button Classes="primary" HorizontalAlignment="Left" Command="{Binding SetUpCommand}" Content="Allow Vexel to set it"
+                      IsVisible="{Binding PowerNeedsSetup}" />
+              <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="{Binding PowerHint}" IsVisible="{Binding HasPowerHint}" />
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding PowerUnavailable}">
+              <TextBlock Text="Power limit (TDP)" FontWeight="SemiBold" />
+              <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="{Binding PowerHint}" />
+            </StackPanel>
+
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !HasAnything}"
+                       Text="Brightness and power limit work on handhelds, laptops and Macs. This computer has neither." />
+
+            <Button Classes="ghost" HorizontalAlignment="Left" Command="{Binding ResetGameCommand}" IsVisible="{Binding HasGameProfile}"
+                    Content="Use my default for this game" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Spacing="12" Margin="0,16,0,0">
+          <TextBlock Classes="caption" Foreground="{StaticResource Faint}" TextWrapping="Wrap" Text="{Binding ButtonHint}" />
+          <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+            <Button Classes="ghost" Command="{Binding BackToGameCommand}" IsVisible="{Binding CanBackToGame}" Content="Back to game" />
+            <Button Classes="primary" Command="{Binding CloseCommand}">
+              <TextBlock><Run Text="Done  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>
+            </Button>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Panel>
+</UserControl>

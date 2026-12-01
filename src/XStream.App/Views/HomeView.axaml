@@ -83,6 +83,7 @@
     <Style Selector="Border.source.cloud"><Setter Property="TextElement.Foreground" Value="#8EC5FF" /></Style>
     <Style Selector="Border.source.pc"><Setter Property="TextElement.Foreground" Value="#C7A6FF" /></Style>
     <Style Selector="Border.source.ps"><Setter Property="TextElement.Foreground" Value="#7FA8FF" /></Style>
+    <Style Selector="Border.source.local"><Setter Property="TextElement.Foreground" Value="#FFC56E" /></Style>
 
     <!-- Banner -->
     <Style Selector="Image.hero-art"><Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.35" /></Transitions></Setter></Style>
@@ -130,6 +131,12 @@
     <DataTemplate DataType="home:HomeTileViewModel">
       <Button Classes="hometile" Command="{Binding PlayCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding Title}"
               AutomationProperties.Name="{Binding Title}">
+        <Button.ContextFlyout>
+          <MenuFlyout>
+            <MenuItem Header="Play" Command="{Binding PlayCommand}" CommandParameter="{Binding}" />
+            <MenuItem Header="Remove from Home" Command="{Binding RemoveCommand}" CommandParameter="{Binding}" IsVisible="{Binding CanRemove}" />
+          </MenuFlyout>
+        </Button.ContextFlyout>
         <StackPanel Spacing="8">
           <c:AspectBox Ratio="0.5625">
             <Panel>
@@ -149,7 +156,7 @@
                       </LinearGradientBrush>
                     </Border.Background>
                   </Border>
-                  <Border Classes="source" Classes.xbox="{Binding IsXbox}" Classes.cloud="{Binding IsCloud}" Classes.pc="{Binding IsPc}" Classes.ps="{Binding IsPlayStation}">
+                  <Border Classes="source" Classes.xbox="{Binding IsXbox}" Classes.cloud="{Binding IsCloud}" Classes.pc="{Binding IsPc}" Classes.ps="{Binding IsPlayStation}" Classes.local="{Binding IsLocal}">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                       <PathIcon Data="{Binding SourceIcon, Converter={x:Static vm:HomeIcons.ToGeometry}}" />
                       <TextBlock Text="{Binding SourceLabel}" />
@@ -174,6 +181,13 @@
         <StackPanel Orientation="Horizontal" Spacing="10">
           <PathIcon Data="{Binding Icon, Converter={x:Static vm:HomeIcons.ToGeometry}}" Width="18" Height="18" Foreground="{StaticResource Muted}" />
           <TextBlock Classes="h2" Text="{Binding Title}" />
+          <Button Classes="ghost" Command="{Binding AddCommand}" IsVisible="{Binding CanAdd}" Margin="8,0,0,0" Padding="12,5" FontSize="13" VerticalAlignment="Center"
+                  ToolTip.Tip="Add Discord, Spotify or any other app on this computer to Home">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="+" FontWeight="Bold" />
+              <TextBlock Text="Add an app" />
+            </StackPanel>
+          </Button>
         </StackPanel>
         <ScrollViewer Classes="tilerow" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
           <ItemsControl Classes="small" ItemsSource="{Binding Tiles}" Margin="28,28,28,30">
@@ -220,7 +234,8 @@
           <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="36,0,36,44" Spacing="8" MaxWidth="680">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Border Classes="source" Margin="0" Classes.xbox="{Binding Hero.IsXbox, FallbackValue=False}" Classes.cloud="{Binding Hero.IsCloud, FallbackValue=False}"
-                      Classes.pc="{Binding Hero.IsPc, FallbackValue=False}" Classes.ps="{Binding Hero.IsPlayStation, FallbackValue=False}">
+                      Classes.pc="{Binding Hero.IsPc, FallbackValue=False}" Classes.ps="{Binding Hero.IsPlayStation, FallbackValue=False}"
+                      Classes.local="{Binding Hero.IsLocal, FallbackValue=False}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <PathIcon Data="{Binding Hero.SourceIcon, FallbackValue=Icon.Console, Converter={x:Static vm:HomeIcons.ToGeometry}}" />
                   <TextBlock Text="{Binding Hero.SourceLabel, FallbackValue=''}" />

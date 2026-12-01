@@ -85,6 +85,17 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.8.0" date="2026-12-01">
+      <description>
+        <p>Vexel becomes a launcher and a handheld companion:</p>
+        <ul>
+          <li>Your installed games and your own apps sit alongside streaming, in couch mode too.</li>
+          <li>Quick settings on handhelds: brightness and power limits (TDP), saved per game automatically, opened with the Guide button, L3+R3 or the handheld's own button.</li>
+          <li>Gaming boost: closes background apps, quiets notifications and picks the best performance mode while you play, then puts it all back.</li>
+          <li>Start Vexel in couch mode with the computer.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.5" date="2026-11-29">
       <description>
         <p>HDR: real HDR from a gaming PC on HDR displays (Windows and Mac), and normal streams look right with Windows HDR on.</p>

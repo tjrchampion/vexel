@@ -37,6 +37,12 @@ public sealed class GamepadNavigator : IDisposable
     public event Action? Refresh;
     /// <summary>X: options for the focused control (its DataContext).</summary>
     public event Action<object?>? Options;
+    /// <summary>The quick menu: the Xbox button, both sticks pressed in, or a handheld's own menu button (ROG Ally). Works
+    /// while a game is in front too, so Vexel can come forward over it.</summary>
+    public event Action? QuickMenu;
+    /// <summary>True while Vexel is behind a game: then only the quick menu's buttons do anything here.</summary>
+    public Func<bool>? Background { get; set; }
+    private XStream.Core.Handheld.HandheldButtons? _handheldButtons;
 
     public bool Available { get; private set; }
     /// <summary>Controllers connected right now (-1: not known, i.e. not polling).</summary>
@@ -73,6 +79,8 @@ public sealed class GamepadNavigator : IDisposable
             catch { Available = false; return; } // no SDL2 / XInput: keyboard and mouse still work
         }
         _held = GamepadButtons.None;
+        if (_handheldButtons is null && XStream.Core.Handheld.HandheldButtons.Supported(XStream.Core.Handheld.HandheldDevice.Current))
+            _handheldButtons = new XStream.Core.Handheld.HandheldButtons(StreamLauncher.Trace);
         _timer.Start();
     }
 
@@ -119,7 +127,15 @@ public sealed class GamepadNavigator : IDisposable
             if (s.LeftX > 0.6f) now |= GamepadButtons.DPadRight;
         }
         var pressed = now & ~_held;
+        var before = _held;
         _held = now;
+
+        // The quick menu: Xbox button, or both sticks pressed in (for pads and handhelds without one), or the handheld's own.
+        const GamepadButtons sticks = GamepadButtons.LeftThumb | GamepadButtons.RightThumb;
+        bool quick = pressed.HasFlag(GamepadButtons.Nexus) || ((now & sticks) == sticks && (before & sticks) != sticks);
+        if (_handheldButtons?.Poll() == true) quick = true;
+        if (quick) { QuickMenu?.Invoke(); return; }
+        if (Background?.Invoke() == true) { _repeatButton = 0; return; }
 
         const GamepadButtons dirs = GamepadButtons.DPadUp | GamepadButtons.DPadDown | GamepadButtons.DPadLeft | GamepadButtons.DPadRight;
         // Held direction repeats: first after 400 ms, then every 110 ms.
@@ -305,5 +321,9 @@ public sealed class GamepadNavigator : IDisposable
         if (Focused is not { } f || !IsCandidate(f)) FocusDefault();
     }, DispatcherPriority.Loaded);
 
-    public void Dispose() => Disable();
+    public void Dispose()
+    {
+        Disable();
+        _handheldButtons?.Dispose();
+    }
 }

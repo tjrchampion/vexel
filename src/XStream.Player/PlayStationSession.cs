@@ -68,7 +68,7 @@ public sealed class PlayStationSession
     /// <summary>"More settings…" in the stream menu: the launcher should show its Settings over the stream.</summary>
     public event Action? MoreSettingsRequested;
     /// <summary>"Browse Vexel" in the stream menu: the launcher should come forward (the stream goes to the mini player).</summary>
-    public event Action? BrowseRequested;
+    public event Action<bool>? BrowseRequested;
     /// <summary>Back from the launcher (its Settings closed, or browsing ended): the controller is the game's again.</summary>
     public event Action? ReturnedToGame;
     /// <summary>The launcher is done: give the controller back to the game and bring the stream forward.</summary>
@@ -134,7 +134,7 @@ public sealed class PlayStationSession
                 window.Click = overlay.OnClick;
                 overlay.DisconnectRequested += Stop;
                 overlay.MoreSettingsRequested += () => MoreSettingsRequested?.Invoke();
-                overlay.BrowseRequested += () => BrowseRequested?.Invoke();
+                overlay.BrowseRequested += quick => BrowseRequested?.Invoke(quick);
                 overlay.CameBack += () => ReturnedToGame?.Invoke();
                 // HDR from a PS5 (HEVC, PQ) when this screen can show it: decided now, before connecting.
                 psHdr = live.Hdr && o.Console.Kind == PsConsoleKind.PS5 && window is { CanShowHdr: true, DisplayIsHdr: true } && VideoDecoder.CanDecodeHevc;

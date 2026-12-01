@@ -1396,6 +1396,8 @@ tests.AddRange(AchievementPanelTests.All);
 tests.AddRange(LibraryTests.All);
 tests.AddRange(MessageTests.All);
 tests.AddRange(SteamTests.All);
+tests.AddRange(LocalGamesTests.All);
+tests.AddRange(HandheldTests.All);
 tests.AddRange(PcTests.All);
 tests.AddRange(PlayStationTests.All);
 tests.AddRange(PadKindTests.All);

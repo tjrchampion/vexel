@@ -59,7 +59,7 @@ public static class PlayerHost
         session.Info += i => Emit(new PlayerEvent { Type = "info", Info = i });
         session.Ended += (sum, path) => Emit(new PlayerEvent { Type = "summary", Summary = sum, Message = path });
         session.MoreSettingsRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "open-settings" }); };
-        session.BrowseRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "browse" }); };
+        session.BrowseRequested += quick => { LetLauncherForward(); Emit(new PlayerEvent { Type = quick ? "quick" : "browse" }); };
         session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         session.TogetherChanged += t => Emit(new PlayerEvent { Type = "together", Together = t });
         // Go live: the site's name while live (or connecting), "" once it ends. Never the stream key.
@@ -248,7 +248,7 @@ public static class PlayerHost
         session.Log += m => Emit(new PlayerEvent { Type = "log", Message = m });
         session.Stats += s => Emit(new PlayerEvent { Type = "stats", Stats = s });
         session.MoreSettingsRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "open-settings" }); };
-        session.BrowseRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "browse" }); };
+        session.BrowseRequested += quick => { LetLauncherForward(); Emit(new PlayerEvent { Type = quick ? "quick" : "browse" }); };
         session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         new Thread(() =>
         {
@@ -320,7 +320,7 @@ public static class PlayerHost
         session.Log += m => Emit(new PlayerEvent { Type = "log", Message = m });
         session.Stats += s => Emit(new PlayerEvent { Type = "stats", Stats = s });
         session.MoreSettingsRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "open-settings" }); };
-        session.BrowseRequested += () => { LetLauncherForward(); Emit(new PlayerEvent { Type = "browse" }); };
+        session.BrowseRequested += quick => { LetLauncherForward(); Emit(new PlayerEvent { Type = quick ? "quick" : "browse" }); };
         session.ReturnedToGame += () => Emit(new PlayerEvent { Type = "returned" });
         new Thread(() =>
         {

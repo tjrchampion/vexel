@@ -60,3 +60,19 @@ Type: filesandordirs; Name: "{app}"
 Type: filesandordirs; Name: "{localappdata}\XStream\native"
 Type: filesandordirs; Name: "{localappdata}\XStream\updates"
 Type: dirifempty; Name: "{localappdata}\XStream"
+
+[Code]
+// Vexel can start at sign-in (Run key) or replace the Windows desktop for this user (Winlogon Shell). Uninstalling
+// takes both away: a shell pointing at a removed Vexel would leave a black screen at sign-in.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Shell: String;
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Vexel');
+    if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows NT\CurrentVersion\Winlogon', 'Shell', Shell) then
+      if Pos('--shell', Shell) > 0 then
+        RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows NT\CurrentVersion\Winlogon', 'Shell');
+  end;
+end;
