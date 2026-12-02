@@ -57,6 +57,58 @@
     </Style>
     <Style Selector="Button.ctile:focus-visible TextBlock.name"><Setter Property="Foreground" Value="{StaticResource Text}" /></Style>
 
+    <!-- Store tab: category and filter chips, and the Home / Store tabs up top -->
+    <Style Selector="Button.cchip">
+      <Setter Property="FontSize" Value="26" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="26,12" />
+      <Setter Property="CornerRadius" Value="30" /><Setter Property="Background" Value="{DynamicResource SurfaceA99Brush}" />
+    </Style>
+    <Style Selector="Button.cchip /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderThickness" Value="3" /><Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.cchip.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="{StaticResource OnAccent}" />
+    </Style>
+    <Style Selector="Button.cchip.set /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="BorderBrush" Value="{StaticResource AccentLine}" />
+    </Style>
+    <Style Selector="Button.cchip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource Text}" />
+    </Style>
+    <Style Selector="Border.cpanel Button.cchip"><Setter Property="Background" Value="{StaticResource Surface3}" /></Style>
+    <Style Selector="Button.ctab">
+      <Setter Property="FontSize" Value="32" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="26,10" />
+      <Setter Property="CornerRadius" Value="14" /><Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{StaticResource Muted}" />
+    </Style>
+    <Style Selector="Button.ctab /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderThickness" Value="0,0,0,4" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Button.ctab.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{StaticResource Text}" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.ctab:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceA99Brush}" /><Setter Property="Foreground" Value="{StaticResource Text}" />
+    </Style>
+    <!-- A store card: only the cover grows (the name and price under it stay in line with their neighbours) -->
+    <Style Selector="Button.ctile.cstore:focus-visible"><Setter Property="RenderTransform" Value="scale(1)" /></Style>
+    <Style Selector="Button.cstore Panel.cover">
+      <Setter Property="RenderTransformOrigin" Value="50%,50%" /><Setter Property="RenderTransform" Value="scale(1)" />
+      <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut" /></Transitions></Setter>
+    </Style>
+    <Style Selector="Button.cstore:focus-visible Panel.cover"><Setter Property="RenderTransform" Value="scale(1.06)" /></Style>
+    <Style Selector="Button.cstore:focus-visible TextBlock.name"><Setter Property="Foreground" Value="{StaticResource Accent}" /></Style>
+
+    <!-- The top bar while a game's prices are open: faded, not grey boxes -->
+    <Style Selector="Button.ctop:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.ctop:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
+    <Style Selector="Border.ccut">
+      <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="10,4" />
+    </Style>
+    <Style Selector="Border.ccut TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource OnAccent}" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="FontSize" Value="22" />
+    </Style>
+
     <!-- Panel buttons (menu, options, "Exit couch mode?") -->
     <Style Selector="Button.cbig">
       <Setter Property="FontSize" Value="30" /><Setter Property="FontWeight" Value="SemiBold" />
@@ -113,6 +165,8 @@
     <Style Selector="Button.ckey:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="{StaticResource OnAccent}" />
     </Style>
+    <!-- Tiles have their own ring round the art; the app's ring round the whole button would box the text too -->
+    <Style Selector="Button.ctile /template/ Border#FocusRing"><Setter Property="IsVisible" Value="False" /></Style>
     <Style Selector="Button.ckey /template/ Border#FocusRing"><Setter Property="IsVisible" Value="False" /></Style>
     <!-- Where a game is: Xbox, Cloud, PC, PlayStation -->
     <Style Selector="Border.csource">
@@ -129,6 +183,36 @@
   </UserControl.Styles>
 
   <UserControl.Resources>
+    <!-- A game in the Store tab: cover, discount, name, cheapest price and where -->
+    <DataTemplate x:Key="CouchStoreTile" x:DataType="vm:StoreGameViewModel">
+      <Button Classes="ctile cstore" Command="{Binding #Root.((vm:CouchViewModel)DataContext).OpenStoreGameCommand}" CommandParameter="{Binding}">
+        <StackPanel Width="230" Spacing="6">
+          <Panel Classes="cover" Height="345">
+            <Border Classes="ccard">
+              <Panel>
+                <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" Margin="20" VerticalAlignment="Center"
+                           TextAlignment="Center" Foreground="{StaticResource Muted}" IsVisible="{Binding !HasPoster}" />
+                <Image Source="{Binding Poster}" Stretch="UniformToFill" />
+              </Panel>
+            </Border>
+            <Border Classes="ring" />
+            <Border Classes="ccut" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" IsVisible="{Binding HasCut}">
+              <TextBlock Text="{Binding CutText}" />
+            </Border>
+            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" CornerRadius="10" Padding="10,4" Background="{DynamicResource BgACCBrush}" IsVisible="{Binding Installed}">
+              <TextBlock Text="Installed" FontSize="20" FontWeight="SemiBold" />
+            </Border>
+          </Panel>
+          <TextBlock Classes="name" Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="4,6,4,0" />
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="4,0">
+            <TextBlock Text="{Binding PriceText}" FontSize="26" FontWeight="Bold" Foreground="{StaticResource Accent}" />
+            <TextBlock Text="{Binding RegularText}" FontSize="20" Foreground="{StaticResource Faint}" TextDecorations="Strikethrough" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Text="{Binding ShopText}" FontSize="20" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="4,0" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+
     <!-- A game from any device (the Home page's tiles): art, where it is, name. Big in "Jump back in". -->
     <DataTemplate x:Key="HomeTile" x:DataType="home:HomeTileViewModel">
       <Button Classes="ctile" Command="{Binding PlayCommand}" CommandParameter="{Binding}" IsEnabled="{Binding Ready}">
@@ -187,10 +271,16 @@
       </Panel>
       <DockPanel Name="Main" IsEnabled="{Binding !HasOverlay}">
         <!-- Top: brand, clock, menu -->
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" Margin="96,56,96,8">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" Margin="96,56,96,8" IsEnabled="{Binding !Store.Modal}">
           <StackPanel Orientation="Horizontal" Spacing="20" VerticalAlignment="Center">
             <Image Source="avares://XStream/Assets/xstream.png" Width="64" Height="64" RenderOptions.BitmapInterpolationMode="HighQuality" />
             <TextBlock Text="Vexel" FontSize="46" FontWeight="Bold" VerticalAlignment="Center" LetterSpacing="-0.5" />
+          </StackPanel>
+          <!-- Home / Store (the View button switches) -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="64,0,0,0" VerticalAlignment="Center">
+            <Button Classes="ctab ctop no-default" Classes.on="{Binding IsHomeTab}" Content="Home" Command="{Binding SelectTabCommand}" CommandParameter="0" />
+            <Button Classes="ctab ctop no-default" Classes.on="{Binding IsStoreTab}" Content="Store" Command="{Binding SelectTabCommand}" CommandParameter="1" />
+            <Border Classes="glyph" VerticalAlignment="Center" Margin="10,0,0,0"><PathIcon Data="{StaticResource Icon.PadView}" Width="22" Height="22" /></Border>
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="36" VerticalAlignment="Center" Margin="0,0,24,0">
             <TextBlock Text="{Binding Clock}" FontSize="40" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -218,7 +308,15 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal">
               <Border Classes="glyph"><TextBlock Text="{Binding A, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding AColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Select" />
               <Border Classes="glyph"><TextBlock Text="{Binding B, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding BColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Back" />
-              <Border Classes="glyph"><TextBlock Text="{Binding X, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding XColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="More" />
+              <StackPanel Orientation="Horizontal" IsVisible="{Binding IsStoreTab}">
+                <Border Classes="glyph"><TextBlock Text="{Binding LB, Source={x:Static vm:PadGlyphs.Current}}" FontSize="18" /></Border>
+                <Border Classes="glyph" Margin="8,0,0,0"><TextBlock Text="{Binding RB, Source={x:Static vm:PadGlyphs.Current}}" FontSize="18" /></Border>
+                <TextBlock Classes="hint" Text="Category" />
+                <Border Classes="glyph"><TextBlock Text="{Binding X, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding XColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Filters" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" IsVisible="{Binding IsHomeTab}">
+                <Border Classes="glyph"><TextBlock Text="{Binding X, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding XColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="More" />
+              </StackPanel>
               <Border Classes="glyph"><TextBlock Text="{Binding Y, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding YColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Search" />
               <Border Classes="glyph"><PathIcon Data="{StaticResource Icon.PadMenu}" Width="22" Height="22" /></Border><TextBlock Classes="hint" Text="{Binding Menu, Source={x:Static vm:PadGlyphs.Current}}" Margin="14,0,0,0" />
             </StackPanel>
@@ -251,7 +349,7 @@
         </Border>
 
         <!-- Spotlight: the focused item, large on the first row; past it, a compact strip (animated) so two whole rows fit -->
-        <Panel DockPanel.Dock="Top" Classes="spot" Classes.compact="{Binding SpotCompact}" Margin="96,16,96,22">
+        <Panel DockPanel.Dock="Top" Classes="spot" Classes.compact="{Binding SpotCompact}" Margin="96,16,96,22" IsVisible="{Binding IsHomeTab}">
           <StackPanel Spacing="8" VerticalAlignment="Bottom" IsVisible="{Binding HasSpot}">
             <StackPanel Orientation="Horizontal" Spacing="12">
               <PathIcon Data="{Binding SpotIcon, Converter={x:Static app:Conv.Icon}}" Width="26" Height="26" Foreground="{StaticResource Accent}" />
@@ -270,7 +368,8 @@
           </StackPanel>
         </Panel>
 
-        <ScrollViewer Name="Rows" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False">
+        <Panel>
+        <ScrollViewer Name="Rows" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False" IsVisible="{Binding IsHomeTab}">
           <StackPanel Spacing="18" Margin="0,10,0,40">
 
             <!-- Jump back in: the last games you played, on any device -->
@@ -424,7 +523,238 @@
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
+
+        <!-- The Store tab: categories (LB / RB), filters, Featured rows or a grid; a game's prices over it -->
+        <Panel Name="StoreArea" x:DataType="vm:StoreViewModel" DataContext="{Binding Store}" IsVisible="{Binding #Root.((vm:CouchViewModel)DataContext).IsStoreTab}">
+          <DockPanel IsEnabled="{Binding !Modal}">
+            <StackPanel DockPanel.Dock="Top" Spacing="16" Margin="0,24,0,8">
+              <ScrollViewer Classes="shelf">
+                <StackPanel Orientation="Horizontal" Spacing="14" Margin="96,6">
+                  <Button Classes="cchip no-default" Command="{Binding #Root.((vm:CouchViewModel)DataContext).OpenSearchCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                      <PathIcon Data="{StaticResource Icon.Search}" Width="24" Height="24" />
+                      <TextBlock Text="Search" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="cchip no-default" Classes.on="{Binding IsGenre}" Command="{Binding OpenPanelCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                      <PathIcon Data="{StaticResource Icon.Grid}" Width="24" Height="24" />
+                      <TextBlock Text="{Binding GenreButton}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="cchip no-default" Classes.set="{Binding HasFilters}" Command="{Binding OpenPanelCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                      <PathIcon Data="{StaticResource Icon.Filter}" Width="24" Height="24" />
+                      <TextBlock Text="{Binding FilterButton}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Border Width="2" Height="40" Background="{StaticResource Line}" VerticalAlignment="Center" Margin="4,0" />
+                  <ItemsControl ItemsSource="{Binding MainCategories}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:StoreCategoryItem">
+                        <Button Classes="cchip no-default" Classes.on="{Binding IsOn}"
+                                Command="{Binding #StoreArea.((vm:StoreViewModel)DataContext).SelectCategoryCommand}" CommandParameter="{Binding}">
+                          <StackPanel Orientation="Horizontal" Spacing="12">
+                            <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="24" Height="24" />
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+              <!-- The filters in use, in a line -->
+              <StackPanel Orientation="Horizontal" Spacing="14" Margin="96,0" IsVisible="{Binding HasFilters}">
+                <PathIcon Data="{StaticResource Icon.Filter}" Width="22" Height="22" Foreground="{StaticResource Accent}" />
+                <TextBlock Text="{Binding FilterSummary}" FontSize="24" Foreground="{DynamicResource FgAD9Brush}" VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+
+            <ScrollViewer Name="StoreScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="14" Margin="0,10,0,40">
+                <TextBlock Classes="note" IsVisible="{Binding NeedsKey}"
+                           Text="Prices need an IsThereAnyDeal key. This copy of Vexel was built without one: add yours in Settings › Store." />
+                <TextBlock Classes="note" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                <TextBlock Classes="note" Text="Loading prices…" IsVisible="{Binding Loading}" />
+
+                <!-- Featured: a row per category -->
+                <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding IsFeatured}" ClipToBounds="False">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StoreRowViewModel">
+                      <StackPanel>
+                        <TextBlock Classes="row" Text="{Binding Title}" />
+                        <ScrollViewer Classes="shelf">
+                          <StackPanel Orientation="Horizontal" Spacing="32" Margin="96,26,96,30">
+                            <ItemsControl Classes="crow" ItemsSource="{Binding Games}" ItemTemplate="{StaticResource CouchStoreTile}" ClipToBounds="False">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="32" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <!-- See all: the category on its own -->
+                            <Button Classes="ctile" VerticalAlignment="Top" Command="{Binding #StoreArea.((vm:StoreViewModel)DataContext).SeeAllCommand}" CommandParameter="{Binding}"
+                                    IsVisible="{Binding !Loading}">
+                              <Panel Width="230" Height="345">
+                                <Border Classes="ccard">
+                                  <StackPanel VerticalAlignment="Center" Spacing="14">
+                                    <PathIcon Data="{StaticResource Icon.Grid}" Width="48" Height="48" Foreground="{StaticResource Accent}" />
+                                    <TextBlock Text="See all" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                  </StackPanel>
+                                </Border>
+                                <Border Classes="ring" />
+                              </Panel>
+                            </Button>
+                          </StackPanel>
+                        </ScrollViewer>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- A category or a search: a grid -->
+                <TextBlock Classes="row" Text="{Binding Heading}" IsVisible="{Binding IsGrid}" />
+                <ItemsControl Classes="crow" ItemsSource="{Binding Games}" ItemTemplate="{StaticResource CouchStoreTile}" IsVisible="{Binding IsGrid}"
+                              Margin="96,20,96,0" ClipToBounds="False">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="32" LineSpacing="36" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <Button Classes="cbig" HorizontalAlignment="Center" Margin="0,20,0,0" Content="Show more" Command="{Binding MoreCommand}" IsVisible="{Binding HasMore}" />
+                <TextBlock Classes="note" FontSize="20" Text="Prices from IsThereAnyDeal" Foreground="{StaticResource Faint}" IsVisible="{Binding !NeedsKey}" />
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+
+          <!-- A game's prices: every store, cheapest first. A store's row buys there. -->
+          <Panel IsVisible="{Binding DetailOpen}">
+            <Border Background="{DynamicResource BgACCBrush}" />
+            <Border Margin="96,20,96,40" CornerRadius="28" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="2" Padding="48,40">
+              <Grid ColumnDefinitions="300,48,*" RowDefinitions="*,Auto">
+                <StackPanel Spacing="18">
+                  <Border Width="300" Height="450" CornerRadius="20" ClipToBounds="True" Background="{StaticResource Surface2}">
+                    <Image Source="{Binding Selected.Poster}" Stretch="UniformToFill" />
+                  </Border>
+                  <TextBlock Text="{Binding HistoryLowText}" FontSize="24" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+                </StackPanel>
+                <DockPanel Grid.Column="2">
+                  <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,24">
+                    <TextBlock Text="{Binding Selected.Title}" FontSize="52" FontWeight="Bold" TextWrapping="Wrap" LetterSpacing="-1" />
+                    <TextBlock Text="{Binding DetailFacts}" FontSize="26" Foreground="{DynamicResource FgAD9Brush}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding IsInstalled}" Margin="0,8,0,0">
+                      <TextBlock Text="Installed on this computer" FontSize="26" Foreground="{StaticResource Accent}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                      <Button Classes="cbig" Classes.focus-first="{Binding IsInstalled}" HorizontalAlignment="Left" Command="{Binding PlayCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Data="{StaticResource Icon.Play}" /><TextBlock Text="Play" /></StackPanel>
+                      </Button>
+                    </StackPanel>
+                  </StackPanel>
+                  <TextBlock DockPanel.Dock="Top" Classes="note" Margin="0,0,0,12" Text="Loading prices…" IsVisible="{Binding DetailLoading}" />
+                  <TextBlock DockPanel.Dock="Top" Classes="note" Margin="0,0,0,12" Text="{Binding DetailError}" IsVisible="{Binding DetailError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <ScrollViewer VerticalScrollBarVisibility="Hidden">
+                    <ItemsControl ItemsSource="{Binding Offers}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StoreOfferViewModel">
+                          <Button Classes="cbig" Classes.focus-first="{Binding IsCheapest}" Command="{Binding #StoreArea.((vm:StoreViewModel)DataContext).BuyCommand}" CommandParameter="{Binding}"
+                                  HorizontalContentAlignment="Stretch">
+                            <Grid ColumnDefinitions="*,Auto,Auto">
+                              <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                  <TextBlock Text="{Binding Shop}" />
+                                  <Border Classes="ccut" IsVisible="{Binding IsCheapest}"><TextBlock Text="Cheapest" FontSize="18" /></Border>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Detail}" FontSize="20" FontWeight="Normal" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                              </StackPanel>
+                              <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="24,0">
+                                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                                  <Border Classes="ccut" IsVisible="{Binding HasCut}"><TextBlock Text="{Binding Cut}" /></Border>
+                                  <TextBlock Text="{Binding Price}" FontSize="34" FontWeight="Bold" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Regular}" FontSize="20" Foreground="{StaticResource Faint}" TextDecorations="Strikethrough" HorizontalAlignment="Right" />
+                              </StackPanel>
+                              <TextBlock Grid.Column="2" Text="Buy" VerticalAlignment="Center" Foreground="{StaticResource Accent}" />
+                            </Grid>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </DockPanel>
+                <Grid Grid.Row="1" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto" Margin="0,28,0,0">
+                  <TextBlock FontSize="24" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,24,0">
+                    <Run Text="Buying happens at the store. " /><Run Text="Once it's installed, it's on Home." />
+                  </TextBlock>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="18">
+                    <Button Classes="cbig" Command="{Binding InstallCommand}" IsVisible="{Binding CanInstall}">
+                      <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Data="{StaticResource Icon.Play}" /><TextBlock Text="{Binding InstallText}" /></StackPanel>
+                    </Button>
+                    <Button Classes="cbig" Command="{Binding CloseDetailCommand}">
+                      <TextBlock><Run Text="Close  " /><Run Text="{Binding B, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>
+                    </Button>
+                  </StackPanel>
+                </Grid>
+              </Grid>
+            </Border>
+          </Panel>
+        </Panel>
+        </Panel>
       </DockPanel>
+
+      <!-- The Store tab's pull-out panel (X), the full height of the screen: genres, then each filter's choices; a choice applies straight away -->
+      <Panel x:DataType="vm:StoreViewModel" DataContext="{Binding Store}" IsVisible="{Binding PanelOpen}">
+        <Border Background="{DynamicResource BgACCBrush}" />
+        <Border Classes="cpanel" HorizontalAlignment="Right" Width="820" Margin="0,0,0,0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+                BorderThickness="2,0,0,0" Padding="48,36">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Genres and filters" FontSize="44" FontWeight="Bold" Margin="0,0,0,24" />
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="18" Margin="0,24,0,0" HorizontalAlignment="Right">
+              <Button Classes="cbig" Content="Clear filters" Command="{Binding ClearFiltersCommand}" IsVisible="{Binding HasFilters}" />
+              <Button Classes="cbig" Command="{Binding ClosePanelCommand}">
+                <TextBlock><Run Text="Done  " /><Run Text="{Binding B, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>
+              </Button>
+            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="30">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Genres" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
+                  <ItemsControl ItemsSource="{Binding Genres}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:StoreCategoryItem">
+                        <Button Classes="cchip" Classes.on="{Binding IsOn}" Command="{Binding #StoreArea.((vm:StoreViewModel)DataContext).PickGenreCommand}" CommandParameter="{Binding}">
+                          <StackPanel Orientation="Horizontal" Spacing="12">
+                            <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="24" Height="24" />
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Filters}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="30" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StoreFilterItem">
+                      <StackPanel Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                          <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="24" Height="24" Foreground="{StaticResource Muted}" />
+                          <TextBlock Text="{Binding Name}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Options}">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:StoreChoiceItem">
+                              <Button Classes="cchip" Classes.on="{Binding IsOn}" Content="{Binding Label}"
+                                      Command="{Binding #StoreArea.((vm:StoreViewModel)DataContext).ChooseCommand}" CommandParameter="{Binding}" />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Panel>
 
       <!-- Panels over the rows: options (X), menu (Menu button), "Exit couch mode?" (B) -->
       <Panel IsVisible="{Binding HasOverlay}">
@@ -438,7 +768,7 @@
                 <PathIcon Data="{StaticResource Icon.Search}" Width="36" Height="36" Foreground="{StaticResource Accent}" />
                 <TextBlock Text="{Binding SearchText}" FontSize="44" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding HasSearchText}" />
                 <Border Width="3" Height="46" Background="{StaticResource Accent}" VerticalAlignment="Center" />
-                <TextBlock Text="Search all your games" FontSize="44" Foreground="{StaticResource Faint}" VerticalAlignment="Center" IsVisible="{Binding !HasSearchText}" />
+                <TextBlock Text="{Binding SearchHint}" FontSize="44" Foreground="{StaticResource Faint}" VerticalAlignment="Center" IsVisible="{Binding !HasSearchText}" />
               </StackPanel>
             </Border>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
@@ -472,7 +802,18 @@
                   <Button Classes="ckey" Width="152" Content="Clear" FontSize="26" Command="{Binding ClearSearchCommand}" />
                 </StackPanel>
               </StackPanel>
-              <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+              <!-- On the Store tab: every store's games that match -->
+              <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding SearchStore}">
+                <StackPanel Spacing="16">
+                  <TextBlock Classes="note" Margin="0" Text="Type a game's name: its cheapest price in every store shows up here." IsVisible="{Binding !HasSearchText}" TextWrapping="Wrap" />
+                  <TextBlock Classes="note" Margin="0" Text="Looking…" IsVisible="{Binding Store.Loading}" />
+                  <TextBlock Classes="note" Margin="0" Text="{Binding Store.Error}" IsVisible="{Binding Store.HasError}" TextWrapping="Wrap" />
+                  <ItemsControl ItemsSource="{Binding Store.Games}" ItemTemplate="{StaticResource CouchStoreTile}" ClipToBounds="False" IsVisible="{Binding Store.Searching}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="24" LineSpacing="24" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+              <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding SearchingLibrary}">
                 <StackPanel Spacing="16">
                   <TextBlock Classes="note" Margin="0" Text="Type a few letters: games from every device and the cloud show up here." IsVisible="{Binding !HasSearchText}" TextWrapping="Wrap" />
                   <TextBlock Classes="note" Margin="0" Text="No games match." IsVisible="{Binding NoSearchResults}" />

@@ -65,6 +65,39 @@ public sealed partial class CouchViewModel : ObservableObject
     public CloudViewModel Cloud => _main.Cloud;
     public FriendsViewModel Friends => _main.Friends;
     public StreamViewModel Stream => _main.Stream;
+    public StoreViewModel Store => _main.Store;
+
+    // ---- Tabs: Home (your games) and Store (View switches; LB / RB move through the store's categories) ----
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsHomeTab), nameof(IsStoreTab))] public partial int Tab { get; set; }
+    public bool IsHomeTab => Tab == 0;
+    public bool IsStoreTab => Tab == 1;
+
+    partial void OnTabChanged(int value)
+    {
+        if (value == 1) Store.Opened();
+        FocusRequested?.Invoke();
+    }
+
+    [RelayCommand] private void SelectTab(string? tab) { if (int.TryParse(tab, out int t)) Tab = t; }
+
+    /// <summary>The View button: the other tab.</summary>
+    public void SwitchTab()
+    {
+        if (!ShowCouch || HasOverlay) return;
+        if (IsStoreTab && Store.Modal) return;
+        Tab = IsStoreTab ? 0 : 1;
+    }
+
+    /// <summary>A store game picked from the search panel: its prices.</summary>
+    [RelayCommand]
+    private void OpenStoreGame(StoreGameViewModel? game)
+    {
+        if (game is null) return;
+        CloseOverlays();
+        Store.OpenCommand.Execute(game);
+        FocusRequested?.Invoke();
+    }
 
     /// <summary>The cloud row: recently played first, then the rest of the library (the first few dozen).</summary>
     public ObservableCollection<CloudGameViewModel> CloudGames { get; } = [];
@@ -197,6 +230,8 @@ public sealed partial class CouchViewModel : ObservableObject
         if (!ShowCouch) return false;
         if (BoostOpen && BoostDetails) { BoostDetails = false; return true; } // B in Details: back to the summary
         if (HasOverlay) { CloseOverlays(); return true; }
+        if (IsStoreTab && Store.Back()) { FocusRequested?.Invoke(); return true; } // a game's prices: back to the store
+        if (IsStoreTab) { Tab = 0; return true; }                                  // the store: back to your games
         AskingExit = true;
         return true;
     }
@@ -383,6 +418,10 @@ public sealed partial class CouchViewModel : ObservableObject
     public bool HasSearchResults => SearchResults.Count > 0;
     public bool HasSearchCloud => SearchCloud.Count > 0;
     public bool NoSearchResults => HasSearchText && !HasSearchResults && !HasSearchCloud;
+    /// <summary>The keyboard was opened on the Store tab: it searches every store instead of your games.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SearchingLibrary), nameof(SearchHint))] public partial bool SearchStore { get; set; }
+    public bool SearchingLibrary => !SearchStore;
+    public string SearchHint => SearchStore ? "Search every store" : "Search all your games";
 
     /// <summary>The on-screen keyboard's letter rows (space, delete and clear are their own buttons).</summary>
     public IReadOnlyList<IReadOnlyList<string>> KeyRows { get; } =
@@ -394,7 +433,7 @@ public sealed partial class CouchViewModel : ObservableObject
     ];
 
     partial void OnSearchOpenChanged(bool value) => FocusRequested?.Invoke();
-    partial void OnSearchTextChanged(string value) => FindNow();
+    partial void OnSearchTextChanged(string value) { if (SearchStore) Store.Search = value; else FindNow(); }
 
     /// <summary>Y (or Menu › Search): the keyboard, with the last search still there.</summary>
     [RelayCommand]
@@ -402,8 +441,10 @@ public sealed partial class CouchViewModel : ObservableObject
     {
         if (!ShowCouch) return;
         CloseOverlays();
+        SearchStore = IsStoreTab;
+        if (SearchStore) SearchText = Store.Search; // the store's own search, to change
         SearchOpen = true;
-        FindNow();
+        if (!SearchStore) FindNow();
     }
 
     [RelayCommand] private void Type(string? key) { if (key is { Length: > 0 } && SearchText.Length < 40) SearchText += key.ToLowerInvariant(); }

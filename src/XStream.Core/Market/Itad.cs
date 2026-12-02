@@ -103,7 +103,24 @@ public sealed class Itad(string key, string cacheDir, HttpClient? http = null)
 
     /// <summary>Today's deals, biggest saving first (or by <paramref name="sort"/>, as on IsThereAnyDeal's own deals page).</summary>
     public Task<ItadDealsPage> DealsAsync(string country, IEnumerable<int> shops, int offset = 0, int limit = 60, string sort = "-cut", CancellationToken ct = default) =>
-        GetAsync<ItadDealsPage>($"/deals/v2?country={country}&offset={offset}&limit={limit}&sort={Uri.EscapeDataString(sort)}&shops={string.Join(',', shops)}", Fresh, ct);
+        DealsAsync(country, shops, new DealsFilter(), offset, limit, sort, ct);
+
+    /// <summary>Deals matching <paramref name="filter"/> (games only): the body form of /deals/v2.</summary>
+    public async Task<ItadDealsPage> DealsAsync(string country, IEnumerable<int> shops, DealsFilter filter, int offset = 0, int limit = 60, string sort = "-cut", CancellationToken ct = default)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["country"] = country, ["offset"] = offset, ["limit"] = limit, ["sort"] = sort,
+            ["shops"] = shops.ToList(), ["filter"] = filter.ToJson(),
+        };
+        string json = JsonSerializer.Serialize(body);
+        string cacheKey = "/deals/v2|" + json;
+        if (Cached<ItadDealsPage>(cacheKey, Fresh) is { } hit) return hit;
+        using var req = new HttpRequestMessage(HttpMethod.Post, Api + "/deals/v2") { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+        var result = await SendAsync<ItadDealsPage>(req, ct);
+        Save(cacheKey, result);
+        return result;
+    }
 
     public Task<IReadOnlyList<ItadGame>> SearchAsync(string title, int results = 30, CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<ItadGame>>($"/games/search/v1?title={Uri.EscapeDataString(title)}&results={results}", Fresh, ct);
@@ -179,6 +196,49 @@ public sealed class Itad(string key, string cacheDir, HttpClient? http = null)
     }
 }
 
+/// <summary>
+/// What a deals list is narrowed to (IsThereAnyDeal's deal filters). Prices are in the country's currency; ratings are
+/// Steam's. Always games only (no DLC, packages or software).
+/// </summary>
+public sealed record DealsFilter(
+    decimal? PriceMax = null,
+    int? CutMin = null,
+    bool HistoricalLow = false,
+    IReadOnlyList<string>? Tags = null,
+    int? SteamPercMin = null,
+    int? SteamCountMin = null,
+    int? ReleaseDays = null,
+    int? ExpiryHours = null,
+    IReadOnlyList<int>? Platforms = null)
+{
+    /// <summary>Both at once: the stricter of each (both lists of tags must match).</summary>
+    public DealsFilter And(DealsFilter o) => new(
+        Min(PriceMax, o.PriceMax), Max(CutMin, o.CutMin), HistoricalLow || o.HistoricalLow,
+        Tags is null ? o.Tags : o.Tags is null ? Tags : [.. Tags.Union(o.Tags)],
+        Max(SteamPercMin, o.SteamPercMin), Max(SteamCountMin, o.SteamCountMin),
+        MinInt(ReleaseDays, o.ReleaseDays), MinInt(ExpiryHours, o.ExpiryHours), Platforms ?? o.Platforms);
+
+    private static decimal? Min(decimal? a, decimal? b) => a is null ? b : b is null ? a : Math.Min(a.Value, b.Value);
+    private static int? Max(int? a, int? b) => a is null ? b : b is null ? a : Math.Max(a.Value, b.Value);
+    private static int? MinInt(int? a, int? b) => a is null ? b : b is null ? a : Math.Min(a.Value, b.Value);
+
+    /// <summary>The filter object /deals/v2 takes. Public for tests.</summary>
+    public Dictionary<string, object> ToJson()
+    {
+        var f = new Dictionary<string, object> { ["type"] = new[] { 1 } };
+        if (PriceMax is { } p) f["price"] = new Dictionary<string, object?> { ["min"] = null, ["max"] = p };
+        if (CutMin is { } c) f["cut"] = new Dictionary<string, object?> { ["min"] = c, ["max"] = null };
+        if (HistoricalLow) f["flag"] = "H";
+        if (Tags is { Count: > 0 } t) f["tags"] = t;
+        if (SteamPercMin is { } sp) f["steamPerc"] = new Dictionary<string, object?> { ["min"] = sp, ["max"] = null };
+        if (SteamCountMin is { } sc) f["steamCount"] = new Dictionary<string, object?> { ["min"] = sc, ["max"] = null };
+        if (ReleaseDays is { } rd) f["releaseDays"] = rd;
+        if (ExpiryHours is { } eh) f["expiry"] = eh;
+        if (Platforms is { Count: > 0 } pl) f["platform"] = pl;
+        return f;
+    }
+}
+
 public sealed class MarketException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
@@ -212,6 +272,14 @@ public static class Money
     }
 
     public static string Format(ItadMoney m) => Format(m.Amount, m.Currency);
+
+    /// <summary>A round amount for labels: "£10", "10 zł"; with no currency known yet, just "10".</summary>
+    public static string Whole(decimal amount, string? currency)
+    {
+        string n = amount.ToString("#,0", CultureInfo.InvariantCulture);
+        if (currency is null || !Currencies.TryGetValue(currency.ToUpperInvariant(), out var c)) return n;
+        return c.After ? $"{n} {c.Symbol}" : c.Symbol + n;
+    }
 }
 
 /// <summary>

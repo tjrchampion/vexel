@@ -42,6 +42,8 @@ public sealed class GamepadNavigator : IDisposable
     public event Action<int>? SwitchPage;   // -1 = previous, +1 = next
     public event Action? Start;
     public event Action? Refresh;
+    /// <summary>View: couch mode's other tab (Home / Store).</summary>
+    public event Action? View;
     /// <summary>X: options for the focused control (its DataContext).</summary>
     public event Action<object?>? Options;
     /// <summary>The quick menu: a tap of the Xbox button, both sticks pressed in, or a short press of a handheld's own
@@ -213,6 +215,7 @@ public sealed class GamepadNavigator : IDisposable
         if (pressed.HasFlag(GamepadButtons.LeftShoulder)) { SwitchPage?.Invoke(-1); FocusDefaultSoon(); }
         if (pressed.HasFlag(GamepadButtons.RightShoulder)) { SwitchPage?.Invoke(+1); FocusDefaultSoon(); }
         if (pressed.HasFlag(GamepadButtons.Menu)) Start?.Invoke();
+        if (pressed.HasFlag(GamepadButtons.View)) View?.Invoke();
     }
 
     private static GamepadButtons Lowest(GamepadButtons b) => (GamepadButtons)((ushort)b & -(ushort)b);

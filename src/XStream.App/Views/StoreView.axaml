@@ -1,10 +1,44 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:app="using:XStream.App"
              x:Class="XStream.App.Views.StoreView"
-             x:DataType="vm:StoreViewModel">
+             x:DataType="vm:StoreViewModel" x:Name="Root">
   <!-- The Store: PC game prices across every store, cheapest first (from IsThereAnyDeal). A game's details list every
        shop's price; Buy goes to that shop, and Steam then installs the game from here. -->
+  <UserControl.Resources>
+      <DataTemplate x:Key="StoreTile" x:DataType="vm:StoreGameViewModel">
+        <Button Classes="store-tile" Command="{Binding #Root.((vm:StoreViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
+                AutomationProperties.Name="{Binding Title}">
+          <StackPanel Spacing="8">
+            <Panel Height="246">
+              <Border CornerRadius="12" ClipToBounds="True" Background="{StaticResource Surface2}">
+                <Panel>
+                  <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Margin="12" VerticalAlignment="Center" TextAlignment="Center"
+                             Foreground="{StaticResource Muted}" IsVisible="{Binding !HasPoster}" />
+                  <Image Source="{Binding Poster}" Stretch="UniformToFill" />
+                </Panel>
+              </Border>
+              <Border Classes="store-ring" />
+              <Border Classes="cut" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" IsVisible="{Binding HasCut}">
+                <TextBlock Text="{Binding CutText}" />
+              </Border>
+              <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" CornerRadius="6" Padding="6,2" Background="{DynamicResource BgACCBrush}"
+                      IsVisible="{Binding Installed}">
+                <TextBlock Text="Installed" FontSize="11" FontWeight="SemiBold" />
+              </Border>
+            </Panel>
+            <TextBlock Classes="store-name" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,-4,0,0">
+              <TextBlock Text="{Binding PriceText}" FontWeight="Bold" FontSize="15" Foreground="{StaticResource Accent}" />
+              <TextBlock Text="{Binding RegularText}" FontSize="12" Foreground="{StaticResource Faint}" TextDecorations="Strikethrough" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Text="{Binding ShopText}" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,-6,0,0" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Button>
+      </DataTemplate>
+  </UserControl.Resources>
+
   <UserControl.Styles>
     <Style Selector="Button.store-tile">
       <Setter Property="Padding" Value="0" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
@@ -15,6 +49,8 @@
                      Button.store-tile:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.store-tile:focus /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
     </Style>
+    <!-- The cover gets the ring; the app's ring round the whole button (cover and text) is hidden -->
+    <Style Selector="Button.store-tile /template/ Border#FocusRing"><Setter Property="IsVisible" Value="False" /></Style>
     <Style Selector="Border.store-ring">
       <Setter Property="CornerRadius" Value="12" /><Setter Property="BorderThickness" Value="3" /><Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="IsHitTestVisible" Value="False" />
@@ -39,6 +75,13 @@
       <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
       <Setter Property="Foreground" Value="{StaticResource Accent}" />
     </Style>
+    <Style Selector="Button.filter">
+      <Setter Property="Background" Value="{StaticResource Surface2}" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="12,7" />
+      <Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.filter.set">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="Background" Value="{StaticResource AccentSoft}" />
+    </Style>
     <Style Selector="Border.offer">
       <Setter Property="Background" Value="{StaticResource Surface2}" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="14,10" />
       <Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="Margin" Value="0,0,0,8" />
@@ -49,7 +92,7 @@
   </UserControl.Styles>
 
   <Panel>
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsEnabled="{Binding !Modal}">
       <StackPanel Margin="36,30,36,36" Spacing="18">
         <!-- Header: title, search and sort -->
         <Grid ColumnDefinitions="*,Auto">
@@ -79,13 +122,45 @@
           </StackPanel>
         </Border>
 
-        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !NeedsKey}">
-          <TextBlock Classes="h2" Text="{Binding Heading}" VerticalAlignment="Center" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !Searching}">
-            <Button Classes="chip" Classes.on="{Binding SortBySaving}" Command="{Binding SetSortCommand}" CommandParameter="-cut" Content="Biggest savings" />
-            <Button Classes="chip" Classes.on="{Binding SortByPrice}" Command="{Binding SetSortCommand}" CommandParameter="price" Content="Lowest price" />
-          </StackPanel>
-        </Grid>
+        <!-- Categories, then Genres and Filters (they open the panel on the right) -->
+        <WrapPanel IsVisible="{Binding !NeedsKey}" ItemSpacing="8" LineSpacing="8">
+          <ItemsControl ItemsSource="{Binding MainCategories}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StoreCategoryItem">
+                <Button Classes="chip no-default" Classes.on="{Binding IsOn}"
+                        Command="{Binding #Root.((vm:StoreViewModel)DataContext).SelectCategoryCommand}" CommandParameter="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="14" Height="14" />
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Width="1" Height="22" Background="{StaticResource Line}" VerticalAlignment="Center" Margin="4,0" />
+          <Button Classes="chip no-default" Classes.on="{Binding IsGenre}" Command="{Binding OpenPanelCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource Icon.Grid}" Width="14" Height="14" />
+              <TextBlock Text="{Binding GenreButton}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="chip no-default" Classes.on="{Binding HasFilters}" Command="{Binding OpenPanelCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource Icon.Filter}" Width="14" Height="14" />
+              <TextBlock Text="{Binding FilterButton}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+
+        <!-- The filters in use, in a line -->
+        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasFilters}">
+          <PathIcon Data="{StaticResource Icon.Filter}" Width="13" Height="13" Foreground="{StaticResource Accent}" />
+          <TextBlock Text="{Binding FilterSummary}" FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+          <Button Classes="ghost no-default" Padding="8,2" FontSize="12" Content="Clear" Command="{Binding ClearFiltersCommand}" />
+        </StackPanel>
+
+        <TextBlock Classes="h2" Text="{Binding Heading}" IsVisible="{Binding IsGrid}" />
 
         <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="14,10" IsVisible="{Binding HasError}">
           <Grid ColumnDefinitions="*,Auto">
@@ -94,40 +169,30 @@
           </Grid>
         </Border>
 
-        <ItemsControl ItemsSource="{Binding Games}">
-          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <!-- Featured: a row per category, each with See all -->
+        <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding IsFeatured}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:StoreGameViewModel">
-              <Button Classes="store-tile" Command="{Binding $parent[UserControl].((vm:StoreViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
-                      AutomationProperties.Name="{Binding Title}">
-                <StackPanel Spacing="8">
-                  <Panel Height="246">
-                    <Border CornerRadius="12" ClipToBounds="True" Background="{StaticResource Surface2}">
-                      <Panel>
-                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Margin="12" VerticalAlignment="Center" TextAlignment="Center"
-                                   Foreground="{StaticResource Muted}" IsVisible="{Binding !HasPoster}" />
-                        <Image Source="{Binding Poster}" Stretch="UniformToFill" />
-                      </Panel>
-                    </Border>
-                    <Border Classes="store-ring" />
-                    <Border Classes="cut" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" IsVisible="{Binding HasCut}">
-                      <TextBlock Text="{Binding CutText}" />
-                    </Border>
-                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" CornerRadius="6" Padding="6,2" Background="{DynamicResource BgACCBrush}"
-                            IsVisible="{Binding Installed}">
-                      <TextBlock Text="Installed" FontSize="11" FontWeight="SemiBold" />
-                    </Border>
-                  </Panel>
-                  <TextBlock Classes="store-name" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,-4,0,0">
-                    <TextBlock Text="{Binding PriceText}" FontWeight="Bold" FontSize="15" Foreground="{StaticResource Accent}" />
-                    <TextBlock Text="{Binding RegularText}" FontSize="12" Foreground="{StaticResource Faint}" TextDecorations="Strikethrough" VerticalAlignment="Center" />
-                  </StackPanel>
-                  <TextBlock Text="{Binding ShopText}" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,-6,0,0" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Button>
+            <DataTemplate x:DataType="vm:StoreRowViewModel">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="h2" Text="{Binding Title}" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="ghost no-default" Content="See all" Command="{Binding #Root.((vm:StoreViewModel)DataContext).SeeAllCommand}" CommandParameter="{Binding}" />
+                </Grid>
+                <TextBlock Classes="sub" Text="Loading…" IsVisible="{Binding Loading}" />
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                  <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource StoreTile}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
+                </ScrollViewer>
+              </StackPanel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- A category or a search: a grid -->
+        <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource StoreTile}" IsVisible="{Binding IsGrid}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         </ItemsControl>
 
         <TextBlock Classes="sub" Text="Loading prices…" IsVisible="{Binding Loading}" HorizontalAlignment="Center" />
@@ -139,6 +204,67 @@
         </Button>
       </StackPanel>
     </ScrollViewer>
+
+    <!-- The pull-out panel: genres, then each filter's choices (a choice applies straight away) -->
+    <Panel IsVisible="{Binding PanelOpen}">
+      <Border Background="{DynamicResource BgACCBrush}" PointerPressed="OnPanelBackdrop" />
+      <Border HorizontalAlignment="Right" Width="420" Margin="16" CornerRadius="18" Background="{StaticResource Surface}"
+              BorderBrush="{StaticResource Line}" BorderThickness="1" BoxShadow="0 10 40 0 #66000000">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <TextBlock Classes="h2" Text="Genres and filters" Margin="22,20,22,8" />
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="22,4,22,16" Spacing="18">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="section" Text="GENRES" />
+                <ItemsControl ItemsSource="{Binding Genres}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StoreCategoryItem">
+                      <Button Classes="chip" Classes.on="{Binding IsOn}" Command="{Binding #Root.((vm:StoreViewModel)DataContext).PickGenreCommand}" CommandParameter="{Binding}">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                          <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="14" Height="14" />
+                          <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Filters}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StoreFilterItem">
+                    <StackPanel Spacing="8">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="12" Height="12" Foreground="{StaticResource Faint}" />
+                        <TextBlock Classes="section" Text="{Binding Name}" />
+                      </StackPanel>
+                      <ItemsControl ItemsSource="{Binding Options}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:StoreChoiceItem">
+                            <Button Classes="chip" Classes.on="{Binding IsOn}" Content="{Binding Label}"
+                                    Command="{Binding #Root.((vm:StoreViewModel)DataContext).ChooseCommand}" CommandParameter="{Binding}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="22,12,22,16">
+            <Grid ColumnDefinitions="*,Auto">
+              <Button Classes="ghost" Content="Clear filters" Command="{Binding ClearFiltersCommand}" IsVisible="{Binding HasFilters}" HorizontalAlignment="Left" />
+              <Button Grid.Column="1" Classes="chip" Command="{Binding ClosePanelCommand}">
+                <TextBlock><Run Text="Done  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>
+              </Button>
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+    </Panel>
 
     <!-- A game's details: every shop's price, Buy, then Install -->
     <Panel IsVisible="{Binding DetailOpen}">

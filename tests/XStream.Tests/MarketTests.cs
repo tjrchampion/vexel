@@ -114,6 +114,38 @@ static class MarketTests
             Eq<string?>(null, StoreRules.InstallLink("Xbox app", null, StorePlatform.Windows));
             Eq("amazon-games://", StoreRules.InstallLink("Amazon Games", null, StorePlatform.Windows));
         }),
+        ("Store: categories and filters combine into IsThereAnyDeal's deal filter", () =>
+        {
+            var f = new DealsFilter(PriceMax: 10, SteamPercMin: 70, Tags: ["RPG"]).And(new DealsFilter(PriceMax: 5, CutMin: 50, SteamPercMin: 60, Tags: ["Co-op"]));
+            Eq(5m, f.PriceMax);          // the stricter price
+            Eq(50, f.CutMin);
+            Eq(70, f.SteamPercMin);      // the stricter rating
+            Eq("RPG,Co-op", string.Join(',', f.Tags!));
+            var json = System.Text.Json.JsonSerializer.Serialize(new DealsFilter(PriceMax: 0, HistoricalLow: true, ExpiryHours: 48, Platforms: [2]).ToJson());
+            Eq("""{"type":[1],"price":{"min":null,"max":0},"flag":"H","expiry":48,"platform":[2]}""", json);
+            // Every category has a unique key, and Featured comes first.
+            Eq(StoreCatalog.FeaturedKey, StoreCatalog.Categories[0].Key);
+            Eq(StoreCatalog.Categories.Count, StoreCatalog.Categories.Select(c => c.Key).Distinct().Count());
+            True(StoreCatalog.Categories.Count(c => c.Featured) >= 5, "featured rows");
+            Eq("Under £10", StoreCatalog.Category("cheap").Label("GBP"));
+            Eq("Under 10", StoreCatalog.Category("cheap").Label(null));
+            Eq("Featured", StoreCatalog.Category("nope").Key == StoreCatalog.FeaturedKey ? "Featured" : "?");
+            Eq("Under 20 zł", StoreCatalog.Prices[3].Label("PLN"));
+        }),
+        ("Store: the store filter offers the big shops this computer can use; search results obey the filters", () =>
+        {
+            var shops = new[] { new ItadShop(61, "Steam", 9000), new ItadShop(48, "Microsoft Store", 800), new ItadShop(35, "GOG", 3000), new ItadShop(3, "Amazon", 0) };
+            Eq("Every store,Steam,GOG,Microsoft Store", string.Join(',', StoreCatalog.Shops(shops, StorePlatform.Windows).Select(c => c.Name)));
+            Eq("Every store,Steam,GOG", string.Join(',', StoreCatalog.Shops(shops, StorePlatform.Linux).Select(c => c.Name)));
+            Eq(61, StoreCatalog.Shops(shops, StorePlatform.Linux)[1].Shop);
+            var steam10 = Deal("Steam", 10, 50) with { Shop = new ItadNamed(61, "Steam") };
+            True(StoreCatalog.Allows(steam10, new DealsFilter(PriceMax: 10, CutMin: 50), 61), "allowed");
+            True(!StoreCatalog.Allows(steam10, new DealsFilter(PriceMax: 9.99m), null), "too dear");
+            True(!StoreCatalog.Allows(steam10, new DealsFilter(CutMin: 75), null), "not cut enough");
+            True(!StoreCatalog.Allows(steam10, new DealsFilter(), 35), "another shop");
+            Eq(2, StoreCatalog.ForPlatform(StorePlatform.Mac).Platforms!.Single());
+            Eq<IReadOnlyList<int>?>(null, StoreCatalog.ForPlatform(StorePlatform.Windows).Platforms);
+        }),
         ("Store: a game already installed is found by Steam app id, else by name", () =>
         {
             var installed = new List<InstalledGame>

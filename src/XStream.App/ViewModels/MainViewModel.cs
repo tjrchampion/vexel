@@ -347,6 +347,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (QuickMenu.IsOpen) { QuickMenu.SwitchTab(delta); return; } // LB / RB: its tabs
         if (!ShellEnabled) return;
+        if (Couch.ShowCouch && Couch.IsStoreTab) { if (!Couch.HasOverlay && !Store.Modal) Store.NextCategory(delta); return; } // LB / RB: the store's categories
         if (Couch.ShowCouch) { Couch.JumpRow(delta); return; } // LB / RB: the row above or below
         int at = SelectedNav is null ? (delta > 0 ? -1 : 0) : Nav.IndexOf(SelectedNav); // from Accounts: the first or last page
         int i = (at + delta + Nav.Count) % Nav.Count;

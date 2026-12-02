@@ -23,6 +23,7 @@ public partial class CouchView : UserControl
     {
         InitializeComponent();
         Rows.AddHandler(GotFocusEvent, OnTileFocused, RoutingStrategies.Bubble);
+        StoreArea.AddHandler(GotFocusEvent, OnStoreTileFocused, RoutingStrategies.Bubble);
         AddHandler(GotFocusEvent, OnTopFocused, RoutingStrategies.Bubble);
         Rows.ScrollChanged += (_, _) => UpdateFade();
         Rows.SizeChanged += (_, _) => UpdateFade();
@@ -107,6 +108,14 @@ public partial class CouchView : UserControl
         _last?.Classes.Remove("focus-first");
         b.Classes.Add("focus-first");
         _last = b;
+    }
+
+    /// <summary>A game in the Store tab: its cover behind everything, as on Home.</summary>
+    private void OnStoreTileFocused(object? sender, GotFocusEventArgs e)
+    {
+        if (e.Source is not Button { DataContext: StoreGameViewModel g } b || !b.Classes.Contains("ctile")) return;
+        ShowBackdrop(g.Poster);
+        WatchArt(g);
     }
 
     /// <summary>
@@ -203,6 +212,7 @@ public partial class CouchView : UserControl
         ViewModels.Home.HomeTileViewModel t => t.Art,
         RecentGameViewModel g => g.Art,
         CloudGameViewModel t => t.Poster,
+        StoreGameViewModel s => s.Poster,
         _ => null,
     };
 

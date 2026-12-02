@@ -80,8 +80,19 @@ public partial class App : Application
                 else if (vm.IsSignedIn && vm.CurrentPage == vm.Consoles) vm.Consoles.StreamDefault();
             };
             // X: a tile's options; in couch search, delete a letter.
-            _pad.Options += item => { if (vm.Couch.SearchOpen) vm.Couch.Backspace(); else vm.Couch.ShowOptions(item); };
+            _pad.Options += item =>
+            {
+                if (vm.Couch.SearchOpen) vm.Couch.Backspace();
+                else if (vm.Couch.ShowCouch && vm.Couch.IsStoreTab && !vm.Couch.HasOverlay) { if (vm.Store.PanelOpen) vm.Store.ClosePanel(); else vm.Store.OpenPanel(); } // the store's genres and filters
+                else vm.Couch.ShowOptions(item);
+            };
             vm.Couch.FocusRequested += _pad.FocusDefaultSoon;
+            _pad.View += vm.Couch.SwitchTab; // couch mode: Home / Store
+            vm.Store.PropertyChanged += (_, e) =>
+            {
+                // A game's prices opened or closed, or a new category: the controller lands in it.
+                if (e.PropertyName is nameof(StoreViewModel.DetailOpen) or nameof(StoreViewModel.Category) or nameof(StoreViewModel.PanelOpen)) _pad.FocusDefaultSoon();
+            };
             vm.Couch.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(CouchViewModel.IsOn) && window.WindowState != WindowState.Minimized && window.IsVisible
@@ -526,6 +537,16 @@ public partial class App : Application
                         DispatcherTimer.RunOnce(() =>
                         {
                             if (demoCouch == "search") { vm.Couch.OpenSearch(); vm.Couch.SearchText = "s"; }
+                            // "store": the Store tab (with XSTREAM_DEMO_STORE for sample prices); "store-grid" a category; "store-search" its keyboard.
+                            else if (demoCouch.StartsWith("store", StringComparison.Ordinal))
+                            {
+                                vm.Couch.Tab = 1;
+                                if (demoCouch == "store-grid") vm.Store.NextCategory(1);
+                                if (demoCouch == "store-panel") DispatcherTimer.RunOnce(vm.Store.OpenPanel, TimeSpan.FromSeconds(0.5));
+                                if (demoCouch == "store-search") DispatcherTimer.RunOnce(() => { vm.Couch.OpenSearch(); vm.Couch.SearchText = "star"; }, TimeSpan.FromSeconds(0.5));
+                                else if (!vm.Store.DetailOpen && demoCouch != "store-panel") DispatcherTimer.RunOnce(() => _pad.Press(XStream.Core.Xbox.GamepadButtons.DPadRight), TimeSpan.FromSeconds(0.8));
+                                else _pad.FocusDefaultSoon();
+                            }
                             else if (demoCouch == "exit") vm.Back();
                             else if (demoCouch == "menu") vm.Couch.ToggleMenu();
                             else if (demoCouch == "options") vm.Couch.ShowOptions(vm.Consoles.Games.FirstOrDefault());
