@@ -7,11 +7,24 @@ using XStream.App.ViewModels;
 
 namespace XStream.App.Views;
 
-public partial class MappingView : UserControl
+public partial class MappingView : Controls.SectionedView
 {
+    public static readonly Avalonia.StyledProperty<bool> DrawingProperty = Avalonia.AvaloniaProperty.Register<MappingView, bool>(nameof(Drawing), true);
+    /// <summary>The controller's picture shows (Buttons, and Keyboard and mouse).</summary>
+    public bool Drawing { get => GetValue(DrawingProperty); set => SetValue(DrawingProperty, value); }
+
+    protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != SectionProperty) return;
+        Drawing = Section is "buttons" or "keys" or "";
+        if (DataContext is MappingViewModel vm) vm.KeyboardView = Section == "keys";
+    }
+
     public MappingView()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => { if (DataContext is MappingViewModel vm) Section = vm.KeyboardView ? "keys" : "buttons"; };
         // Keyboard & mouse: while a button waits for its key, the next key press anywhere on the page is taken (before
         // Tab moves focus or Space presses a button), and mouse buttons / the wheel in the box.
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);

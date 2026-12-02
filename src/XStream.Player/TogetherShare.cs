@@ -32,6 +32,9 @@ public sealed class TogetherShare : IDisposable
     private TogetherVoice? _voice;
     // Mute and volume per friend, by name: kept if they drop out and come back (perhaps in another slot).
     private readonly Dictionary<string, (bool muted, int volume)> _voicePrefs = new();
+    // Who plays, not just watches: by name too, so a friend who drops out comes back the same.
+    private readonly GuestControl _control;
+    private readonly Dictionary<string, bool> _controlPrefs = new();
     private bool _micWanted;
     private string? _note;
     private bool _noteIsProblem;
@@ -79,10 +82,12 @@ public sealed class TogetherShare : IDisposable
         _capChanged = capChanged;
         _log = log;
         _tweak = tweak;
+        _control = new GuestControl((slot, s) => _pump()?.SetRemotePad(slot, s));
         if (overlay is null) return;
         overlay.TogetherOpened += () => { if (_host is null) Start(); else { _main.Enqueue(() => CopyInvite(quiet: true)); Refresh(); } };
         overlay.TogetherStopRequested += () => { Stop(); _overlay?.ShowToast("Stopped sharing. Your friends have left", 3000, ToastKind.Warn); };
         overlay.TogetherRemoveRequested += slot => _host?.Kick(slot);
+        overlay.TogetherControlRequested += slot => { SetControl(slot, !_control.Plays(slot)); Refresh(); };
         overlay.TogetherCopyInviteRequested += () => _main.Enqueue(() => CopyInvite(quiet: false));
         overlay.TogetherPasteReplyRequested += () => _main.Enqueue(PasteReply);
         overlay.TogetherVoiceMuteRequested += slot => SetVoice(slot, muted: !(_voice?.IsMuted(slot) ?? false), volume: null);
@@ -112,7 +117,7 @@ public sealed class TogetherShare : IDisposable
             h.Changed += Refresh;
             h.GuestJoined += OnJoined;
             h.GuestLeft += OnLeft;
-            h.GuestInput += (slot, s) => { _pump()?.SetRemotePad(slot, s); GuestInput?.Invoke(slot, s); };
+            h.GuestInput += (slot, s) => { if (_control.Input(slot, s)) GuestInput?.Invoke(slot, s); };
             var voice = new TogetherVoice((opus, seq) => h.SendVoice(opus, seq), _log, VoicePlayback)
             {
                 Enabled = _settings.TogetherVoice, Volume = Math.Clamp(_settings.VoiceVolume, 0, 100) / 100f,
@@ -192,6 +197,22 @@ public sealed class TogetherShare : IDisposable
         Refresh();
     }
 
+    /// <summary>Let a friend play with their controller, or only watch and talk.</summary>
+    private void SetControl(int slot, bool plays)
+    {
+        var g = _host?.Guests.FirstOrDefault(x => x.Slot == slot);
+        if (g is null) return;
+        if (plays && _pump()?.IsLocalPad(slot) == true)
+        {
+            _overlay?.ShowToast($"One of your own controllers is {g.PlayerName}. Disconnect it first", 4000, ToastKind.Warn);
+            return;
+        }
+        _control.Set(slot, plays);
+        if (!plays) _releasedAt[slot] = Now;
+        lock (_controlPrefs) _controlPrefs[g.Name] = plays;
+        _overlay?.ShowToast(plays ? $"{g.Name} is now {g.PlayerName}" : $"{g.Name} is watching", 2500, ToastKind.Good);
+    }
+
     /// <summary>Rumble from the console (values 0..1). True when it's for a guest's slot (sent to them, not played here).</summary>
     public bool OnRumble(int pad, float low, float high, float lt, float rt, int durationMs) =>
         _host?.SendRumble(pad, new RumbleMsg(low, high, lt, rt, durationMs)) ?? false;
@@ -202,11 +223,14 @@ public sealed class TogetherShare : IDisposable
 
     private void OnJoined(TogetherGuestInfo g)
     {
-        // A neutral pad first: the console is told a controller connected (as if it were plugged in) on the next poll.
-        _pump()?.SetRemotePad(g.Slot, new GamepadState((byte)g.Slot, GamepadButtons.None, 0, 0, 0, 0, 0, 0));
-        _log($"Play together: {g.Name}'s controller goes to the console as pad index {g.Slot} (Player {g.Slot + 1}). " +
+        // With a controller: a neutral pad first, so the console is told one connected (as if it were plugged in).
+        bool plays;
+        lock (_controlPrefs) if (!_controlPrefs.TryGetValue(g.Name, out plays)) plays = _settings.TogetherGuestsPlay;
+        _control.Joined(g.Slot, plays);
+        if (!plays) _log($"Play together: {g.Name} is watching (no controller)");
+        else _log($"Play together: {g.Name}'s controller goes to the console as pad index {g.Slot} (Player {g.Slot + 1}). " +
              "If the console doesn't show a new controller, it didn't take the extra pad index.");
-        _overlay?.ShowToast($"{g.Name} joined as {g.PlayerName}", 4000, ToastKind.Good);
+        _overlay?.ShowToast(plays ? $"{g.Name} joined as {g.PlayerName}" : $"{g.Name} is watching", 4000, ToastKind.Good);
         if (_voice is { } v)
         {
             v.Forget(g.Slot); // a fresh start for this slot, then what was chosen for them before
@@ -222,7 +246,7 @@ public sealed class TogetherShare : IDisposable
     private void OnLeft(TogetherGuestInfo g, string why)
     {
         _releasedAt[g.Slot] = Now;
-        _pump()?.SetRemotePad(g.Slot, null); // neutral, then the console is told the controller went
+        _control.Left(g.Slot); // neutral, then the console is told the controller went
         if (why.StartsWith("timed out")) _overlay?.ShowToast($"Lost {g.Name}'s connection. {g.PlayerName} is free", 5000, ToastKind.Bad);
         else if (why.StartsWith("removed")) _overlay?.ShowToast($"Removed {g.Name}", 3000, ToastKind.Warn);
         else if (!why.Contains("stopped sharing")) _overlay?.ShowToast($"{g.Name} left", 3000, ToastKind.Warn);
@@ -291,6 +315,7 @@ public sealed class TogetherShare : IDisposable
             case TogetherCommandKind.Remove: _host?.Kick(c.Slot); Refresh(); break;
             case TogetherCommandKind.Reply: AcceptReply(c.Code); break;
             case TogetherCommandKind.Mute: SetVoice(c.Slot, muted: c.Value != 0, volume: null); Refresh(); break;
+            case TogetherCommandKind.Control: SetControl(c.Slot, c.Value != 0); Refresh(); break;
             case TogetherCommandKind.Volume: SetVoice(c.Slot, muted: null, volume: c.Value); Refresh(); break;
             default: Refresh(); break;
         }
@@ -310,8 +335,8 @@ public sealed class TogetherShare : IDisposable
         var v = _voice;
         bool voiceOn = _settings.TogetherVoice && v is not null;
         var peers = new Dictionary<int, VoicePeer>();
-        if (v is not null)
-            foreach (var g in guests) peers[g.Slot] = new VoicePeer(voiceOn && v.IsTalking(g.Slot), v.IsMuted(g.Slot), v.VolumePct(g.Slot));
+        foreach (var g in guests)
+            peers[g.Slot] = new VoicePeer(voiceOn && v!.IsTalking(g.Slot), v?.IsMuted(g.Slot) ?? false, v?.VolumePct(g.Slot) ?? 100, _control.Plays(g.Slot));
         bool youTalking = voiceOn && v!.SelfTalking;
         _overlay?.SetTogether(new TogetherPanel
         {
@@ -329,6 +354,7 @@ public sealed class TogetherShare : IDisposable
                 {
                     Slot = g.Slot, Name = g.Name, PingMs = g.PingMs, LossPct = g.LossPct,
                     Talking = p?.Talking ?? false, VoiceMuted = p?.Muted ?? false, VoiceVolume = p?.Volume ?? 100,
+                    Plays = _control.Plays(g.Slot),
                 };
             }).ToArray(),
             CapMbps = h?.CapKbps / 1000, Note = h is null ? null : _note, NoteIsProblem = h is not null && _noteIsProblem,

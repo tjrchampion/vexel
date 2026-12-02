@@ -29,7 +29,7 @@ public sealed record TogetherPanel
 }
 
 /// <summary>One friend's voice in the host's panel.</summary>
-public sealed record VoicePeer(bool Talking, bool Muted, int Volume);
+public sealed record VoicePeer(bool Talking, bool Muted, int Volume, bool Plays = true);
 
 /// <summary>
 /// Play together in the stream menu. Host: a "Play together…" item opens a panel with the invite, who's in (with
@@ -60,6 +60,8 @@ public sealed partial class StreamOverlay
     public event Action? TogetherOpened;
     public event Action? TogetherStopRequested;
     public event Action<int>? TogetherRemoveRequested;
+    /// <summary>Let this slot's friend play, or only watch.</summary>
+    public event Action<int>? TogetherControlRequested;
     /// <summary>"Paste reply code": the session reads the clipboard.</summary>
     public event Action? TogetherPasteReplyRequested;
     public event Action? TogetherCopyInviteRequested;
@@ -125,7 +127,7 @@ public sealed partial class StreamOverlay
 
     // Panel actions: your mic (when it can be muted), then Mute, volume and Remove for each guest (Remove is the slot
     // number itself), then the buttons along the bottom.
-    private const int ActPaste = 100, ActCopy = 101, ActStop = 102, ActBack = 103, ActStart = 104, ActMic = 105, ActMute = 200, ActVolume = 300;
+    private const int ActPaste = 100, ActCopy = 101, ActStop = 102, ActBack = 103, ActStart = 104, ActMic = 105, ActMute = 200, ActVolume = 300, ActControl = 400;
 
     /// <summary>Your mic can be muted from the panel: voice is on, a friend is in, and it isn't push to talk (that's held, not toggled).</summary>
     private static bool MicButtonShown(TogetherPanel p) => p.VoiceOn && !p.PushToTalk && p.Guests.Count > 0;
@@ -140,7 +142,7 @@ public sealed partial class StreamOverlay
             foreach (var g in p.Guests)
             {
                 if (p.VoiceOn) a.AddRange([ActMute + g.Slot, ActVolume + g.Slot]);
-                a.Add(g.Slot);
+                a.AddRange([ActControl + g.Slot, g.Slot]);
             }
             a.AddRange([ActPaste, ActCopy, ActStop]);
         }
@@ -192,6 +194,7 @@ public sealed partial class StreamOverlay
             case ActStop: lock (_gate) _tSel = 0; TogetherStopRequested?.Invoke(); break;
             case ActStart: lock (_gate) _tSel = 0; TogetherOpened?.Invoke(); break;
             case ActMic: MicKey?.Invoke(true); MicKey?.Invoke(false); break; // as F9: mute or unmute
+            case >= ActControl and < ActControl + 4: TogetherControlRequested?.Invoke(act - ActControl); break;
             case >= ActVolume and < ActVolume + 4: TogetherVoiceVolumeRequested?.Invoke(act - ActVolume, 0); break;
             case >= ActMute and < ActMute + 4: TogetherVoiceMuteRequested?.Invoke(act - ActMute); break;
             default: lock (_gate) _tSel = 0; TogetherRemoveRequested?.Invoke(act); break;
@@ -258,7 +261,7 @@ public sealed partial class StreamOverlay
         using (var title = Font(Bold, 46, Text)) c.DrawText(p.Sharing ? "Invite a friend" : "Sharing is off", lx, y + 58, title);
         using var body = Font(Regular, 24, Muted);
         y = DrawWrapped(c, p.Sharing
-            ? "Your friend needs Vexel on their computer, not Game Pass or an Xbox. In Vexel they choose Play together, paste this invite and press Join. Their controller becomes the next player on your console."
+            ? "Your friend needs Vexel on their computer, not Game Pass or an Xbox. In Vexel they choose Play together, paste this invite and press Join. They watch and talk; Let play gives them a controller."
             : "Nobody can join. Start sharing to make a new invite (the old one stops working).", lx, y + 104, w, body, 2);
 
         // The invite.
@@ -300,7 +303,7 @@ public sealed partial class StreamOverlay
             if (talking) using (var halo = Fill(Accent.WithAlpha(0x45))) c.DrawCircle(row.Left + 14, row.MidY, 13, halo);
             using (var dot = Fill(slot == 0 || g is not null ? Accent : Faint)) c.DrawCircle(row.Left + 14, row.MidY, 7, dot);
             name.Color = free ? Faint : Text;
-            c.DrawText($"Player {slot + 1}", row.Left + 38, row.MidY + 9, name);
+            c.DrawText(g is not null && voice?.Plays == false ? "Watching" : $"Player {slot + 1}", row.Left + 38, row.MidY + 9, name);
             string who = Trim(slot == 0 ? "You" : g?.Name ?? "Free", name, 300);
             c.DrawText(who, row.Left + 210, row.MidY + 9, name);
             // Voice: a speaker after the name, with waves while they talk and a cross when you've muted them.
@@ -317,7 +320,8 @@ public sealed partial class StreamOverlay
             }
             if (g is not null)
             {
-                Button("Remove", g.Slot, 170, danger: true);
+                Button("Remove", g.Slot, 150, danger: true);
+                Button(voice?.Plays == false ? "Let play" : "Just watch", ActControl + g.Slot, 170, danger: false);
                 if (p.VoiceOn && voice is not null)
                 {
                     Button($"Volume {voice.Volume}%", ActVolume + g.Slot, 210, danger: false);
@@ -325,7 +329,7 @@ public sealed partial class StreamOverlay
                 }
                 string stats = (double.IsNaN(g.PingMs) ? "measuring" : $"{g.PingMs:F0} ms ping") + $" · {g.LossPct:F1}% loss";
                 meta.Color = g.LossPct > 2 || g.PingMs > 80 ? Warn : Muted;
-                float sx = Math.Max(row.Left + 620, iconX + 40);
+                float sx = Math.Max(row.Left + 500, iconX + 40);
                 c.DrawText(Trim(stats, meta, right - sx - 8), sx, row.MidY + 8, meta);
             }
             else if (slot == 0)

@@ -536,6 +536,27 @@ static class TogetherTests
             var old = PlayerEvent.TryParse(PlayerEvent.Prefix + "{\"Type\":\"together\",\"Together\":{\"Role\":\"host\",\"Players\":2,\"Guests\":[\"Sam\"]}}")!.Together!;
             Eq(2, old.Players); Eq(null, old.People); Eq(null, old.CapMbps); Eq(false, old.NoteIsProblem); Eq(-1, old.Slot);
         }),
+        ("Play together: a friend's controller only plays when you let it, and taking it back lets go of everything", () =>
+        {
+            var pads = new List<(int, GamepadState?)>();
+            var c = new GuestControl((slot, st) => pads.Add((slot, st)));
+            var a = new GamepadState(1, GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+            c.Joined(1, plays: false);
+            True(!c.Input(1, a), "watching: not sent"); Eq(0, pads.Count); // the console hears of no controller
+            c.Set(1, true);
+            Eq(GamepadButtons.None, pads[^1].Item2!.Value.Buttons); // connects neutral
+            True(c.Input(1, a), "playing"); Eq(GamepadButtons.A, pads[^1].Item2!.Value.Buttons);
+            c.Set(1, false);
+            Eq(null, pads[^1].Item2);
+            int n = pads.Count;
+            True(!c.Input(1, a), "a late press doesn't bring it back"); Eq(n, pads.Count);
+            c.Set(2, true); Eq(n, pads.Count);   // nobody there
+            c.Joined(2, true); c.Left(2); Eq(null, pads[^1].Item2);
+            True(!c.Input(2, a), "gone");
+            Eq(new TogetherCommand(TogetherCommandKind.Control, 2, Value: 1), TogetherCommand.TryParse("together control 2 on"));
+            Eq("together control 3 off", new TogetherCommand(TogetherCommandKind.Control, 3).ToLine());
+            Eq(null, TogetherCommand.TryParse("together control 0 on"));
+        }),
         ("Play together: launcher commands act on the share on the window's thread, and every change sends a status", () =>
         {
             var statuses = new List<TogetherStatus>();

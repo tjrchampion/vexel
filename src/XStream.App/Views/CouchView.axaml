@@ -5,10 +5,11 @@
              xmlns:c="using:XStream.App.Controls"
              xmlns:home="using:XStream.App.ViewModels.Home"
              xmlns:boost="using:XStream.Core.Boost"
+             xmlns:local="using:XStream.Core.Local"
              x:Class="XStream.App.Views.CouchView"
              x:Name="Root"
              x:DataType="vm:CouchViewModel"
-             Background="{StaticResource Bg}">
+            >
 
   <!-- Couch mode: laid out on a 1920-wide canvas and scaled to the screen (see CouchView.axaml.cs), so it reads the
        same from the sofa on a 4K TV, a 1080p one or a Steam Deck. -->
@@ -22,7 +23,33 @@
     </Style>
     <Style Selector="ScrollViewer.shelf">
       <Setter Property="HorizontalScrollBarVisibility" Value="Hidden" /><Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+      <!-- Arrows at the ends while a mouse is over it -->
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <ScrollContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                                    HorizontalSnapPointsType="None" VerticalSnapPointsType="None">
+              <ScrollContentPresenter.GestureRecognizers>
+                <ScrollGestureRecognizer CanHorizontallyScroll="True" CanVerticallyScroll="False" />
+              </ScrollContentPresenter.GestureRecognizers>
+            </ScrollContentPresenter>
+            <RepeatButton Name="Left" Classes="shelfarrow" HorizontalAlignment="Left" Focusable="False" Command="{Binding PageLeft, RelativeSource={RelativeSource TemplatedParent}}">
+              <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="26" Height="26" />
+            </RepeatButton>
+            <RepeatButton Name="Right" Classes="shelfarrow" HorizontalAlignment="Right" Focusable="False" Command="{Binding PageRight, RelativeSource={RelativeSource TemplatedParent}}">
+              <PathIcon Data="{StaticResource Icon.Chevron}" Width="26" Height="26" />
+            </RepeatButton>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
     </Style>
+    <Style Selector="ScrollViewer.shelf /template/ RepeatButton">
+      <Setter Property="Width" Value="64" /><Setter Property="Height" Value="64" /><Setter Property="CornerRadius" Value="32" /><Setter Property="Margin" Value="18,0" />
+      <Setter Property="Background" Value="{DynamicResource BgAE6Brush}" /><Setter Property="Opacity" Value="0" /><Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="ScrollViewer.shelf.more:pointerover /template/ RepeatButton"><Setter Property="Opacity" Value="1" /><Setter Property="IsHitTestVisible" Value="True" /></Style>
 
     <!-- A tile: grows a little and lights up where the controller is -->
     <Style Selector="Button.ctile">
@@ -74,6 +101,10 @@
     <Style Selector="Button.cchip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="BorderBrush" Value="{StaticResource Text}" />
     </Style>
+    <Style Selector="Button.cicon">
+      <Setter Property="Width" Value="64" /><Setter Property="Height" Value="64" /><Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="32" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceA99Brush}" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
     <Style Selector="Border.cpanel Button.cchip"><Setter Property="Background" Value="{StaticResource Surface3}" /></Style>
     <Style Selector="Button.ctab">
       <Setter Property="FontSize" Value="32" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="26,10" />
@@ -121,7 +152,7 @@
     </Style>
     <Style Selector="Button.cbig PathIcon"><Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /></Style>
     <Style Selector="Button.cbig:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#2A5C48" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
       <Setter Property="BorderThickness" Value="4" />
     </Style>
 
@@ -215,7 +246,7 @@
 
     <!-- A game from any device (the Home page's tiles): art, where it is, name. Big in "Jump back in". -->
     <DataTemplate x:Key="HomeTile" x:DataType="home:HomeTileViewModel">
-      <Button Classes="ctile" Command="{Binding PlayCommand}" CommandParameter="{Binding}" IsEnabled="{Binding Ready}">
+      <Button Classes="ctile" Command="{Binding PlayCommand}" CommandParameter="{Binding}">
         <Panel Width="368" Height="207">
           <Border Classes="ccard">
             <Panel>
@@ -232,6 +263,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <PathIcon Data="{Binding SourceIcon, Converter={x:Static app:Conv.Icon}}" Width="18" Height="18" />
                   <TextBlock Text="{Binding SourceLabel}" />
+                  <TextBlock Text="{Binding ExtraText}" Foreground="{StaticResource Accent}" IsVisible="{Binding HasExtra}" />
                 </StackPanel>
               </Border>
               <TextBlock Classes="name" Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
@@ -248,7 +280,7 @@
     <Panel Name="Board" Width="1920" Height="1080">
       <!-- Backdrop: the focused tile's art fills the screen behind everything, crossfading as you move (two layers take
            turns), under a shade that keeps the text readable. Set from CouchView.axaml.cs. -->
-      <Panel IsHitTestVisible="False" ClipToBounds="True">
+      <Panel IsHitTestVisible="False" ClipToBounds="True" IsVisible="{Binding ShowCouch}">
         <!-- Or a moving background (Settings › Launcher › Theme), in the theme's colours -->
         <c:AnimatedBackdrop Name="Ambient" IsVisible="False" />
         <Image Name="BackA" Classes="backdrop" RenderOptions.BitmapInterpolationMode="HighQuality" />
@@ -270,56 +302,70 @@
         </Border>
       </Panel>
       <DockPanel Name="Main" IsEnabled="{Binding !HasOverlay}">
-        <!-- Top: brand, clock, menu -->
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" Margin="96,56,96,8" IsEnabled="{Binding !Store.Modal}">
-          <StackPanel Orientation="Horizontal" Spacing="20" VerticalAlignment="Center">
-            <Image Source="avares://XStream/Assets/xstream.png" Width="64" Height="64" RenderOptions.BitmapInterpolationMode="HighQuality" />
-            <TextBlock Text="Vexel" FontSize="46" FontWeight="Bold" VerticalAlignment="Center" LetterSpacing="-0.5" />
+        <!-- Top: where you can go, the time, search and the menu -->
+        <Grid Name="TopBar" DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="96,40,96,8" IsEnabled="{Binding !StoreModal}">
+          <Image Source="avares://XStream/Assets/xstream.png" Width="56" Height="56" RenderOptions.BitmapInterpolationMode="HighQuality" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="40,0,0,0" VerticalAlignment="Center">
+            <ItemsControl ItemsSource="{Binding Tabs}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CouchTab">
+                  <Button Classes="ctab ctop no-default" Classes.on="{Binding IsOn}" AutomationProperties.Name="{Binding Nav.Title}"
+                          Command="{Binding #Root.((vm:CouchViewModel)DataContext).SelectTabCommand}" CommandParameter="{Binding}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                      <TextBlock Text="{Binding Nav.Title}" />
+                      <Border Background="{StaticResource Accent}" CornerRadius="99" Padding="10,1" VerticalAlignment="Center" IsVisible="{Binding Nav.HasBadge}">
+                        <TextBlock Text="{Binding Nav.Badge}" FontSize="20" Foreground="{StaticResource OnAccent}" />
+                      </Border>
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="26" Margin="18,0,0,0" IsVisible="{Binding HasPageTitle}">
+              <Border Width="2" Height="34" Background="{StaticResource Line}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding PageTitle}" FontSize="32" FontWeight="SemiBold" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+            </StackPanel>
           </StackPanel>
-          <!-- Home / Store (the View button switches) -->
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="64,0,0,0" VerticalAlignment="Center">
-            <Button Classes="ctab ctop no-default" Classes.on="{Binding IsHomeTab}" Content="Home" Command="{Binding SelectTabCommand}" CommandParameter="0" />
-            <Button Classes="ctab ctop no-default" Classes.on="{Binding IsStoreTab}" Content="Store" Command="{Binding SelectTabCommand}" CommandParameter="1" />
-            <Border Classes="glyph" VerticalAlignment="Center" Margin="10,0,0,0"><PathIcon Data="{StaticResource Icon.PadView}" Width="22" Height="22" /></Border>
-          </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="36" VerticalAlignment="Center" Margin="0,0,24,0">
-            <TextBlock Text="{Binding Clock}" FontSize="40" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <!-- Up from the first row reaches these with a controller; Y and the Menu button are their shortcuts -->
-            <Button Classes="ghost ctop no-default" Padding="22,12" Command="{Binding OpenSearchCommand}" VerticalAlignment="Center">
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <PathIcon Data="{StaticResource Icon.Search}" Width="26" Height="26" />
-                <TextBlock Text="Search" FontSize="26" />
-              </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Clock}" FontSize="34" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,18,0" />
+            <Button Classes="cicon ctop no-default" Command="{Binding OpenSearchCommand}" ToolTip.Tip="Search" AutomationProperties.Name="Search">
+              <PathIcon Data="{StaticResource Icon.Search}" Width="28" Height="28" />
+            </Button>
+            <Button Classes="cicon ctop no-default" Command="{Binding ToggleMenuCommand}" ToolTip.Tip="Menu" AutomationProperties.Name="Menu">
+              <PathIcon Data="{StaticResource Icon.PadMenu}" Width="28" Height="28" />
             </Button>
           </StackPanel>
-          <Button Grid.Column="3" Classes="ghost ctop no-default" Padding="22,12" Command="{Binding ToggleMenuCommand}" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <PathIcon Data="{StaticResource Icon.PadMenu}" Width="26" Height="26" />
-              <TextBlock Text="Menu" FontSize="26" />
-            </StackPanel>
-          </Button>
         </Grid>
 
-        <!-- Bottom: what the buttons do, and the latest notice -->
-        <Border DockPanel.Dock="Bottom" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="96,26">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="{Binding Consoles.Notice}" FontSize="26" Foreground="{StaticResource Accent}" VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" Margin="0,0,40,0" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-              <Border Classes="glyph"><TextBlock Text="{Binding A, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding AColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Select" />
-              <Border Classes="glyph"><TextBlock Text="{Binding B, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding BColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Back" />
-              <StackPanel Orientation="Horizontal" IsVisible="{Binding IsStoreTab}">
-                <Border Classes="glyph"><TextBlock Text="{Binding LB, Source={x:Static vm:PadGlyphs.Current}}" FontSize="18" /></Border>
-                <Border Classes="glyph" Margin="8,0,0,0"><TextBlock Text="{Binding RB, Source={x:Static vm:PadGlyphs.Current}}" FontSize="18" /></Border>
-                <TextBlock Classes="hint" Text="Category" />
-                <Border Classes="glyph"><TextBlock Text="{Binding X, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding XColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Filters" />
-              </StackPanel>
-              <StackPanel Orientation="Horizontal" IsVisible="{Binding IsHomeTab}">
-                <Border Classes="glyph"><TextBlock Text="{Binding X, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding XColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="More" />
-              </StackPanel>
-              <Border Classes="glyph"><TextBlock Text="{Binding Y, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding YColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Search" />
-              <Border Classes="glyph"><PathIcon Data="{StaticResource Icon.PadMenu}" Width="22" Height="22" /></Border><TextBlock Classes="hint" Text="{Binding Menu, Source={x:Static vm:PadGlyphs.Current}}" Margin="14,0,0,0" />
+        <!-- Bottom: what the buttons do (with a controller connected), and the latest notice -->
+        <Panel DockPanel.Dock="Bottom">
+          <TextBlock Text="{Binding Consoles.Notice}" FontSize="24" Foreground="{StaticResource Accent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                     Margin="96,14,900,20" IsVisible="{Binding Consoles.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="96,14,52,20" IsVisible="{Binding HasController}">
+            <Border Classes="glyph"><TextBlock Text="{Binding A, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding AColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Select" />
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding IsHomeTab}">
+              <Border Classes="glyph"><TextBlock Text="{Binding X, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding XColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="More" />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding IsStoreTab}">
+              <Border Classes="glyph"><TextBlock Text="{Binding X, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding XColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Filters" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowCouch}">
+              <Border Classes="glyph"><TextBlock Text="{Binding Y, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding YColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Search" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding IsPageTab}">
+              <Border Classes="glyph"><TextBlock Text="{Binding B, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{Binding BColor, Source={x:Static vm:PadGlyphs.Current}}" /></Border><TextBlock Classes="hint" Text="Home" />
+            </StackPanel>
+            <Border Classes="glyph"><PathIcon Data="{StaticResource Icon.PadMenu}" Width="22" Height="22" /></Border><TextBlock Classes="hint" Text="Menu" />
+          </StackPanel>
+        </Panel>
+
+        <!-- An update is ready -->
+        <Border DockPanel.Dock="Top" Margin="96,10,96,0" Padding="28,14" CornerRadius="18" Background="{StaticResource AccentSoft}" IsVisible="{Binding HasUpdate}">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Text="{Binding Main.UpdateText}" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="cchip no-default" Content="Later" Margin="0,0,12,0" Command="{Binding Main.DismissUpdateCommand}" />
+            <Button Grid.Column="2" Classes="cchip on no-default" Content="Restart now" Command="{Binding Main.RestartToUpdateCommand}" IsEnabled="{Binding !Stream.IsRunning}" />
           </Grid>
         </Border>
 
@@ -332,7 +378,7 @@
             </TextBlock>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="18" HorizontalAlignment="Right">
               <!-- Browsing Vexel from the mini player: the way back (Menu does the same) -->
-              <Button Classes="cbig" Command="{Binding Stream.ReturnToGameCommand}" IsVisible="{Binding Stream.IsBrowsing}">
+              <Button Classes="cbig" Command="{Binding Stream.ReturnToGameCommand}" IsVisible="{Binding Stream.IsAway}">
                 <StackPanel Orientation="Horizontal" Spacing="14">
                   <PathIcon Data="{StaticResource Icon.Play}" />
                   <TextBlock Text="Back to game" />
@@ -368,7 +414,7 @@
           </StackPanel>
         </Panel>
 
-        <Panel>
+        <Panel Name="Slot">
         <ScrollViewer Name="Rows" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False" IsVisible="{Binding IsHomeTab}">
           <StackPanel Spacing="18" Margin="0,10,0,40">
 
@@ -399,41 +445,18 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <!-- Cloud -->
+            <!-- Cloud games you don't have anywhere else (the rest are in the Library) -->
             <StackPanel IsVisible="{Binding HasCloud}">
-              <TextBlock Classes="row" Text="Xbox Cloud Gaming" />
+              <TextBlock Classes="row" Text="Play from the cloud" />
               <ScrollViewer Classes="shelf">
-                <ItemsControl Name="CloudRow" Classes="crow" ItemsSource="{Binding CloudGames}" Padding="96,26,96,30" ClipToBounds="False">
-                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="32" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:CloudGameViewModel">
-                      <Button Classes="ctile" Command="{Binding StreamCommand}" CommandParameter="{Binding}">
-                        <Panel Width="210" Height="315">
-                          <Border Classes="ccard">
-                            <Panel>
-                              <Panel.Background>
-                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                                  <GradientStop Color="#22304A" Offset="0" />
-                                  <GradientStop Color="#141821" Offset="1" />
-                                </LinearGradientBrush>
-                              </Panel.Background>
-                              <PathIcon Data="{StaticResource Icon.Cloud}" Width="52" Height="52" Foreground="{DynamicResource FgA40Brush}" Margin="0,0,0,90" IsVisible="{Binding !HasPoster}" />
-                              <TextBlock Classes="name" Text="{Binding Name}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="3"
-                                         TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" Margin="20,0,20,20" IsVisible="{Binding !HasPoster}" />
-                              <Image Source="{Binding Poster}" Stretch="UniformToFill" />
-                            </Panel>
-                          </Border>
-                          <Border Classes="ring" />
-                        </Panel>
-                      </Button>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
+                <ItemsControl Name="CloudRow" Classes="crow" ItemsSource="{Binding CloudGames}" ItemTemplate="{StaticResource HomeTile}" Padding="96,26,96,30" ClipToBounds="False">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="36" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 </ItemsControl>
               </ScrollViewer>
             </StackPanel>
 
             <!-- Consoles, with their power state -->
-            <TextBlock Classes="row" Text="Your consoles" />
+            <TextBlock Classes="row" Text="Your consoles" IsVisible="{Binding Consoles.Consoles.Count}" />
             <TextBlock Classes="note" Text="Looking for your consoles…" IsVisible="{Binding Consoles.IsLoading}" />
             <TextBlock Classes="note" Text="{Binding Consoles.Error}" Foreground="{StaticResource Bad}" IsVisible="{Binding Consoles.HasError}" />
             <TextBlock Classes="note" Text="No consoles on this account. On your Xbox, turn on remote features, then press Y." IsVisible="{Binding Consoles.IsEmpty}" />
@@ -523,6 +546,35 @@
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
+
+        <!-- The Library: every game once; filtered by how you can play it (LT / RT) -->
+        <DockPanel Name="LibraryArea" x:DataType="vm:LibraryViewModel" DataContext="{Binding Library}" IsVisible="{Binding #Root.((vm:CouchViewModel)DataContext).IsLibraryTab}">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="96,24,96,8">
+            <ItemsControl ItemsSource="{Binding Filters}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:WayFilter">
+                  <Button Classes="cchip no-default" Classes.on="{Binding IsOn}" Command="{Binding #LibraryArea.((vm:LibraryViewModel)DataContext).SetFilterCommand}" CommandParameter="{Binding}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                      <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="24" Height="24" />
+                      <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Grid.Column="1" Text="{Binding CountText}" FontSize="24" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+          </Grid>
+          <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="96,22,96,50" Spacing="30">
+              <TextBlock Classes="note" Margin="0" Text="Nothing here yet. Connect an account or set up a device from the menu." IsVisible="{Binding IsEmpty}" />
+              <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource HomeTile}" ClipToBounds="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="32" LineSpacing="32" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
+              <Button Classes="cbig" HorizontalAlignment="Center" Content="Show more" Command="{Binding MoreCommand}" IsVisible="{Binding HasMore}" />
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
 
         <!-- The Store tab: categories (LB / RB), filters, Featured rows or a grid; a game's prices over it -->
         <Panel Name="StoreArea" x:DataType="vm:StoreViewModel" DataContext="{Binding Store}" IsVisible="{Binding #Root.((vm:CouchViewModel)DataContext).IsStoreTab}">
@@ -821,27 +873,6 @@
                   <ItemsControl ItemsSource="{Binding SearchResults}" ItemTemplate="{StaticResource HomeTile}" ClipToBounds="False" IsVisible="{Binding HasSearchResults}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="28" LineSpacing="28" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   </ItemsControl>
-                  <TextBlock FontSize="32" FontWeight="Bold" Text="In the cloud" Margin="0,16,0,0" IsVisible="{Binding HasSearchCloud}" />
-                  <ItemsControl ItemsSource="{Binding SearchCloud}" ClipToBounds="False" IsVisible="{Binding HasSearchCloud}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="24" LineSpacing="24" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:CloudGameViewModel">
-                        <Button Classes="ctile" Command="{Binding StreamCommand}" CommandParameter="{Binding}">
-                          <Panel Width="170" Height="255">
-                            <Border Classes="ccard">
-                              <Panel>
-                                <PathIcon Data="{StaticResource Icon.Cloud}" Width="44" Height="44" Foreground="{DynamicResource FgA40Brush}" Margin="0,0,0,70" IsVisible="{Binding !HasPoster}" />
-                                <TextBlock Classes="name" Text="{Binding Name}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="3"
-                                           VerticalAlignment="Bottom" Margin="16,0,16,16" IsVisible="{Binding !HasPoster}" />
-                                <Image Source="{Binding Poster}" Stretch="UniformToFill" />
-                              </Panel>
-                            </Border>
-                            <Border Classes="ring" />
-                          </Panel>
-                        </Button>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
                 </StackPanel>
               </ScrollViewer>
             </Grid>
@@ -916,12 +947,10 @@
         <Border IsVisible="{Binding AskingExit}" Background="{StaticResource Surface}" CornerRadius="28" Padding="64,56" Width="980"
                 HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
           <StackPanel Spacing="22">
-            <TextBlock Text="Exit couch mode?" FontSize="54" FontWeight="Bold" />
-            <TextBlock Text="Vexel goes back to its usual layout. Couch mode is in Settings › Launcher when you want it again."
-                       FontSize="28" Foreground="{StaticResource Muted}" TextWrapping="Wrap" LineHeight="40" />
+            <TextBlock Text="Quit Vexel?" FontSize="54" FontWeight="Bold" />
             <Grid ColumnDefinitions="*,24,*" Margin="0,22,0,0">
-              <Button Classes="cbig" Command="{Binding LeaveCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="16"><PathIcon Data="{StaticResource Icon.Grid}" /><TextBlock Text="Exit couch mode" /></StackPanel>
+              <Button Classes="cbig" Command="{Binding QuitCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="16"><PathIcon Data="{StaticResource Icon.Power}" /><TextBlock Text="Quit" /></StackPanel>
               </Button>
               <Button Grid.Column="2" Classes="cbig focus-first" Command="{Binding CloseOverlaysCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="16"><PathIcon Data="{StaticResource Icon.Close}" /><TextBlock Text="Stay" /></StackPanel>
@@ -930,24 +959,116 @@
           </StackPanel>
         </Border>
 
-        <Border IsVisible="{Binding MenuOpen}" Background="{StaticResource Surface}" CornerRadius="28" Padding="48" Width="720"
-                HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
-          <StackPanel Spacing="18">
-            <TextBlock Text="Menu" FontSize="46" FontWeight="Bold" Margin="0,0,0,10" />
-            <ItemsControl ItemsSource="{Binding MenuItems}">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:CouchAction">
-                  <Button Classes="cbig" Command="{Binding Command}">
-                    <StackPanel Orientation="Horizontal" Spacing="18">
-                      <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" />
-                      <TextBlock Text="{Binding Title}" />
+        <!-- A game's page: its art, every way to play it, how long you've played, and your achievements -->
+        <Border x:DataType="vm:GameDetailViewModel" DataContext="{Binding Game}" Name="GamePage" IsVisible="{Binding IsOpen}" Width="1360" CornerRadius="32" ClipToBounds="True"
+                HorizontalAlignment="Center" VerticalAlignment="Center" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <Panel>
+            <!-- The art across the top, fading into the page -->
+            <Panel Height="430" VerticalAlignment="Top">
+              <Image Source="{Binding Art}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality" />
+              <Border>
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Color="{DynamicResource SurfaceA20}" Offset="0" /><GradientStop Color="{DynamicResource SurfaceA99}" Offset="0.55" /><GradientStop Color="{DynamicResource SurfaceAFF}" Offset="1" />
+                  </LinearGradientBrush>
+                </Border.Background>
+              </Border>
+            </Panel>
+            <StackPanel Margin="64,236,64,56" Spacing="36">
+              <TextBlock Text="{Binding Title}" FontSize="64" FontWeight="Bold" LetterSpacing="-1.5" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+              <Grid ColumnDefinitions="*,56,460">
+                <!-- Ways to play -->
+                <ItemsControl ItemsSource="{Binding Options}" VerticalAlignment="Top">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PlayOptionViewModel">
+                      <Button Classes="cbig cway" Classes.focus-first="{Binding IsFirst}" Padding="28,20" IsEnabled="{Binding Ready}" HorizontalContentAlignment="Stretch"
+                              Command="{Binding #GamePage.((vm:GameDetailViewModel)DataContext).PlayCommand}" CommandParameter="{Binding}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                          <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="34" Height="34" Margin="0,0,24,0" />
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Detail}" FontSize="22" FontWeight="Normal" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <PathIcon Grid.Column="2" Data="{StaticResource Icon.Play}" Width="24" Height="24" Foreground="{StaticResource Accent}" IsVisible="{Binding Ready}" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <!-- How you've got on -->
+                <StackPanel Grid.Column="2" Spacing="30" VerticalAlignment="Top">
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="Time played" FontSize="22" Foreground="{StaticResource Muted}" />
+                      <TextBlock Text="{Binding TimePlayed}" FontSize="38" FontWeight="Bold" />
                     </StackPanel>
-                  </Button>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <TextBlock Text="Last played" FontSize="22" Foreground="{StaticResource Muted}" />
+                      <TextBlock Text="{Binding LastPlayed}" FontSize="38" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Grid>
+                  <StackPanel Spacing="14" IsVisible="{Binding HasAchievements}">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="Achievements" FontSize="22" Foreground="{StaticResource Muted}" />
+                      <TextBlock Grid.Column="1" Text="{Binding AchievementText}" FontSize="22" FontWeight="SemiBold" />
+                    </Grid>
+                    <ProgressBar Value="{Binding AchievementPercent}" Minimum="0" Maximum="100" Height="10" MinHeight="10" CornerRadius="5"
+                                 Background="{StaticResource Surface3}" Foreground="{StaticResource Accent}" />
+                    <ItemsControl ItemsSource="{Binding Achievements.Recent}" IsVisible="{Binding HasRecent}" Margin="0,8,0,0">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:UnlockedAchievement">
+                          <Grid ColumnDefinitions="Auto,*">
+                            <PathIcon Data="{StaticResource Icon.Trophy}" Width="24" Height="24" Foreground="{StaticResource Accent}" Margin="0,4,18,0" VerticalAlignment="Top" />
+                            <StackPanel Grid.Column="1">
+                              <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding Description}" FontSize="20" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                  <TextBlock Text="Looking up achievements…" FontSize="22" Foreground="{StaticResource Faint}" IsVisible="{Binding LoadingAchievements}" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+            <Button Classes="cicon no-default" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="28" ToolTip.Tip="Close" AutomationProperties.Name="Close"
+                    Command="{Binding #Root.((vm:CouchViewModel)DataContext).CloseOverlaysCommand}">
+              <PathIcon Data="{StaticResource Icon.Close}" Width="22" Height="22" />
+            </Button>
+          </Panel>
+        </Border>
+
+        <!-- The menu: everything that isn't a tab, full height from the right -->
+        <Border IsVisible="{Binding MenuOpen}" Background="{StaticResource Surface}" Width="760" HorizontalAlignment="Right" Padding="52,48"
+                BorderBrush="{StaticResource Line}" BorderThickness="2,0,0,0">
+          <ScrollViewer VerticalScrollBarVisibility="Hidden">
+            <ItemsControl ItemsSource="{Binding MenuGroups}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="34" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CouchMenuGroup">
+                  <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
+                    <ItemsControl ItemsSource="{Binding Items}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="14" RowSpacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CouchAction">
+                          <Button Classes="cbig" FontSize="27" Padding="26,24" Command="{Binding Command}">
+                            <StackPanel Orientation="Horizontal" Spacing="18">
+                              <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Foreground="{StaticResource Accent}" />
+                              <TextBlock Text="{Binding Title}" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </StackPanel>
+          </ScrollViewer>
         </Border>
 
         <Border IsVisible="{Binding HasOptions}" Background="{StaticResource Surface}" CornerRadius="28" Padding="48" Width="720"

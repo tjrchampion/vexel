@@ -1,0 +1,17 @@
+# User service: a Cloudflare tunnel to the party server (outgoing connections only; no ports opened).
+[Unit]
+Description=Cloudflare tunnel for the Vexel party server
+After=network-online.target vexel-party.service
+ConditionPathExists=%h/vexel-party/tunnel-token
+
+[Service]
+ExecStart=%h/vexel-party/cloudflared tunnel --no-autoupdate --loglevel error --metrics 127.0.0.1:0 --url http://127.0.0.1:8791 run --token-file %h/vexel-party/tunnel-token
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+MemoryMax=256M
+CPUQuota=50%
+Nice=10
+
+[Install]
+WantedBy=default.target

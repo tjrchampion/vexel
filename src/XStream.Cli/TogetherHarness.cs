@@ -86,7 +86,7 @@ static class TogetherHarness
 
         bool wantKey = false;
         double? capKbps = null;
-        var share = new TogetherShare(settings, name, overlay, () => pump, () => wantKey = true,
+        var share = new TogetherShare(settings with { TogetherGuestsPlay = true }, name, overlay, () => pump, () => wantKey = true,
             k => { capKbps = k; Console.WriteLine(k is { } c ? $"Console bitrate cap: {c / 1000:F1} Mbps" : "Console bitrate cap: off"); },
             m => Console.WriteLine(m),
             o => o with { SimulatedLossPct = loss, Loopback = true, PortMapping = !args.Contains("--no-upnp"), Stun = !args.Contains("--no-stun") })

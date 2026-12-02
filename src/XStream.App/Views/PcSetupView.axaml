@@ -35,7 +35,7 @@
     </Grid>
 
     <!-- Add by address -->
-    <Border Classes="card" IsVisible="{Binding IsAdding}" Padding="18">
+    <Border Classes="card" IsVisible="{Binding IsAdding}" Padding="0">
       <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto">
         <TextBlock Grid.ColumnSpan="3" Classes="caption" Margin="0,0,0,10" TextWrapping="Wrap"
                    Text="The PC's IP address or name, as Sunshine shows it (for example 192.168.1.20). It must be on, with Sunshine running." />
@@ -46,7 +46,7 @@
     </Border>
 
     <!-- Pairing: the PIN to type into Sunshine's web page -->
-    <Border Classes="card" IsVisible="{Binding IsPairing}" BorderBrush="{StaticResource AccentLineStrong}" Padding="26">
+    <Border Classes="card" IsVisible="{Binding IsPairing}" BorderBrush="{StaticResource AccentLineStrong}" Padding="0">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Spacing="2" VerticalAlignment="Center" Margin="0,0,30,0">
           <TextBlock Classes="label" Text="PIN" />
@@ -84,7 +84,7 @@
     </StackPanel>
 
     <!-- None yet -->
-    <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="28">
+    <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="0">
       <StackPanel Spacing="10" HorizontalAlignment="Center" MaxWidth="520">
         <Border Width="56" Height="56" CornerRadius="16" Background="{StaticResource Surface2}" HorizontalAlignment="Center">
           <PathIcon Data="{StaticResource Icon.Pc}" Width="24" Height="24" Foreground="{StaticResource Muted}" />
@@ -102,7 +102,7 @@
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:PcHostViewModel">
-          <Border Classes="card" Width="300" Padding="20">
+          <Border Classes="card" Width="300" Padding="0">
             <StackPanel Spacing="14">
               <Grid ColumnDefinitions="Auto,*">
                 <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource Surface2}" Margin="0,0,14,0">

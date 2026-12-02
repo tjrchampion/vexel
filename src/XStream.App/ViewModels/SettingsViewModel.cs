@@ -248,13 +248,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnInstantReplayChanged(bool value) => Save(s => s with { InstantReplay = value });
 
     // ---- Sections: Settings shows one at a time ---------------------------------------------------------
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsStream), nameof(IsSound), nameof(IsLauncher), nameof(IsSystem))]
-    public partial string Section { get; set; } = "Stream";
-    public bool IsStream => Section == "Stream";
-    public bool IsSound => Section == "Sound";
-    public bool IsLauncher => Section == "Launcher";
-    public bool IsSystem => Section == "System";
-    [RelayCommand] private void ShowSection(string? name) { if (name is "Stream" or "Sound" or "Launcher" or "System") Section = name; }
+    [ObservableProperty] public partial string Section { get; set; } = "Stream";
+    [RelayCommand] private void ShowSection(string? name) { if (name is { Length: > 0 }) Section = name; }
 
     /// <summary>"Open Mapping": button layouts and gyro have their own page.</summary>
     public event Action? OpenMappingRequested;

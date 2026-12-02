@@ -122,8 +122,8 @@ public sealed record AppSettings
     public string Locale { get; init; } = "en-GB";
     /// <summary>Hide the launcher while a stream is running.</summary>
     public bool HideLauncherWhileStreaming { get; init; } = true;
-    /// <summary>Open the launcher full screen. On by default on Windows (ROG Ally and other handhelds) and the Steam Deck.</summary>
-    public bool LauncherFullscreen { get; init; } = OperatingSystem.IsWindows() || Native.SteamDeck.IsDeckOrGameMode;
+    /// <summary>Open the launcher full screen. On by default on handhelds (ROG Ally, Steam Deck…); a window elsewhere.</summary>
+    public bool LauncherFullscreen { get; init; } = Handheld.HandheldDevice.Current is not null || Native.SteamDeck.IsDeckOrGameMode;
     /// <summary>Move around the launcher with a controller (D-pad/stick, A select, B back, LB/RB switch page).</summary>
     public bool ControllerNavigation { get; init; } = true;
     /// <summary>Couch mode: the launcher as a full-screen, controller-first layout for a TV (big rows, big type).</summary>
@@ -254,6 +254,12 @@ public sealed record AppSettings
     public double TogetherMaxMbps { get; init; } = 15;
     /// <summary>Play together: let friends press the Xbox button (it opens the guide over everyone's game).</summary>
     public bool TogetherGuestXboxButton { get; init; }
+    /// <summary>Play together: friends who join can play with their controller straight away (off: they watch and talk until you let them).</summary>
+    public bool TogetherGuestsPlay { get; init; }
+    /// <summary>Vexel friends: connected to the party server (off until you turn it on), appearing offline, and which server.</summary>
+    public bool PartyOn { get; init; }
+    public bool PartyHidden { get; init; }
+    public string PartyServer { get; init; } = "";
     /// <summary>Play together: the name you last joined a friend's stream with ("" = your gamertag or computer user name).</summary>
     public string TogetherName { get; init; } = "";
     /// <summary>Play together: UDP port to share on (0 = any free port; set one to forward it on the router yourself).</summary>

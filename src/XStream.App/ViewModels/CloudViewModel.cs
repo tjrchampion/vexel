@@ -133,6 +133,8 @@ public sealed partial class CloudViewModel : ObservableObject
     }
 
     [RelayCommand] private void PlayFeaturedOnConsole() { if (Featured is { } g && PlayOnConsoleCommand.CanExecute(g)) PlayOnConsoleCommand.Execute(g); }
+    /// <summary>The whole catalogue, recently played first.</summary>
+    public IEnumerable<CloudGameViewModel> All => Recent.Concat(_all.Count > 0 ? _all : Games).Distinct();
     public ObservableCollection<CloudGameViewModel> Recent { get; } = [];
     public ObservableCollection<CloudGameViewModel> Games { get; } = [];
 

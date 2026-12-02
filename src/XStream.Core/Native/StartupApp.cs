@@ -106,7 +106,7 @@ public static class StartupApp
         [Desktop Entry]
         Type=Application
         Name=Vexel
-        Comment=Start Vexel in couch mode
+        Comment=Start Vexel
         Exec={string.Join(' ', cmd.Select(a => a.Contains(' ') ? "\"" + a.Replace("\"", "\\\"") + "\"" : a))}
         Icon=io.github.tjrchampion.Vexel
         X-GNOME-Autostart-enabled=true

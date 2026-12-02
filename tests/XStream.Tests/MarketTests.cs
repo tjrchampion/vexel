@@ -68,6 +68,34 @@ static class MarketTests
             }
             finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
         }),
+        ("Game page: Steam's achievements as it keeps them on disk", () =>
+        {
+            var a = SteamAchievements.Parse("""[["friends",{"data":{}}],["odd"],["achievements",{"version":2,"data":{"nTotal":45,"nAchieved":2,"vecHighlight":[{"strName":"Old","strDescription":"o","bAchieved":true,"rtUnlocked":100},{"strName":"New","strDescription":"n","bAchieved":true,"rtUnlocked":200},{"strName":"Locked","bAchieved":false,"rtUnlocked":0}]}}]]""")!;
+            Eq((2, 45), (a.Unlocked, a.Total));
+            Eq("New,Old", string.Join(',', a.Recent.Select(r => r.Name)));
+            Eq<AchievementSummary?>(null, SteamAchievements.Parse("""[["achievements",{"data":{"nTotal":0}}]]"""));
+            Eq<AchievementSummary?>(null, SteamAchievements.Parse("{}"));
+            Eq<AchievementSummary?>(null, SteamAchievements.Parse("not json"));
+        }),
+        ("Game page: play time adds up by name, not across a sleep, and is kept", () =>
+        {
+            var file = Path.Combine(Path.GetTempPath(), "vexel-times-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var t0 = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+                var t = new PlayTimes(file);
+                t.Tick("Hades II", t0);
+                t.Tick("Hades™ II", t0.AddSeconds(30));
+                t.Tick("Hades II", t0.AddHours(3));            // asleep in between: not counted
+                t.Tick("Hades II", t0.AddHours(3).AddSeconds(30));
+                t.Tick("Other", t0.AddHours(3).AddSeconds(60)); // another game: starts from here
+                t.Tick(null, t0.AddHours(3).AddSeconds(90));
+                Eq(60d, Math.Round(t.For("Hades II").TotalSeconds));
+                Eq(0d, t.For("Other").TotalSeconds);
+                Eq(60d, Math.Round(new PlayTimes(file).For("hades ii").TotalSeconds));
+            }
+            finally { File.Delete(file); }
+        }),
         ("Store: a busy or refusing price service gives a plain reason", () =>
         {
             var dir = Path.Combine(Path.GetTempPath(), "vexel-store-" + Guid.NewGuid().ToString("N"));

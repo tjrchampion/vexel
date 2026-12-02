@@ -133,8 +133,11 @@ public sealed partial class FriendsViewModel : ObservableObject
     }
 
     // ---- Tabs ----
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFriendsTab), nameof(IsAchievementsTab), nameof(ShowGames), nameof(ShowGame))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFriendsTab), nameof(IsVexelTab), nameof(IsAchievementsTab), nameof(ShowGames), nameof(ShowGame))]
     public partial string Tab { get; set; } = "Friends";
+    public bool IsVexelTab => Tab == "Vexel";
+    /// <summary>Vexel friends and invites (set by the shell).</summary>
+    public PartyViewModel Party { get; set; } = null!;
     public bool IsFriendsTab => Tab == "Friends";
     public bool IsAchievementsTab => Tab == "Achievements";
     [RelayCommand] private void ShowTab(string tab) { Tab = tab; _ = RefreshAsync(force: false); }
@@ -147,6 +150,10 @@ public sealed partial class FriendsViewModel : ObservableObject
     [ObservableProperty] public partial bool FriendsLoaded { get; set; }
     [ObservableProperty] public partial string FriendsSummary { get; set; } = "";
     public bool HasFriendsError => FriendsError.Length > 0;
+    /// <summary>Offline friends are folded away until asked for.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(OfflineText))] public partial bool ShowOffline { get; set; }
+    public string OfflineText => ShowOffline ? "Hide offline" : $"Show {Offline.Count} offline";
+    [RelayCommand] private void ToggleOffline() => ShowOffline = !ShowOffline;
     public bool HasOnline => Online.Count > 0;
     public bool HasOffline => Offline.Count > 0;
     public bool NoFriends => FriendsLoaded && Online.Count == 0 && Offline.Count == 0;
@@ -173,6 +180,18 @@ public sealed partial class FriendsViewModel : ObservableObject
     public bool HasAchievementsError => AchievementsError.Length > 0;
     private int _gameVersion;
 
+    private bool _demo;
+    /// <summary>XSTREAM_DEMO_COUCH (testing): the sample friends are all there is; nothing is fetched.</summary>
+    public void DemoLoaded()
+    {
+        _demo = true;
+        Party.Demo();
+        for (int i = 0; i < 4; i++) Offline.Add(new FriendViewModel(new Friend("o" + i, new[] { "RiverStone", "Kestrel9", "Blue Canary", "TeaTime" }[i], null, false, false, null, null, null, "", null), DateTimeOffset.UtcNow));
+        FriendsLoaded = true;
+        FriendsSummary = $"{Online.Count} online";
+        foreach (var n in new[] { nameof(HasOnline), nameof(HasOffline), nameof(OfflineText), nameof(NobodyOnline) }) OnPropertyChanged(n);
+    }
+
     /// <summary>The page was opened: refresh whatever is showing unless it's only just been fetched.</summary>
     public void Opened() => _ = RefreshAsync(force: false);
 
@@ -181,6 +200,7 @@ public sealed partial class FriendsViewModel : ObservableObject
 
     public async Task RefreshAsync(bool force)
     {
+        if (_demo || IsVexelTab) return;
         if (IsMessagesTab) await LoadMessagesAsync(force);
         else if (IsFriendsTab) await LoadFriendsAsync(force);
         else if (SelectedGame is { } g) await LoadAchievementsAsync(g, force);
@@ -239,7 +259,7 @@ public sealed partial class FriendsViewModel : ObservableObject
         finally
         {
             IsLoadingFriends = false;
-            OnPropertyChanged(nameof(HasOnline)); OnPropertyChanged(nameof(HasOffline));
+            OnPropertyChanged(nameof(HasOnline)); OnPropertyChanged(nameof(HasOffline)); OnPropertyChanged(nameof(OfflineText));
             OnPropertyChanged(nameof(NoFriends)); OnPropertyChanged(nameof(NobodyOnline));
         }
     }

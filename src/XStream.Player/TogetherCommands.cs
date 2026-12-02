@@ -1,6 +1,6 @@
 namespace XStream.Player;
 
-public enum TogetherCommandKind { Share, Stop, Remove, Reply, Mute, Volume }
+public enum TogetherCommandKind { Share, Stop, Remove, Reply, Mute, Volume, Control }
 
 /// <summary>
 /// Play together commands the launcher sends to the stream on stdin (one line each), so its Play together page can do
@@ -11,6 +11,7 @@ public enum TogetherCommandKind { Share, Stop, Remove, Reply, Mute, Volume }
 ///   together reply &lt;code&gt;     accept a guest's reply code (the rest of the line, as pasted)
 ///   together mute &lt;slot&gt; on|off      voice chat: stop (or start) hearing the guest in that slot (only here)
 ///   together volume &lt;slot&gt; &lt;0-200&gt;  voice chat: that guest's volume in percent (only here)
+///   together control &lt;slot&gt; on|off   that guest's controller plays, or they only watch and talk
 /// </summary>
 public sealed record TogetherCommand(TogetherCommandKind Kind, int Slot = -1, string Code = "", int Value = 0)
 {
@@ -25,12 +26,13 @@ public sealed record TogetherCommand(TogetherCommandKind Kind, int Slot = -1, st
         int sp = rest.IndexOf(' ');
         string verb = sp < 0 ? rest : rest[..sp];
         string arg = sp < 0 ? "" : rest[(sp + 1)..].Trim();
-        if (verb is "mute" or "volume")
+        if (verb is "mute" or "volume" or "control")
         {
             // Two words: the slot, then on/off or a percentage.
             var parts = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length != 2 || !TryInt(parts[0], out int s) || s is < 1 or > 3) return null;
             if (verb == "mute") return parts[1] switch { "on" => new(TogetherCommandKind.Mute, s, Value: 1), "off" => new(TogetherCommandKind.Mute, s, Value: 0), _ => null };
+            if (verb == "control") return parts[1] switch { "on" => new(TogetherCommandKind.Control, s, Value: 1), "off" => new(TogetherCommandKind.Control, s, Value: 0), _ => null };
             return TryInt(parts[1], out int pct) && pct <= 200 ? new TogetherCommand(TogetherCommandKind.Volume, s, Value: pct) : null;
         }
         return verb switch
@@ -55,6 +57,7 @@ public sealed record TogetherCommand(TogetherCommandKind Kind, int Slot = -1, st
         TogetherCommandKind.Stop => $"{Word} stop",
         TogetherCommandKind.Remove => $"{Word} remove {Slot.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
         TogetherCommandKind.Mute => $"{Word} mute {Slot.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(Value != 0 ? "on" : "off")}",
+        TogetherCommandKind.Control => $"{Word} control {Slot.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(Value != 0 ? "on" : "off")}",
         TogetherCommandKind.Volume => $"{Word} volume {Slot.ToString(System.Globalization.CultureInfo.InvariantCulture)} {Math.Clamp(Value, 0, 200).ToString(System.Globalization.CultureInfo.InvariantCulture)}",
         _ => $"{Word} reply " + string.Join(' ', Code.Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)),
     };

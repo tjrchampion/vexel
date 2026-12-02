@@ -8,14 +8,6 @@ namespace XStream.App.ViewModels;
 /// <summary>Settings › Launcher: couch mode, and adding Vexel to Steam's library.</summary>
 public sealed partial class SettingsViewModel
 {
-    /// <summary>Couch mode: the full-screen, controller-first layout (switches straight away).</summary>
-    [ObservableProperty] public partial bool CouchMode { get; set; }
-    partial void OnCouchModeChanged(bool value) => Save(s => s with { CouchMode = value });
-
-    /// <summary>Open in couch mode from Steam's Big Picture or a Steam Deck's Game Mode.</summary>
-    [ObservableProperty] public partial bool CouchModeFromSteam { get; set; }
-    partial void OnCouchModeFromSteamChanged(bool value) => Save(s => s with { CouchModeFromSteam = value });
-
     // ---- Appearance: the theme's colour and background (applied straight away) ----
 
     public System.Collections.ObjectModel.ObservableCollection<ChoiceItem> ThemeAccents { get; } = [];
@@ -109,7 +101,7 @@ public sealed partial class SettingsViewModel
     partial void OnStartWithComputerChanged(bool value)
     {
         if (_loadingStartup || value == XStream.Core.Native.StartupApp.IsEnabled) return;
-        StartupStatus = XStream.Core.Native.StartupApp.SetEnabled(value) ?? (value ? "Vexel starts in couch mode when you sign in." : "");
+        StartupStatus = XStream.Core.Native.StartupApp.SetEnabled(value) ?? (value ? "Vexel starts when you sign in." : "");
     }
     public bool CanStartWithComputer => XStream.Core.Native.StartupApp.Supported;
     public bool IsDeckGameMode => !XStream.Core.Native.StartupApp.Supported;
@@ -137,8 +129,6 @@ public sealed partial class SettingsViewModel
         StartWithComputer = XStream.Core.Native.StartupApp.IsEnabled;
         ReplaceDesktop = XStream.Core.Native.StartupApp.IsShell;
         _loadingStartup = false;
-        CouchMode = s.CouchMode;
-        CouchModeFromSteam = s.CouchModeFromSteam;
         BootIntro = s.BootIntro;
         UiSounds = s.UiSounds;
         UiSoundVolume = s.UiSoundVolume;
@@ -149,7 +139,11 @@ public sealed partial class SettingsViewModel
         HandheldButtonMenu = s.HandheldButtonMenu;
         OverlayKeepsGameInFront = s.OverlayKeepsGameInFront;
         StoreApiKey = s.StoreApiKey;
+        PartyServer = s.PartyServer;
     }
+
+    [ObservableProperty] public partial string PartyServer { get; set; } = "";
+    partial void OnPartyServerChanged(string value) => Save(s => s with { PartyServer = value.Trim() });
 
     // ---- Store ----
 

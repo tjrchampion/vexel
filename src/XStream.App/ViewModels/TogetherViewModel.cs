@@ -10,7 +10,12 @@ namespace XStream.App.ViewModels;
 public sealed partial class TogetherPlayerRow(int slot) : ObservableObject
 {
     public int Slot { get; } = slot;
-    public string Label => $"Player {Slot + 1}";
+    public string Label => Plays ? $"Player {Slot + 1}" : "Watching";
+    /// <summary>Their controller plays; off, they watch and talk.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Label), nameof(PlaysLabel))] public partial bool Plays { get; set; } = true;
+    public string PlaysLabel => Plays ? "Just watch" : "Let them play";
+    public Action<int, bool>? PlaysChanged { get; set; }
+    [RelayCommand] private void TogglePlays() => PlaysChanged?.Invoke(Slot, !Plays);
     public bool IsHost => Slot == 0;
     public bool CanRemove => !IsHost;
     [ObservableProperty] public partial string Name { get; set; } = "";
@@ -75,6 +80,7 @@ public sealed partial class TogetherViewModel : ObservableObject
         _xbox = xbox;
         Stream = stream;
         Name = settings.Current.TogetherName is { Length: > 0 } n ? n : Environment.UserName;
+        GuestsPlay = settings.Current.TogetherGuestsPlay;
         VoiceOn = settings.Current.TogetherVoice;
         VoiceVolume = settings.Current.VoiceVolume;
         stream.PropertyChanged += (_, e) =>
@@ -97,6 +103,9 @@ public sealed partial class TogetherViewModel : ObservableObject
     [ObservableProperty] public partial bool VoiceOn { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(VoiceVolumeText))] public partial int VoiceVolume { get; set; }
     public string VoiceVolumeText => $"{VoiceVolume}%";
+    /// <summary>Friends who join can play straight away; off, they watch and talk until you let them.</summary>
+    [ObservableProperty] public partial bool GuestsPlay { get; set; }
+    partial void OnGuestsPlayChanged(bool value) => _settings.Update(s => s with { TogetherGuestsPlay = value });
     partial void OnVoiceOnChanged(bool value) => _settings.Update(s => s with { TogetherVoice = value });
     partial void OnVoiceVolumeChanged(int value) => _settings.Update(s => s with { VoiceVolume = Math.Clamp(value, 0, 100) });
 
@@ -162,10 +171,11 @@ public sealed partial class TogetherViewModel : ObservableObject
             var row = Players.FirstOrDefault(r => r.Slot == w.slot);
             if (row is null)
             {
-                row = new TogetherPlayerRow(w.slot) { MuteChanged = Stream.MuteGuest, VolumeChanged = Stream.SetGuestVolume };
+                row = new TogetherPlayerRow(w.slot) { MuteChanged = Stream.MuteGuest, VolumeChanged = Stream.SetGuestVolume, PlaysChanged = Stream.SetGuestPlays };
                 Players.Insert(Math.Min(i, Players.Count), row);
             }
             row.Name = w.name; row.Detail = w.detail; row.Poor = w.poor;
+            row.Plays = w.voice?.Plays ?? true;
             row.HasVoice = t.Voice;
             row.Talking = t.Voice && (w.slot == 0 ? t.YouTalking : w.voice?.Talking == true);
             if (w.voice is { } v) row.FromStatus(v.VoiceMuted, v.VoiceVolume, keepVolume: row.VolumeRecentlyTouched);

@@ -88,6 +88,18 @@ public sealed class CloudHomeSource : IHomeSource
         Changed?.Invoke();
     }
 
+    /// <summary>The whole catalogue as games (art fetched as each is shown).</summary>
+    public IEnumerable<HomeGame> All() => _cloud.All.Select(vm =>
+    {
+        string key = "cloud:" + vm.Game.TitleId;
+        _art.TryGetValue(key, out var art);
+        return new HomeGame(key, vm.Name, GameSourceKind.XboxCloud, "Cloud", null, art.Poster, art.Hero, Ready: true, Status: null, Play: () =>
+        {
+            if (vm.StreamCommand.CanExecute(vm)) vm.StreamCommand.Execute(vm);
+            return Task.CompletedTask;
+        }, FindArt: async () => (await _cloud.Library.ArtAsync(vm.Game), await _cloud.Library.ArtAsync(vm.Game, hero: true)));
+    });
+
     private async Task LoadArtAsync(string key, CloudGame g)
     {
         var poster = await _cloud.Library.ArtAsync(g);

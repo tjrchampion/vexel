@@ -25,3 +25,8 @@ results.json
 
 # The store page's IsThereAnyDeal key (release builds write it from a secret)
 src/XStream.Core/Market/itad.key
+
+# The party server: built files and its settings
+server/party/party
+server/party/.env
+server/party/tunnel-token

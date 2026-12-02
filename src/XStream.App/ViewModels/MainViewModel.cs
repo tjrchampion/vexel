@@ -55,6 +55,8 @@ public sealed partial class MainViewModel : ObservableObject
         Stream.ProfileProvider = () => settings.Current.Profile;
         Stream.CurrentSettings = () => settings.Current;
         Stream.SaveSettings = change => settings.Update(change);
+        Party = new PartyViewModel(settings, Stream, Consoles.Say);
+        Friends.Party = Party;
         Sessions = new SessionsViewModel { Check = Consoles.Check, RunTest = Consoles.TestLastAsync };
         SettingsPage = new SettingsViewModel(settings) { Stream = Stream };
         SettingsPage.Updates = Updates;
@@ -99,24 +101,33 @@ public sealed partial class MainViewModel : ObservableObject
         _preview.LoadingChanged += loading => Home.LoadingGames = loading;
         xboxHome.Changed += _preview.Update;
         cloudHome.Changed += _preview.Update;
+        Home.Catalogue = cloudHome.All;
+        Home.Installed = () => localHome.Found;
+        Cloud.LibraryChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(Home.Refresh);
+        Library = new LibraryViewModel(Home);
+        PlayTimes = new XStream.Core.Local.PlayTimes(Path.Combine(XStream.Core.Config.AppPaths.Root, "play-times.json"));
+        Game = new GameDetailViewModel(Home, PlayTimes, () => IsSignedIn && !_demoSignedIn, xbox, settings);
+        _playClock = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(30), Avalonia.Threading.DispatcherPriority.Background,
+            (_, _) => PlayTimes.Tick(Power.Active is { } a && a.Local?.Game.Id.StartsWith("steam:", StringComparison.Ordinal) != true ? a.Title : null, DateTimeOffset.UtcNow));
+        _playClock.Start();
         Home.NeedsSignIn = t => (t.IsXbox || t.IsCloud) && !IsSignedIn;
         Home.ConfirmSwitch = next => SwitchPrompt.AskAsync(next, Stream.ConsoleName);
         Home.SignInRequested += () => { if (Accounts.Xbox.ConnectCommand.CanExecute(null)) Accounts.Xbox.ConnectCommand.Execute(null); };
         PlayStation.Home.SetupRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
         Home.DevicesRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
-        Home.CloudRequested += () => SelectedNav = Nav.First(n => n.Page == Cloud);
+        Home.CloudRequested += () => Go("Library");
         Store = new StoreViewModel(settings, () => LocalHome.Found);
         SettingsPage.StoreKeyChanged += () => Store.KeyChanged();
         Nav =
         [
             new("Home", "Icon.Home", Home),
-            new("Devices", "Icon.Devices", Consoles),
-            new("Cloud", "Icon.Cloud", Cloud),
             new("Store", "Icon.Tag", Store),
+            new("Library", "Icon.Grid", Library),
             new("Friends", "Icon.Friends", Friends),
+            new("Clips", "Icon.Clips", Clips),
+            new("Devices", "Icon.Devices", Consoles),
             new("Play together", "Icon.Together", Together),
             new("Mapping", "Icon.Gamepad", Mapping),
-            new("Clips", "Icon.Clips", Clips),
             new("Sessions", "Icon.History", Sessions),
             new("Settings", "Icon.Settings", SettingsPage),
         ];
@@ -211,11 +222,17 @@ public sealed partial class MainViewModel : ObservableObject
     public AccountsViewModel Accounts { get; }
     public ConsolesViewModel Consoles { get; }
     public CloudViewModel Cloud { get; }
+    public LibraryViewModel Library { get; }
+    /// <summary>A game's page, over the shell.</summary>
+    public GameDetailViewModel Game { get; }
+    public XStream.Core.Local.PlayTimes PlayTimes { get; }
+    private readonly Avalonia.Threading.DispatcherTimer _playClock;
     public FriendsViewModel Friends { get; }
     public TogetherViewModel Together { get; }
     /// <summary>Gaming PCs running Sunshine: <see cref="PcServices.Setup"/> (Devices) and <see cref="PcServices.Home"/> (Home's PC games).</summary>
     public PcServices Pc { get; }
     public PlayStationViewModel PlayStation { get; }
+    public PartyViewModel Party { get; }
     public SessionsViewModel Sessions { get; }
     public ClipsViewModel Clips { get; } = new();
     public SettingsViewModel SettingsPage { get; }
@@ -262,7 +279,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         AskStartup = false;
         Settings.Update(s => s with { AskedStartup = true });
-        Consoles.Say(Core.Native.StartupApp.SetEnabled(true) ?? "Vexel will open in couch mode when you sign in. Change it in Settings › Launcher.");
+        Consoles.Say(Core.Native.StartupApp.SetEnabled(true) ?? "Vexel will open when you sign in. Change it in Settings › Launcher.");
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
@@ -282,11 +299,14 @@ public sealed partial class MainViewModel : ObservableObject
         if (value?.Page == Mapping) Mapping.RefreshGames();
         if (value?.Page == Consoles && !Consoles.Loaded && IsSignedIn) _ = Consoles.RefreshAsync();
         // The cloud library: shown from the cache straight away, refreshed when the page is opened.
-        if (value?.Page == Cloud && IsSignedIn && !Cloud.IsLoading) _ = Cloud.RefreshAsync();
+        if (value?.Page == Library) { Library.Opened(); if (IsSignedIn && !Cloud.Loaded && !Cloud.IsLoading) _ = Cloud.RefreshAsync(); }
         if (value?.Page == Friends && IsSignedIn) Friends.Opened();
         if (value?.Page == Together) Together.Opened();
         if (value?.Page == Clips) Clips.Opened();
     }
+
+    /// <summary>Goes to a page by its name ("Devices").</summary>
+    public void Go(string title) => SelectedNav = Nav.First(n => n.Title == title);
 
     [RelayCommand]
     private void OpenAccounts()
@@ -315,7 +335,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _ = Consoles.RefreshAsync();
             _ = _art.RefreshSoon(Settings.Current);
-            if (CurrentPage == Cloud) _ = Cloud.RefreshAsync();
+            if (CurrentPage == Library) _ = Cloud.RefreshAsync();
             if (CurrentPage == Friends) Friends.Opened();
         }
         // Not connected any more keeps the cached library, art and friends (only Disconnect clears them: see ForgetXbox).
@@ -343,15 +363,20 @@ public sealed partial class MainViewModel : ObservableObject
         if (problem is not null) Consoles.Error = $"Shortcut: {problem}.";
     }
 
+    /// <summary>LB / RB: the tab before or after (from a page in the menu: Home).</summary>
     public void SwitchPage(int delta)
     {
-        if (QuickMenu.IsOpen) { QuickMenu.SwitchTab(delta); return; } // LB / RB: its tabs
-        if (!ShellEnabled) return;
-        if (Couch.ShowCouch && Couch.IsStoreTab) { if (!Couch.HasOverlay && !Store.Modal) Store.NextCategory(delta); return; } // LB / RB: the store's categories
-        if (Couch.ShowCouch) { Couch.JumpRow(delta); return; } // LB / RB: the row above or below
-        int at = SelectedNav is null ? (delta > 0 ? -1 : 0) : Nav.IndexOf(SelectedNav); // from Accounts: the first or last page
-        int i = (at + delta + Nav.Count) % Nav.Count;
-        SelectedNav = Nav[i];
+        if (QuickMenu.IsOpen) { QuickMenu.SwitchTab(delta); return; }
+        if (!ShellEnabled || Couch.HasOverlay || Couch.StoreModal) return;
+        int at = Couch.Tabs.ToList().FindIndex(t => t.IsOn);
+        SelectedNav = at < 0 ? Nav[0] : Couch.Tabs[(at + delta + Couch.Tabs.Count) % Couch.Tabs.Count].Nav;
+    }
+
+    /// <summary>LT / RT: on Home the row above or below, in the Store the category before or after.</summary>
+    public void Step(int delta)
+    {
+        if (!ShellEnabled || QuickMenu.IsOpen || Couch.HasOverlay || Couch.StoreModal) return;
+        if (Couch.IsStoreTab) Store.NextCategory(delta); else if (Couch.IsLibraryTab) Library.NextFilter(delta); else if (Couch.IsHomeTab) Couch.JumpRow(delta);
     }
 
     /// <summary>B on the controller / Escape: cancel a sign-in, skip the first-run step, close the finished-stream panel, or go home.</summary>
@@ -366,12 +391,13 @@ public sealed partial class MainViewModel : ObservableObject
         if (Stream.IsAway && !Stream.IsBrowsing) { Stream.ReturnToGameCommand.Execute(null); return; } // Settings over the stream (browsing: B goes back as usual)
         if (Stream.ShowLoader) { Stream.StopCommand.Execute(null); return; }
         if (Stream.StartFailed && !Stream.IsRunning) { Stream.DismissCommand.Execute(null); return; }
-        if (Couch.Back()) return; // couch mode: close its panel, or "Exit couch mode?"
+        if (Couch.HasOverlay) { Couch.Back(); return; }
         if (Stream.HasResult && !Stream.IsRunning) { Stream.DismissCommand.Execute(null); return; }
         if (CurrentPage == Friends && Friends.Back()) return;
         if (CurrentPage == Clips && Clips.Back()) return;
         if (CurrentPage == Store && Store.Back()) return;
-        if (SelectedNav != Nav[0]) SelectedNav = Nav[0];
+        if (SelectedNav != Nav[0]) { SelectedNav = Nav[0]; return; }
+        Couch.Back(); // Home, full screen: "Quit Vexel?"
     }
 
     /// <summary>Close Vexel (ends a running stream cleanly first).</summary>

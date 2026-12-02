@@ -43,8 +43,9 @@ public sealed class GamepadNavigator : IDisposable
     public event Action<int>? SwitchPage;   // -1 = previous, +1 = next
     public event Action? Start;
     public event Action? Refresh;
-    /// <summary>View: couch mode's other tab (Home / Store).</summary>
-    public event Action? View;
+    /// <summary>LT / RT (-1 / +1): rows on Home, categories in the Store.</summary>
+    public event Action<int>? Step;
+    private bool _ltHeld, _rtHeld;
     /// <summary>X: options for the focused control (its DataContext).</summary>
     public event Action<object?>? Options;
     /// <summary>The quick menu: a tap of the Xbox button, both sticks pressed in, or a short press of a handheld's own
@@ -180,6 +181,12 @@ public sealed class GamepadNavigator : IDisposable
         if (Background?.Invoke() == true) { _repeatButton = 0; return; }
 
         const GamepadButtons dirs = GamepadButtons.DPadUp | GamepadButtons.DPadDown | GamepadButtons.DPadLeft | GamepadButtons.DPadRight;
+        bool lt = false, rt = false;
+        for (int i = 0; i < _states.Length; i++) if (_connected[i]) { lt |= _states[i].LeftTrigger > 0.5f; rt |= _states[i].RightTrigger > 0.5f; }
+        bool ltNow = lt && !_ltHeld, rtNow = rt && !_rtHeld;
+        (_ltHeld, _rtHeld) = (lt, rt);
+        if (ltNow || rtNow) { UiSounds.Play(UiSound.Move); Step?.Invoke(ltNow ? -1 : +1); }
+
         bool repeat = false;
         // Held direction repeats: first after 400 ms, then every 110 ms.
         if ((pressed & dirs) != 0)
@@ -223,7 +230,6 @@ public sealed class GamepadNavigator : IDisposable
         if (pressed.HasFlag(GamepadButtons.LeftShoulder)) { UiSounds.Play(UiSound.Tab); SwitchPage?.Invoke(-1); FocusDefaultSoon(); }
         if (pressed.HasFlag(GamepadButtons.RightShoulder)) { UiSounds.Play(UiSound.Tab); SwitchPage?.Invoke(+1); FocusDefaultSoon(); }
         if (pressed.HasFlag(GamepadButtons.Menu)) Start?.Invoke();
-        if (pressed.HasFlag(GamepadButtons.View)) View?.Invoke();
     }
 
     private static GamepadButtons Lowest(GamepadButtons b) => (GamepadButtons)((ushort)b & -(ushort)b);

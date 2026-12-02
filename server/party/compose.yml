@@ -1,0 +1,19 @@
+# Vexel's party server behind Caddy, which gets and renews its HTTPS certificate by itself.
+#   echo "PARTY_HOST=party.example.com" > .env && docker compose up -d
+services:
+  party:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    logging: { driver: none }
+    environment: { TRUST_PROXY: "1", PUBLIC_HOST: "${PARTY_HOST:?set PARTY_HOST in .env}" }
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { PARTY_HOST: "${PARTY_HOST}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+volumes: { caddy: {} }

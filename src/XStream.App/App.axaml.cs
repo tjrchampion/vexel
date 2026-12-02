@@ -63,9 +63,9 @@ public partial class App : Application
             var window = new MainWindow { DataContext = vm };
             desktop.MainWindow = window;
             // Couch mode: --couch, the setting, or started from Steam Big Picture / Game Mode (see CouchMode.Decide).
-            vm.Couch.Enter(XStream.Core.Native.CouchMode.Decide(desktop.Args ?? [], settings.Current.CouchMode, settings.Current.CouchModeFromSteam));
+            vm.Couch.Enter(XStream.Core.Native.CouchMode.Decide(desktop.Args ?? [], false, true));
             // Full screen when the setting says so, and always in couch mode.
-            WindowState Wanted() => settings.Current.LauncherFullscreen || vm.Couch.IsOn ? WindowState.FullScreen : WindowState.Normal;
+            WindowState Wanted() => settings.Current.LauncherFullscreen || vm.Couch.Reason != XStream.Core.Native.CouchStart.Off ? WindowState.FullScreen : WindowState.Normal;
 
             // Controller navigation (paused while streaming: the stream reads the pad itself).
             _pad = new GamepadNavigator(window);
@@ -89,15 +89,14 @@ public partial class App : Application
             vm.Couch.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CouchViewModel.HasOverlay)) PanelSound(); };
             vm.QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuickMenuViewModel.IsOpen)) PanelSound(); };
             vm.Store.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StoreViewModel.Modal)) PanelSound(); };
-            _pad.View += () => { if (vm.Couch.ShowCouch && !vm.Couch.HasOverlay && !(vm.Couch.IsStoreTab && vm.Store.Modal)) XStream.Core.Audio.UiSounds.Play(XStream.Core.Audio.UiSound.Tab); };
             _pad.ConnectedChanged += () => { vm.ControllerKind = _pad.Kind; vm.Controllers = _pad.Connected; };
             _pad.SwitchPage += vm.SwitchPage;
             _pad.Start += () =>
             {
                 // Browsing Vexel while a game plays in the mini player: Menu goes back to the game.
                 if (vm.Stream.IsBrowsing && !vm.SwitchPrompt.IsOpen) { vm.Stream.ReturnToGameCommand.Execute(null); return; }
-                if (vm.Couch.ShowCouch) vm.Couch.ToggleMenu(); // couch mode: its menu
-                else if (vm.IsSignedIn && vm.CurrentPage == vm.Consoles) vm.Consoles.StreamDefault();
+                if (!vm.ShellEnabled) return;
+                vm.Couch.ToggleMenu();
             };
             // X: a tile's options; in couch search, delete a letter.
             _pad.Options += item =>
@@ -107,17 +106,13 @@ public partial class App : Application
                 else vm.Couch.ShowOptions(item);
             };
             vm.Couch.FocusRequested += _pad.FocusDefaultSoon;
-            _pad.View += vm.Couch.SwitchTab; // couch mode: Home / Store
+            _pad.Step += vm.Step;
+            vm.Couch.IsFullScreen = () => window.WindowState == WindowState.FullScreen;
+            vm.Couch.ToggleFullScreen = () => window.ToggleFullscreen?.Invoke();
             vm.Store.PropertyChanged += (_, e) =>
             {
                 // A game's prices opened or closed, or a new category: the controller lands in it.
                 if (e.PropertyName is nameof(StoreViewModel.DetailOpen) or nameof(StoreViewModel.Category) or nameof(StoreViewModel.PanelOpen)) _pad.FocusDefaultSoon();
-            };
-            vm.Couch.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(CouchViewModel.IsOn) && window.WindowState != WindowState.Minimized && window.IsVisible
-                    && Environment.GetEnvironmentVariable("XSTREAM_DEMO_SIZE") is null)
-                    window.WindowState = Wanted();
             };
             _pad.Refresh += () =>
             {
@@ -154,7 +149,7 @@ public partial class App : Application
                 DispatcherTimer.RunOnce(vm.MaybeAskStartup, TimeSpan.FromSeconds(2));
             else if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_STARTUP") == "1") DispatcherTimer.RunOnce(() => vm.AskStartup = true, TimeSpan.FromSeconds(2));
             // A gaming boost left over from a crash is put back (couch mode does this itself before boosting again).
-            if (!vm.Couch.IsOn) _ = XStream.Core.Boost.GameBoost.RestoreLeftoverAsync(StreamLauncher.Trace);
+            if (vm.Couch.Reason == XStream.Core.Native.CouchStart.Off) _ = XStream.Core.Boost.GameBoost.RestoreLeftoverAsync(StreamLauncher.Trace);
             vm.QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(QuickMenuViewModel.IsOpen) or nameof(QuickMenuViewModel.Tab)) _pad.FocusDefaultSoon(); };
             // The startup animation: the logo and its sound (not in demos and screenshots, unless asked for).
             var intro = window.FindControl<BootIntroView>("Intro")!;
@@ -552,7 +547,6 @@ public partial class App : Application
                         vm.DemoSignIn();
                         if (DemoCatalog() is { } real) vm.Couch.Demo(real.Hero, real.Posters);
                         else vm.Couch.Demo(demoCouch is "art" or "search" ? Services.ClipsDemo.HomeArt(Path.Combine(Path.GetTempPath(), "vexel-demo-art")) : null);
-                        vm.Couch.IsOn = true;
                         _pad.FocusDefaultSoon();
                         DispatcherTimer.RunOnce(() =>
                         {
@@ -560,13 +554,15 @@ public partial class App : Application
                             // "store": the Store tab (with XSTREAM_DEMO_STORE for sample prices); "store-grid" a category; "store-search" its keyboard.
                             else if (demoCouch.StartsWith("store", StringComparison.Ordinal))
                             {
-                                vm.Couch.Tab = 1;
+                                vm.Go("Store");
                                 if (demoCouch == "store-grid") vm.Store.NextCategory(1);
                                 if (demoCouch == "store-panel") DispatcherTimer.RunOnce(vm.Store.OpenPanel, TimeSpan.FromSeconds(0.5));
                                 if (demoCouch == "store-search") DispatcherTimer.RunOnce(() => { vm.Couch.OpenSearch(); vm.Couch.SearchText = "star"; }, TimeSpan.FromSeconds(0.5));
                                 else if (!vm.Store.DetailOpen && demoCouch != "store-panel") DispatcherTimer.RunOnce(() => _pad.Press(XStream.Core.Xbox.GamepadButtons.DPadRight), TimeSpan.FromSeconds(0.8));
                                 else _pad.FocusDefaultSoon();
                             }
+                            else if (demoCouch == "art" && Environment.GetEnvironmentVariable("XSTREAM_DEMO_GAME") == "1") vm.Home.ShowDetails?.Invoke(vm.Home.JumpBackIn[0]);
+                            else if (demoCouch is "friends" or "party") { vm.Go("Friends"); if (demoCouch == "party") vm.Friends.Tab = "Vexel"; }
                             else if (demoCouch == "exit") vm.Back();
                             else if (demoCouch == "menu") vm.Couch.ToggleMenu();
                             else if (demoCouch == "options") vm.Couch.ShowOptions(vm.Consoles.Games.FirstOrDefault());
@@ -700,6 +696,11 @@ public partial class App : Application
                     vm.QuickMenu.Open();
                     if (int.TryParse(Environment.GetEnvironmentVariable("XSTREAM_DEMO_TAB"), out int tab)) vm.QuickMenu.Tab = tab; // and that tab
                 }, TimeSpan.FromSeconds(3));
+                // XSTREAM_DEMO_PART=macros (testing): that section of the page (Devices, Controls, Play together).
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_PART") is { Length: > 0 } part) DispatcherTimer.RunOnce(() =>
+                {
+                    foreach (var sv in window.GetVisualDescendants().OfType<Controls.SectionedView>()) sv.Section = part;
+                }, TimeSpan.FromSeconds(4));
                 // XSTREAM_DEMO_SHOT=file.png (testing): save the window as it looks after a few seconds (XSTREAM_DEMO_SHOT_DELAY), then quit.
                 // XSTREAM_DEMO_SCROLL=pixels (testing): scroll the page down that far first (e.g. to Mapping's DualSense card).
                 // XSTREAM_DEMO_OVERLAY=1 (testing): quick settings in its overlay window, as over a game (the shot is of it).

@@ -48,46 +48,30 @@
     <Style Selector="TextBlock.bad"><Setter Property="Foreground" Value="{StaticResource Bad}" /></Style>
   </UserControl.Styles>
 
-  <ScrollViewer>
-    <StackPanel Margin="36,32,36,36" Spacing="22">
+  <Grid ColumnDefinitions="Auto,*" Margin="36,16,36,0">
+      <StackPanel Width="230" Spacing="4" Margin="0,0,44,0" IsVisible="{Binding !IsViewing}">
+        <Button Classes="snav" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=All}" Command="{Binding ShowFilterCommand}" CommandParameter="All">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Clips}" /><TextBlock Text="Everything" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=Screenshots}" Command="{Binding ShowFilterCommand}" CommandParameter="Screenshots">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Image}" /><TextBlock Text="Screenshots" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=Clips}" Command="{Binding ShowFilterCommand}" CommandParameter="Clips">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Play}" /><TextBlock Text="Clips" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=Achievements}" Command="{Binding ShowFilterCommand}" CommandParameter="Achievements">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Trophy}" /><TextBlock Text="Achievements" /></StackPanel>
+        </Button>
+        <ComboBox ItemsSource="{Binding GameOptions}" SelectedItem="{Binding SelectedGame}" HorizontalAlignment="Stretch" Margin="0,16,0,0" AutomationProperties.Name="Game" />
+        <Button Classes="snav" Command="{Binding OpenFolderCommand}" Margin="0,10,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Folder}" /><TextBlock Text="Open folder" /></StackPanel>
+        </Button>
+      </StackPanel>
+  <ScrollViewer Grid.Column="1">
+    <StackPanel Margin="0,4,18,36" Spacing="22">
       <!-- ===== Browse ===== -->
       <StackPanel Spacing="22" IsVisible="{Binding !IsViewing}">
-        <Grid ColumnDefinitions="*,Auto">
-          <StackPanel Spacing="4">
-            <TextBlock Classes="h1" Text="Clips" />
-            <TextBlock Classes="muted" Text="Screenshots and clips you've saved while streaming." />
-            <TextBlock Classes="caption" Foreground="{StaticResource Accent}" Text="{Binding Summary}" Margin="0,4,0,0" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Button Classes="ghost" Command="{Binding RefreshCommand}" ToolTip.Tip="Look for new captures">
-              <PathIcon Data="{StaticResource Icon.Refresh}" />
-            </Button>
-            <Button Classes="ghost" Command="{Binding OpenFolderCommand}">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource Icon.Folder}" />
-                <TextBlock Text="Open folder" />
-              </StackPanel>
-            </Button>
-          </StackPanel>
-        </Grid>
-
-        <Grid ColumnDefinitions="*,Auto">
-          <Border Classes="card" Padding="4" HorizontalAlignment="Left">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button Classes="seg" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=All}"
-                      Command="{Binding ShowFilterCommand}" CommandParameter="All" Content="All" />
-              <Button Classes="seg" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=Screenshots}"
-                      Command="{Binding ShowFilterCommand}" CommandParameter="Screenshots" Content="Screenshots" />
-              <Button Classes="seg" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=Clips}"
-                      Command="{Binding ShowFilterCommand}" CommandParameter="Clips" Content="Clips" />
-              <Button Classes="seg" Classes.on="{Binding FilterName, Converter={x:Static app:Conv.Is}, ConverterParameter=Achievements}"
-                      Command="{Binding ShowFilterCommand}" CommandParameter="Achievements" Content="Achievements" />
-            </StackPanel>
-          </Border>
-          <ComboBox Grid.Column="1" ItemsSource="{Binding GameOptions}" SelectedItem="{Binding SelectedGame}" MinWidth="200" VerticalAlignment="Center" />
-        </Grid>
-
-        <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="36">
+        <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="0">
           <StackPanel Spacing="10" HorizontalAlignment="Center">
             <Border Width="60" Height="60" CornerRadius="18" Background="{StaticResource Surface2}" HorizontalAlignment="Center">
               <PathIcon Data="{StaticResource Icon.Clips}" Width="26" Height="26" Foreground="{StaticResource Muted}" />
@@ -172,7 +156,7 @@
         </Border>
 
         <!-- Clips: play (no sound here) and trim -->
-        <Border Classes="card" Padding="18,14" IsVisible="{Binding CanPlay}">
+        <Border Classes="card" Padding="0" IsVisible="{Binding CanPlay}">
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <Button Classes="primary" Command="{Binding PlayPauseCommand}" MinWidth="110">
@@ -241,7 +225,7 @@
           </Button>
         </WrapPanel>
 
-        <Border Classes="card" Padding="16,12" IsVisible="{Binding IsRenaming}">
+        <Border Classes="card" Padding="0" IsVisible="{Binding IsRenaming}">
           <Grid ColumnDefinitions="*,Auto,Auto">
             <TextBox x:Name="RenameBox" Text="{Binding RenameText}" Watermark="Name" VerticalAlignment="Center" />
             <Button Grid.Column="1" Classes="primary" Command="{Binding ConfirmRenameCommand}" Content="Save" Margin="10,0,0,0" />
@@ -261,4 +245,5 @@
       </StackPanel>
     </StackPanel>
   </ScrollViewer>
+  </Grid>
 </UserControl>

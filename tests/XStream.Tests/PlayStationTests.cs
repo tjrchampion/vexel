@@ -383,7 +383,7 @@ static class PlayStationTests
                 True(Until(() => fakeReport is not null), "fake_report after stop");
                 Eq(2, (int?)fakeReport!["pads"]); Eq((int)(PsButtons.Cross | PsButtons.Circle), (int?)fakeReport["last_buttons"]);
                 Eq(1, (int?)fakeReport["keyframe_requests"]);
-                True(client!.IsClosed, "helper closed");
+                True(Until(() => client!.IsClosed), "helper closed"); // a moment after its last report
             }
             finally { File.Delete(video); }
         }),

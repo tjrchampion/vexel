@@ -247,6 +247,14 @@ public sealed partial class StreamViewModel : ObservableObject
         _launcher.AcceptReply(code);
     }
 
+    /// <summary>Let a friend play with their controller, or only watch and talk.</summary>
+    public void SetGuestPlays(int slot, bool plays)
+    {
+        if (!IsSharing || slot is < 1 or > 3) return;
+        if (_demoTogether) { DemoVoice(slot, p => p with { Plays = plays }); return; }
+        _launcher.SetGuestPlays(slot, plays);
+    }
+
     /// <summary>Voice chat: mute or unmute a friend (only for you).</summary>
     public void MuteGuest(int slot, bool muted)
     {
@@ -291,7 +299,7 @@ public sealed partial class StreamViewModel : ObservableObject
             };
         else DemoStatus(sharing: mode == "host", guests: mode == "host"
             ? [new TogetherPlayer { Slot = 1, Name = "Sam", PingMs = 23, LossPct = 0.2, Talking = true },
-               new TogetherPlayer { Slot = 2, Name = "Jordan", PingMs = 41, LossPct = 0, VoiceMuted = true, VoiceVolume = 75 }]
+               new TogetherPlayer { Slot = 2, Name = "Jordan", Plays = false, PingMs = 41, LossPct = 0, VoiceMuted = true, VoiceVolume = 75 }]
             : []);
     }
 

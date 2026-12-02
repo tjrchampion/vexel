@@ -1,0 +1,19 @@
+# User service: ~/.config/systemd/user/vexel-party.service
+[Unit]
+Description=Vexel party server (stores nothing)
+After=network.target
+
+[Service]
+ExecStart=%h/vexel-party/vexel-party
+# Only this machine: a proxy or tunnel with HTTPS goes in front. Set TRUST_PROXY=1 and PUBLIC_HOST once it does.
+Environment=LISTEN=127.0.0.1:8791
+EnvironmentFile=-%h/vexel-party/env
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+MemoryMax=128M
+CPUQuota=50%
+Nice=10
+
+[Install]
+WantedBy=default.target

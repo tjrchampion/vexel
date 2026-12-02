@@ -54,7 +54,7 @@
       </Border>
 
       <!-- Pairing a console -->
-      <Border Classes="card" Padding="24,22" IsVisible="{Binding IsPairing}">
+      <Border Classes="card" Padding="0" IsVisible="{Binding IsPairing}">
         <StackPanel Spacing="16">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <PathIcon Data="{StaticResource Icon.PlayStation}" Width="20" Height="20" Foreground="{StaticResource Accent}" Margin="0,0,10,0" />
@@ -97,7 +97,7 @@
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PsConsoleRow">
-              <Border Classes="tile" Padding="16,14">
+              <Border Classes="tile" Padding="0">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                   <Border Width="44" Height="44" CornerRadius="10" Background="{StaticResource Surface3}" Margin="0,0,14,0">
                     <PathIcon Data="{StaticResource Icon.PlayStation}" Width="22" Height="22" Foreground="{StaticResource Muted}" />
@@ -145,7 +145,7 @@
       </StackPanel>
 
       <!-- Account -->
-      <Border Classes="card" Padding="24,22">
+      <Border Classes="card" Padding="0">
         <StackPanel Spacing="12">
           <TextBlock Classes="h2" Text="Your PSN account ID" />
           <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="{Binding AccountHelp}" />

@@ -3,7 +3,7 @@
              xmlns:vm="using:XStream.App.ViewModels"
              xmlns:v="using:XStream.App.Views"
              xmlns:p="using:XStream.Player"
-             x:Class="XStream.App.Views.FriendsView"
+             x:Class="XStream.App.Views.FriendsView" x:Name="Root"
              x:DataType="vm:FriendsViewModel">
   <UserControl.Resources>
     <StreamGeometry x:Key="Icon.Trophy">M20.2,2H19.5H18C17.1,2 16,3 16,4H8C8,3 6.9,2 6,2H4.5H3.8H2V11C2,12 3,13 4,13H6.2C6.6,15 7.9,16.7 11,17V19.1C8.8,19.3 8,20.4 8,21.7V22H16V21.7C16,20.4 15.2,19.3 13,19.1V17C16.1,16.7 17.4,15 17.8,13H20C21,13 22,12 22,11V2H20.2M4,11V4H6V6V11C5.1,11 4.3,11 4,11M20,11C19.7,11 18.9,11 18,11V6V4H20V11Z</StreamGeometry>
@@ -67,6 +67,11 @@
     </Style>
     <Style Selector="ProgressBar.score /template/ Border#PART_Indicator"><Setter Property="CornerRadius" Value="3" /></Style>
     <Style Selector="ProgressBar.thin"><Setter Property="Height" Value="4" /><Setter Property="MinHeight" Value="4" /></Style>
+    <!-- Plain lists, no boxes -->
+    <Style Selector="Button.item"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+    <Style Selector="Button.item:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource Surface}" /></Style>
+    <Style Selector="Border.card"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" /></Style>
+    <Style Selector="Border.tile"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" /></Style>
   </UserControl.Styles>
 
   <UserControl.DataTemplates>
@@ -194,39 +199,94 @@
     </DataTemplate>
   </UserControl.DataTemplates>
 
-  <ScrollViewer>
-    <StackPanel Margin="36,32,36,36" Spacing="22" MaxWidth="1240">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Spacing="4">
-          <TextBlock Classes="h1" Text="Friends" />
-          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Who's online and what they're playing, your messages, and how you're doing in your games." />
+  <Grid ColumnDefinitions="230,*" Margin="36,16,36,0">
+    <StackPanel Spacing="4">
+      <Button Classes="snav" Classes.on="{Binding IsFriendsTab}" Command="{Binding ShowTabCommand}" CommandParameter="Friends">
+        <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Friends}" /><TextBlock Text="Xbox friends" /></StackPanel>
+      </Button>
+      <Button Classes="snav" Classes.on="{Binding IsVexelTab}" Command="{Binding ShowTabCommand}" CommandParameter="Vexel">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <PathIcon Data="{StaticResource Icon.Together}" /><TextBlock Text="Vexel friends" />
+          <TextBlock Text="{Binding Party.Invites.Count}" Foreground="{StaticResource Accent}" IsVisible="{Binding Party.HasInvites}" />
         </StackPanel>
-        <Button Grid.Column="1" Classes="ghost" Command="{Binding RefreshCommand}" VerticalAlignment="Top"
-                Width="40" Height="40" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                ToolTip.Tip="{Binding Y, Source={x:Static vm:PadGlyphs.Current}, StringFormat='Refresh ({0})'}" AutomationProperties.Name="Refresh">
-          <PathIcon Data="{StaticResource Icon.Refresh}" Width="16" Height="16" />
-        </Button>
-      </Grid>
-
-      <!-- No Microsoft account (or it expired): "Connect your Xbox account" here instead of friends, messages and achievements -->
-      <v:XboxConnectCard DataContext="{Binding $parent[Window].((vm:MainViewModel)DataContext).Accounts.Xbox, FallbackValue={x:Null}}" />
-      <Border Classes="tabs" HorizontalAlignment="Left">
-        <StackPanel Orientation="Horizontal" Spacing="4">
-          <Button Classes="tab" Classes.on="{Binding IsFriendsTab}" Command="{Binding ShowTabCommand}" CommandParameter="Friends">
-            <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource Icon.Friends}" /><TextBlock Text="Friends" /></StackPanel>
-          </Button>
-          <Button Classes="tab" Classes.on="{Binding IsAchievementsTab}" Command="{Binding ShowTabCommand}" CommandParameter="Achievements">
-            <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource Icon.Trophy}" /><TextBlock Text="Achievements" /></StackPanel>
-          </Button>
-          <Button Classes="tab" Classes.on="{Binding IsMessagesTab}" Command="{Binding ShowTabCommand}" CommandParameter="Messages">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <PathIcon Data="{StaticResource Icon.Message}" /><TextBlock Text="Messages" />
-              <Border Classes="chip accent" IsVisible="{Binding HasUnreadMessages}" Padding="6,0"><TextBlock Text="{Binding UnreadMessages}" /></Border>
+      </Button>
+      <Button Classes="snav" Classes.on="{Binding IsMessagesTab}" Command="{Binding ShowTabCommand}" CommandParameter="Messages">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <PathIcon Data="{StaticResource Icon.Message}" /><TextBlock Text="Messages" />
+          <TextBlock Text="{Binding UnreadMessages}" Foreground="{StaticResource Accent}" IsVisible="{Binding HasUnreadMessages}" />
+        </StackPanel>
+      </Button>
+      <Button Classes="snav" Classes.on="{Binding IsAchievementsTab}" Command="{Binding ShowTabCommand}" CommandParameter="Achievements">
+        <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Trophy}" /><TextBlock Text="Achievements" /></StackPanel>
+      </Button>
+    </StackPanel>
+    <ScrollViewer Grid.Column="1" Margin="44,0,0,0"><StackPanel Margin="0,4,18,36" Spacing="22" MaxWidth="1000" HorizontalAlignment="Stretch">
+      <!-- ===== Vexel friends ===== -->
+      <StackPanel x:DataType="vm:PartyViewModel" Name="PartyPanel" DataContext="{Binding Party}" Spacing="26" IsVisible="{Binding #Root.((vm:FriendsViewModel)DataContext).IsVexelTab}">
+        <StackPanel Spacing="14" IsVisible="{Binding IsOff}" MaxWidth="620" HorizontalAlignment="Left">
+          <TextBlock Classes="h2" Text="Play with friends on Vexel" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Add each other's codes, see who's online, and invite them to your stream to watch, talk or play. No account needed. The server keeps nothing about you, and can't read your invites." />
+          <Button Classes="primary" Content="Turn on" HorizontalAlignment="Left" Command="{Binding TurnOnCommand}" IsVisible="{Binding Available}" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="This copy of Vexel has no party server set: add one in Settings › System." IsVisible="{Binding !Available}" />
+        </StackPanel>
+        <StackPanel Spacing="26" IsVisible="{Binding IsOn}">
+          <ItemsControl ItemsSource="{Binding Invites}" IsVisible="{Binding HasInvites}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PartyInvite">
+                <Border Background="{StaticResource AccentSoft}" CornerRadius="14" Padding="18,14">
+                  <Grid ColumnDefinitions="*,Auto,Auto">
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" /><TextBlock Classes="muted" FontSize="13" Text="{Binding Detail}" /></StackPanel>
+                    <Button Grid.Column="1" Classes="primary" Content="{Binding AcceptText}" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).AcceptCommand}" CommandParameter="{Binding}" />
+                    <Button Grid.Column="2" Classes="ghost" Content="Not now" Margin="10,0,0,0" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).DeclineCommand}" CommandParameter="{Binding}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Friends}" IsVisible="{Binding HasFriends}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PartyFriendRow">
+                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,8">
+                  <Panel Width="44" Height="44" Margin="0,0,14,0">
+                    <Border CornerRadius="22" Background="{StaticResource Surface3}"><TextBlock Text="{Binding Initial}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                    <Ellipse Width="11" Height="11" Fill="{StaticResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding Online}" />
+                  </Panel>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" /><TextBlock Classes="muted" FontSize="13" Text="{Binding Status}" /></StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="primary" Content="Invite" IsVisible="{Binding Online}" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).InviteCommand}" CommandParameter="{Binding}" />
+                    <Button Classes="ghost" Content="Remove" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}" />
+                    <Button Classes="ghost" Content="Block" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).BlockCommand}" CommandParameter="{Binding}" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Spacing="10">
+            <TextBlock Classes="label" Text="ADD A FRIEND" />
+            <Grid ColumnDefinitions="*,Auto" Width="560" HorizontalAlignment="Left">
+              <TextBox Text="{Binding AddCode}" Watermark="Their friend code" MaxLength="60" AutomationProperties.Name="Their friend code" />
+              <Button Grid.Column="1" Classes="ghost" Content="Add" Margin="10,0,0,0" Command="{Binding AddFriendCommand}" />
+            </Grid>
+          </StackPanel>
+          <StackPanel Spacing="10">
+            <TextBlock Classes="label" Text="YOU" />
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <TextBlock Text="{Binding MyCode}" FontSize="18" FontWeight="SemiBold" FontFamily="Menlo, Consolas, monospace" VerticalAlignment="Center" />
+              <Button Classes="ghost" Content="Copy code" Command="{Binding CopyCodeCommand}" />
+              <TextBlock Classes="muted" Text="{Binding StateText}" VerticalAlignment="Center" />
             </StackPanel>
-          </Button>
+            <TextBox Text="{Binding Name}" Watermark="The name friends see" MaxLength="24" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="The name friends see" />
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <ToggleSwitch IsChecked="{Binding Hidden}" OnContent="Appear offline" OffContent="Appear offline" />
+              <Button Classes="ghost" Content="Turn off" Command="{Binding TurnOffCommand}" />
+              <Button Classes="ghost" Content="Delete my data" Command="{Binding DeleteDataCommand}" />
+            </StackPanel>
+          </StackPanel>
         </StackPanel>
-      </Border>
-
+        <TextBlock Text="{Binding Note}" Foreground="{StaticResource Accent}" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
+      </StackPanel>
+      <Panel IsVisible="{Binding !IsVexelTab}"><v:XboxConnectCard DataContext="{Binding $parent[Window].((vm:MainViewModel)DataContext).Accounts.Xbox, FallbackValue={x:Null}}" /></Panel>
       <!-- ===== Friends ===== -->
       <StackPanel Spacing="18" IsVisible="{Binding IsFriendsTab}">
         <Border Classes="banner bad" IsVisible="{Binding HasFriendsError}">
@@ -261,8 +321,8 @@
         </StackPanel>
 
         <StackPanel Spacing="12" IsVisible="{Binding HasOffline}">
-          <TextBlock Classes="label" Text="OFFLINE" Margin="0,6,0,0" />
-          <ItemsControl ItemsSource="{Binding Offline}">
+          <Button Classes="ghost" HorizontalAlignment="Left" Content="{Binding OfflineText}" Command="{Binding ToggleOfflineCommand}" />
+          <ItemsControl ItemsSource="{Binding Offline}" IsVisible="{Binding ShowOffline}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="12" LineSpacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           </ItemsControl>
         </StackPanel>
@@ -428,6 +488,6 @@
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         </ItemsControl>
       </StackPanel>
-    </StackPanel>
-  </ScrollViewer>
+    </StackPanel></ScrollViewer>
+  </Grid>
 </UserControl>

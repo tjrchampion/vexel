@@ -1,0 +1,4 @@
+# No access log: who connects isn't kept. (Caddy replaces X-Forwarded-For with the real address by itself.)
+{$PARTY_HOST} {
+	reverse_proxy party:8080
+}

@@ -390,6 +390,15 @@ Or let Vexel do it: **Settings → Launcher → Add to Steam** adds Vexel itself
   - the update feed
   - the Discord app on your own device, if it's running and the Discord setting is on
   - **Play together:** while you share a stream, the picture, sound and your friend's controller go directly between your Vexel and theirs, encrypted with a key that's only in the invite. To let your friend reach you, Vexel asks your home router to open a port (UPnP or NAT-PMP) while you share, and closes it when you stop. The invite contains your internet and home-network addresses, so only send it to people you're playing with.
+  - **Store:** IsThereAnyDeal, for prices: what you search for or open, your country, and Vexel's (or your own) API key. Buying happens on the shop's own site.
+- **Vexel friends** (off until you turn it on):
+  - The party server ([source](server/party)) **stores nothing**: no database, no files, no logs of who connects. There's no account, name, email or password on it.
+  - You're a key made on your device, kept in its secret store; your friend code is made from it. Your friends and blocked lists stay on your device, in an encrypted file.
+  - Invites and names are encrypted from device to device. The server can't read or change them.
+  - While you're connected it has to know, in memory only, your internet address, your public key, the friend codes you allow, and who you're messaging and when. It forgets them when you disconnect.
+  - Only people you've both added can see you're online or message you. **Appear offline** hides you; **Delete my data** removes your key and lists.
+  - Connections to the server go through Cloudflare, which sees your internet address and handles the secure connection under [its own privacy policy](https://www.cloudflare.com/privacypolicy/). It can't read your invites either.
+  - Joining a friend's stream connects you directly, so you and they see each other's internet addresses.
 - **No telemetry:** Vexel sends no analytics and no crash reports. Diagnostics only leave your device if you send the zip yourself.
 
 ## Building from source

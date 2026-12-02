@@ -234,6 +234,7 @@ public sealed class StreamLauncher
     public bool RemoveGuest(int slot) => Send(_proc, new TogetherCommand(TogetherCommandKind.Remove, slot).ToLine());
     public bool AcceptReply(string code) => Send(_proc, new TogetherCommand(TogetherCommandKind.Reply, Code: code).ToLine());
     /// <summary>Voice chat: mute a friend (only for you) or set their volume (percent).</summary>
+    public bool SetGuestPlays(int slot, bool plays) => Send(_proc, new TogetherCommand(TogetherCommandKind.Control, slot, Value: plays ? 1 : 0).ToLine());
     public bool MuteGuest(int slot, bool muted) => Send(_proc, new TogetherCommand(TogetherCommandKind.Mute, slot, Value: muted ? 1 : 0).ToLine());
     public bool SetGuestVolume(int slot, int pct) => Send(_proc, new TogetherCommand(TogetherCommandKind.Volume, slot, Value: pct).ToLine());
 

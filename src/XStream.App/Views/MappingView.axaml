@@ -1,8 +1,9 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<c:SectionedView xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:app="using:XStream.App"
              xmlns:c="using:XStream.App.Controls"
-             x:Class="XStream.App.Views.MappingView"
+             x:Class="XStream.App.Views.MappingView" x:Name="Root" Section="buttons"
              x:DataType="vm:MappingViewModel">
   <UserControl.Resources>
     <!-- One button on the controller drawing: its face, its name, and a tag saying what it now does -->
@@ -167,20 +168,26 @@
     <Style Selector="Button.preset"><Setter Property="CornerRadius" Value="18" /><Setter Property="Padding" Value="14,8" /></Style>
   </UserControl.Styles>
 
-  <ScrollViewer>
-    <StackPanel Margin="36,32,36,36" Spacing="22" MaxWidth="1240">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Spacing="4">
-          <TextBlock Classes="h1" Text="Mapping" />
-          <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Give each game its own controls. Vexel switches layouts by itself when the game changes, even mid-stream." />
-        </StackPanel>
-        <!-- Controller layouts, or the keys for playing with keyboard and mouse -->
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Classes="ghost choice" Classes.current="{Binding !KeyboardView}" Padding="14,0" VerticalContentAlignment="Center" Content="Controller" Command="{Binding ShowControllerCommand}" />
-          <Button Classes="ghost choice" Classes.current="{Binding KeyboardView}" Padding="14,0" VerticalContentAlignment="Center" Content="Keyboard &amp; mouse" Command="{Binding ShowKeyboardCommand}" />
-        </StackPanel>
-      </Grid>
+  <Grid ColumnDefinitions="230,*" Margin="36,16,36,0">
+      <StackPanel Spacing="4">
+        <Button Classes="snav" Classes.on="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=buttons}" Tag="buttons" Click="OnSection">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Gamepad}" /><TextBlock Text="Buttons" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=sticks}" Tag="sticks" Click="OnSection">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Target}" /><TextBlock Text="Sticks and triggers" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=macros}" Tag="macros" Click="OnSection">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Bolt}" /><TextBlock Text="Macros" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=feel}" Tag="feel" Click="OnSection">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Phone}" /><TextBlock Text="Gyro, touch and more" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=keys}" Tag="keys" Click="OnSection">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Keyboard}" /><TextBlock Text="Keyboard and mouse" /></StackPanel>
+        </Button>
+      </StackPanel>
+    <ScrollViewer Grid.Column="1" Margin="44,0,0,0">
+    <StackPanel Margin="0,4,18,36" Spacing="22" MaxWidth="1100" HorizontalAlignment="Stretch">
 
       <!-- Keyboard & mouse: one layout for every game -->
       <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding KeyboardView}">
@@ -252,10 +259,11 @@
         </StackPanel>
       </Grid>
 
-      <Grid ColumnDefinitions="*,20,380">
+      <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="16">
         <!-- The controller: click a button to change it -->
-        <Border Classes="card" Padding="20,16">
+        <Panel IsVisible="{Binding #Root.Drawing}">
+        <Border Classes="card" Padding="0">
           <StackPanel Spacing="12">
             <Viewbox Stretch="Uniform" MaxHeight="440">
               <!-- The connected controller, drawn as it looks (Vexel's own drawings, not the makers' artwork): an Xbox-style pad,
@@ -405,9 +413,11 @@
             </Border>
           </StackPanel>
         </Border>
+        </Panel>
 
         <!-- This game: its own keyboard and mouse and picture; anything left "Same as all games" follows the defaults -->
-        <Border Classes="card" Padding="20,16" IsVisible="{Binding ShowGameSection}">
+        <Panel IsVisible="{Binding #Root.Drawing}">
+        <Border Classes="card" Padding="0" IsVisible="{Binding ShowGameSection}">
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="2">
@@ -452,9 +462,11 @@
             </Grid>
           </StackPanel>
         </Border>
+        </Panel>
 
         <!-- Sticks and triggers: deadzones, response curve, anti-deadzone; trigger deadzone and hair trigger. Live preview with a controller -->
-        <Border Classes="card" Padding="20,16" IsVisible="{Binding !KeyboardView}">
+        <Panel IsVisible="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=sticks}">
+        <Border Classes="card" Padding="0" IsVisible="{Binding !KeyboardView}">
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="2">
@@ -534,9 +546,11 @@
             </Grid>
           </StackPanel>
         </Border>
+        </Panel>
 
         <!-- Macros: a trigger plays a short sequence of presses -->
-        <Border Classes="card" Padding="20,16" IsVisible="{Binding !KeyboardView}">
+        <Panel IsVisible="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=macros}">
+        <Border Classes="card" Padding="0" IsVisible="{Binding !KeyboardView}">
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="2">
@@ -618,146 +632,9 @@
             </Border>
           </StackPanel>
         </Border>
-        </StackPanel>
-
-        <!-- Right (keyboard & mouse): bind the chosen button, when it's on, mouse feel -->
-        <StackPanel Grid.Column="2" Spacing="16" IsVisible="{Binding KeyboardView}">
-          <Border Classes="card" Padding="20">
-            <Panel>
-              <StackPanel Spacing="10" IsVisible="{Binding !HasKeySlot}">
-                <TextBlock Classes="h3" Text="Change a key" />
-                <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13"
-                           Text="Click a button on the controller, then press the key for it (or click a mouse button in the box). Each tag shows a button's keys. Esc, F3, F8, F10, F11 and F12 stay Vexel's." />
-              </StackPanel>
-              <StackPanel Spacing="12" IsVisible="{Binding HasKeySlot}">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="h3" Text="{Binding KeySlotTitle}" TextWrapping="Wrap" />
-                    <TextBlock Classes="caption" Text="{Binding KeySlotKeys}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <Button Grid.Column="1" Classes="ghost" Padding="8" Command="{Binding CloseKeyCommand}" VerticalAlignment="Top" ToolTip.Tip="Done">
-                    <PathIcon Data="{StaticResource Icon.Close}" Width="12" Height="12" />
-                  </Button>
-                </Grid>
-                <!-- Takes the next key press anywhere on the page, and mouse clicks / the wheel here -->
-                <Border Name="KeyCatcher" Height="84" CornerRadius="12" BorderThickness="2" Cursor="Hand"
-                        Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource Accent}">
-                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="2">
-                    <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="Press a key" />
-                    <TextBlock HorizontalAlignment="Center" Classes="caption" Text="or click here with a mouse button, or scroll" />
-                  </StackPanel>
-                </Border>
-                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding KeyMessage}" IsVisible="{Binding KeyMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Classes="ghost" Content="No key" Command="{Binding ClearKeyCommand}" />
-                  <Button Classes="ghost" Command="{Binding DefaultKeyCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <PathIcon Data="{StaticResource Icon.Refresh}" Width="13" Height="13" />
-                      <TextBlock Text="Default" />
-                    </StackPanel>
-                  </Button>
-                </StackPanel>
-              </StackPanel>
-            </Panel>
-          </Border>
-
-          <Border Classes="card" Padding="20">
-            <StackPanel Spacing="12">
-              <StackPanel Spacing="2">
-                <TextBlock Classes="h3" Text="Play with keyboard &amp; mouse" />
-                <TextBlock Classes="caption" TextWrapping="Wrap" Text="With a controller connected too, Always adds the keys to it; the other setting hands over to the controller." />
-              </StackPanel>
-              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding KeyModeNames}" SelectedIndex="{Binding KeyModeIndex}" />
-              <StackPanel Spacing="6">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock FontSize="13" Text="Mouse sensitivity" />
-                  <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding MouseSensitivityText}" />
-                </Grid>
-                <Slider Minimum="0.1" Maximum="4" SmallChange="0.05" LargeChange="0.25" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding MouseSensitivity}" />
-              </StackPanel>
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="1">
-                  <TextBlock FontSize="13" Text="Invert mouse up/down" />
-                  <TextBlock Classes="caption" Text="Mouse forward looks down" />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1" IsChecked="{Binding MouseInvertY}" OnContent="" OffContent="" VerticalAlignment="Center" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="1">
-                  <TextBlock FontSize="13" Text="Real keyboard and mouse (experimental)" />
-                  <TextBlock Classes="caption" TextWrapping="Wrap" MaxWidth="260"
-                             Text="Send keys and the mouse to the console as a real keyboard and mouse, for games and apps that support them (Edge, Flight Simulator, Halo…), instead of as a controller. Tap Esc for the game; hold Esc for Vexel's menu. F3 and F8-F12 stay Vexel's." />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1" IsChecked="{Binding KeyboardNative}" OnContent="" OffContent="" VerticalAlignment="Center" />
-              </Grid>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-
-        <!-- Right: change the chosen button, quick layouts, gyro -->
-        <StackPanel Grid.Column="2" Spacing="16" IsVisible="{Binding !KeyboardView}">
-          <Border Classes="card" Padding="20">
-            <Panel>
-              <StackPanel Spacing="10" IsVisible="{Binding !HasSlot}">
-                <TextBlock Classes="h3" Text="Change a button" />
-                <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13"
-                           Text="Click (or select with the D-pad) any button on the controller, then choose what it should do, or make it turbo or toggle. A green tag shows what a button has been changed to; T is turbo, ⟳ is toggle." />
-              </StackPanel>
-              <StackPanel Spacing="12" IsVisible="{Binding HasSlot}">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="h3" Text="{Binding SlotTitle}" TextWrapping="Wrap" />
-                    <TextBlock Classes="caption" Text="{Binding Slot.Describe}" />
-                  </StackPanel>
-                  <Button Grid.Column="1" Classes="ghost" Padding="8" Command="{Binding CloseSlotCommand}" VerticalAlignment="Top" ToolTip.Tip="Done">
-                    <PathIcon Data="{StaticResource Icon.Close}" Width="12" Height="12" />
-                  </Button>
-                </Grid>
-                <TextBlock Classes="label" Text="IT SHOULD ACT AS" IsVisible="{Binding SlotCanRemap}" />
-                <ItemsControl ItemsSource="{Binding Choices}" IsVisible="{Binding SlotCanRemap}">
-                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:TargetChoice">
-                      <Button Classes="ghost choice" Classes.current="{Binding IsCurrent}" Content="{Binding Label}" Command="{Binding Choose}" CommandParameter="{Binding}" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Classes="label" Text="WHILE YOU HOLD IT" IsVisible="{Binding SlotCanMode}" />
-                <ItemsControl ItemsSource="{Binding ModeChoices}" IsVisible="{Binding SlotCanMode}">
-                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:TargetChoice">
-                      <Button Classes="ghost choice" Classes.current="{Binding IsCurrent}" Padding="14,0" VerticalContentAlignment="Center" Content="{Binding Label}" Command="{Binding Choose}" CommandParameter="{Binding}" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding ModeHint}" />
-                <Button Classes="ghost" HorizontalAlignment="Left" Command="{Binding ResetSlotCommand}">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <PathIcon Data="{StaticResource Icon.Refresh}" Width="13" Height="13" />
-                    <TextBlock Text="Back to normal" />
-                  </StackPanel>
-                </Button>
-              </StackPanel>
-            </Panel>
-          </Border>
-
-          <Border Classes="card" Padding="20">
-            <StackPanel Spacing="10">
-              <TextBlock Classes="h3" Text="Quick layouts" />
-              <ItemsControl ItemsSource="{Binding PresetNames}">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="x:String">
-                    <Button Classes="ghost preset" Content="{Binding}" FontSize="13"
-                            Command="{Binding $parent[UserControl].((vm:MappingViewModel)DataContext).ApplyPresetCommand}" CommandParameter="{Binding}" />
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Border>
-
-          <Border Classes="card" Padding="20">
+        </Panel>
+        <StackPanel Spacing="34" IsVisible="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=feel}" MaxWidth="640" HorizontalAlignment="Left">
+          <Border Classes="card" Padding="0">
             <StackPanel Spacing="6">
               <StackPanel Spacing="2">
                 <TextBlock Classes="h3" Text="Turbo speed" />
@@ -771,7 +648,7 @@
             </StackPanel>
           </Border>
 
-          <Border Classes="card" Padding="20">
+          <Border Classes="card" Padding="0">
             <StackPanel Spacing="12">
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="2">
@@ -793,7 +670,7 @@
           </Border>
 
           <!-- DualSense: adaptive triggers, trigger rumble, haptics, lightbar, touchpad mouse, mute button (every game) -->
-          <Border Classes="card" Padding="20">
+          <Border Classes="card" Padding="0">
             <StackPanel Spacing="12">
               <StackPanel Spacing="2">
                 <TextBlock Classes="h3" Text="DualSense" />
@@ -849,7 +726,7 @@
           </Border>
 
           <!-- On-screen touch controls for touchscreens without a controller -->
-          <Border Classes="card" Padding="20">
+          <Border Classes="card" Padding="0">
             <StackPanel Spacing="12">
               <StackPanel Spacing="2">
                 <TextBlock Classes="h3" Text="Touch controls" />
@@ -878,7 +755,148 @@
             </StackPanel>
           </Border>
         </StackPanel>
+        </StackPanel>
+
+        <!-- Right (keyboard & mouse): bind the chosen button, when it's on, mouse feel -->
+        <StackPanel Grid.Column="1" Width="360" Margin="36,0,0,0" Spacing="30" IsVisible="{Binding KeyboardView}">
+          <Border Classes="card" Padding="0">
+            <Panel>
+              <StackPanel Spacing="10" IsVisible="{Binding !HasKeySlot}">
+                <TextBlock Classes="h3" Text="Change a key" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13"
+                           Text="Click a button on the controller, then press the key for it (or click a mouse button in the box). Each tag shows a button's keys. Esc, F3, F8, F10, F11 and F12 stay Vexel's." />
+              </StackPanel>
+              <StackPanel Spacing="12" IsVisible="{Binding HasKeySlot}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="h3" Text="{Binding KeySlotTitle}" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption" Text="{Binding KeySlotKeys}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="ghost" Padding="8" Command="{Binding CloseKeyCommand}" VerticalAlignment="Top" ToolTip.Tip="Done">
+                    <PathIcon Data="{StaticResource Icon.Close}" Width="12" Height="12" />
+                  </Button>
+                </Grid>
+                <!-- Takes the next key press anywhere on the page, and mouse clicks / the wheel here -->
+                <Border Name="KeyCatcher" Height="84" CornerRadius="12" BorderThickness="2" Cursor="Hand"
+                        Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource Accent}">
+                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="2">
+                    <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="Press a key" />
+                    <TextBlock HorizontalAlignment="Center" Classes="caption" Text="or click here with a mouse button, or scroll" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding KeyMessage}" IsVisible="{Binding KeyMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="ghost" Content="No key" Command="{Binding ClearKeyCommand}" />
+                  <Button Classes="ghost" Command="{Binding DefaultKeyCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <PathIcon Data="{StaticResource Icon.Refresh}" Width="13" Height="13" />
+                      <TextBlock Text="Default" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </Panel>
+          </Border>
+
+          <Border Classes="card" Padding="0">
+            <StackPanel Spacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="h3" Text="Play with keyboard &amp; mouse" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="With a controller connected too, Always adds the keys to it; the other setting hands over to the controller." />
+              </StackPanel>
+              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding KeyModeNames}" SelectedIndex="{Binding KeyModeIndex}" />
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock FontSize="13" Text="Mouse sensitivity" />
+                  <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding MouseSensitivityText}" />
+                </Grid>
+                <Slider Minimum="0.1" Maximum="4" SmallChange="0.05" LargeChange="0.25" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding MouseSensitivity}" />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="1">
+                  <TextBlock FontSize="13" Text="Invert mouse up/down" />
+                  <TextBlock Classes="caption" Text="Mouse forward looks down" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding MouseInvertY}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="1">
+                  <TextBlock FontSize="13" Text="Real keyboard and mouse (experimental)" />
+                  <TextBlock Classes="caption" TextWrapping="Wrap" MaxWidth="260"
+                             Text="Send keys and the mouse to the console as a real keyboard and mouse, for games and apps that support them (Edge, Flight Simulator, Halo…), instead of as a controller. Tap Esc for the game; hold Esc for Vexel's menu. F3 and F8-F12 stay Vexel's." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding KeyboardNative}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- Right: change the chosen button, quick layouts, gyro -->
+        <StackPanel Grid.Column="1" Width="360" Margin="36,0,0,0" Spacing="30" IsVisible="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=buttons}">
+          <Border Classes="card" Padding="0">
+            <Panel>
+              <StackPanel Spacing="10" IsVisible="{Binding !HasSlot}">
+                <TextBlock Classes="h3" Text="Change a button" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13"
+                           Text="Click (or select with the D-pad) any button on the controller, then choose what it should do, or make it turbo or toggle. A green tag shows what a button has been changed to; T is turbo, ⟳ is toggle." />
+              </StackPanel>
+              <StackPanel Spacing="12" IsVisible="{Binding HasSlot}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="h3" Text="{Binding SlotTitle}" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption" Text="{Binding Slot.Describe}" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="ghost" Padding="8" Command="{Binding CloseSlotCommand}" VerticalAlignment="Top" ToolTip.Tip="Done">
+                    <PathIcon Data="{StaticResource Icon.Close}" Width="12" Height="12" />
+                  </Button>
+                </Grid>
+                <TextBlock Classes="label" Text="IT SHOULD ACT AS" IsVisible="{Binding SlotCanRemap}" />
+                <ItemsControl ItemsSource="{Binding Choices}" IsVisible="{Binding SlotCanRemap}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TargetChoice">
+                      <Button Classes="ghost choice" Classes.current="{Binding IsCurrent}" Content="{Binding Label}" Command="{Binding Choose}" CommandParameter="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="label" Text="WHILE YOU HOLD IT" IsVisible="{Binding SlotCanMode}" />
+                <ItemsControl ItemsSource="{Binding ModeChoices}" IsVisible="{Binding SlotCanMode}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TargetChoice">
+                      <Button Classes="ghost choice" Classes.current="{Binding IsCurrent}" Padding="14,0" VerticalContentAlignment="Center" Content="{Binding Label}" Command="{Binding Choose}" CommandParameter="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding ModeHint}" />
+                <Button Classes="ghost" HorizontalAlignment="Left" Command="{Binding ResetSlotCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource Icon.Refresh}" Width="13" Height="13" />
+                    <TextBlock Text="Back to normal" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Panel>
+          </Border>
+
+          <Border Classes="card" Padding="0">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="h3" Text="Quick layouts" />
+              <ItemsControl ItemsSource="{Binding PresetNames}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <Button Classes="ghost preset" Content="{Binding}" FontSize="13"
+                            Command="{Binding $parent[UserControl].((vm:MappingViewModel)DataContext).ApplyPresetCommand}" CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
       </Grid>
     </StackPanel>
-  </ScrollViewer>
-</UserControl>
+    </ScrollViewer>
+  </Grid>
+</c:SectionedView>

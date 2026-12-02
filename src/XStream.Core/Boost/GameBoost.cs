@@ -172,7 +172,7 @@ public static class GameBoost
             {
                 state.ToastsWere = RegGet(@"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled") ?? 1;
                 RegSet(@"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled", 0);
-                Step("Notifications", "Off until you leave couch mode", true);
+                Step("Notifications", "Off until you quit Vexel", true);
             }
             state.GameModeWas = RegGet(@"Software\Microsoft\GameBar", "AutoGameModeEnabled");
             RegSet(@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1);
@@ -209,7 +209,7 @@ public static class GameBoost
             {
                 state.GnomeBannersWere = g.Output.Trim() == "true";
                 HostShell.Run("gsettings", ["set", "org.gnome.desktop.notifications", "show-banners", "false"], 3000);
-                Step("Notifications", "Banners off until you leave couch mode", true);
+                Step("Notifications", "Banners off until you quit Vexel", true);
             }
             if (HostShell.Run("balooctl", ["suspend"], 3000) is { Code: 0 })
             {

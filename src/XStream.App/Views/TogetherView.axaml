@@ -1,7 +1,9 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<c:SectionedView xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
-             x:Class="XStream.App.Views.TogetherView"
+             xmlns:app="using:XStream.App"
+             xmlns:c="using:XStream.App.Controls"
+             x:Class="XStream.App.Views.TogetherView" x:Name="Root" Section="host"
              x:DataType="vm:TogetherViewModel">
   <UserControl.Resources>
     <!-- A speaker (voice chat): lit while someone talks -->
@@ -23,16 +25,21 @@
     <Style Selector="TextBlock.problem"><Setter Property="Foreground" Value="{StaticResource Warn}" /></Style>
     <Style Selector="TextBlock.caption.warn"><Setter Property="Foreground" Value="{StaticResource Warn}" /></Style>
   </UserControl.Styles>
-  <ScrollViewer>
-    <StackPanel Margin="36,32,36,36" Spacing="22" MaxWidth="1100">
+  <Grid ColumnDefinitions="230,*" Margin="36,16,36,0">
       <StackPanel Spacing="4">
-        <TextBlock Classes="h1" Text="Play together" />
-        <TextBlock Classes="muted" TextWrapping="Wrap"
-                   Text="Play with a friend at another house. They see your game and hear it, and their controller joins your console as the next player. No server and no extra account: Vexel connects the two of you directly." />
+        <Button Classes="snav" Classes.on="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=host}" Tag="host" Click="OnSection">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Together}" /><TextBlock Text="Invite a friend" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=join}" Tag="join" Click="OnSection">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Gamepad}" /><TextBlock Text="Join a friend" /></StackPanel>
+        </Button>
       </StackPanel>
+    <ScrollViewer Grid.Column="1" Margin="44,0,0,0">
+    <StackPanel Margin="0,4,18,36" Spacing="22" MaxWidth="1100" HorizontalAlignment="Stretch">
 
       <!-- Your stream: share the running stream and manage who's in, as the stream menu's panel does -->
-      <Border Classes="card" Padding="24,22" IsVisible="{Binding ShowShareCard}">
+      <StackPanel Spacing="30" IsVisible="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=host}">
+      <Border Classes="card" Padding="0" IsVisible="{Binding ShowShareCard}">
         <StackPanel Spacing="16">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <PathIcon Data="{StaticResource Icon.Together}" Width="20" Height="20" Foreground="{StaticResource Accent}" Margin="0,0,10,0" />
@@ -48,11 +55,11 @@
           <!-- Nothing running -->
           <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding NoStream}">
             <TextBlock Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"
-                       Text="Start a stream from Consoles, then share it here or from the stream menu." />
+                       Text="Start a stream from Home or Devices, then share it here or from the stream menu." />
             <Button Grid.Column="1" Classes="primary" Command="{Binding GoToConsolesCommand}" Margin="16,0,0,0">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Console}" />
-                <TextBlock Text="Go to Consoles" />
+                <TextBlock Text="Go to Devices" />
               </StackPanel>
             </Button>
           </Grid>
@@ -66,7 +73,7 @@
             <StackPanel Spacing="4" IsVisible="{Binding !Stream.IsSharing}">
               <TextBlock FontWeight="SemiBold"><Run Text="Streaming " /><Run Text="{Binding Stream.ConsoleName}" /></TextBlock>
               <TextBlock Classes="muted" TextWrapping="Wrap"
-                         Text="Share it and Vexel makes an invite for you to send a friend. Their controller joins your console as the next player." />
+                         Text="Share it and Vexel makes an invite for you to send a friend. They can watch, talk, and play if you let them." />
             </StackPanel>
             <Button Grid.Column="1" Classes="primary" Command="{Binding Stream.ShareTogetherCommand}" IsEnabled="{Binding !Stream.SharePending}"
                     IsVisible="{Binding !Stream.IsSharing}" Margin="16,0,0,0" VerticalAlignment="Center">
@@ -86,7 +93,7 @@
                 <!-- Invite -->
                 <StackPanel Spacing="8">
                   <TextBlock Classes="label" Text="INVITE" />
-                  <Border Classes="tile" Padding="14,12">
+                  <Border Classes="tile" Padding="0">
                     <Panel>
                       <TextBlock Classes="code" FontSize="12.5" Text="{Binding SharingInvite}" IsVisible="{Binding HasInvite}" />
                       <TextBlock Classes="muted" FontSize="13" Text="Getting the invite ready…" IsVisible="{Binding !HasInvite}" />
@@ -131,7 +138,7 @@
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:TogetherPlayerRow">
-                      <Border Classes="tile" Padding="14,10" MinHeight="52">
+                      <Border Classes="tile" Padding="0" MinHeight="52">
                         <Grid ColumnDefinitions="Auto,*,Auto">
                           <Border Classes="chip" Classes.accent="{Binding IsHost}" Margin="0,0,12,0">
                             <TextBlock Text="{Binding Label}" />
@@ -149,23 +156,26 @@
                             <!-- Their voice, for you only: mute and volume -->
                             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowVoiceControls}" Margin="0,4,0,0">
                               <Button Classes="ghost" Padding="10,4" FontSize="12.5" Content="{Binding MuteLabel}" Command="{Binding ToggleMuteCommand}" />
-                              <Slider Width="110" Minimum="0" Maximum="200" SmallChange="25" LargeChange="25" TickFrequency="25" IsSnapToTickEnabled="True"
+                              <Slider Width="90" Minimum="0" Maximum="200" SmallChange="25" LargeChange="25" TickFrequency="25" IsSnapToTickEnabled="True"
                                       Value="{Binding VoiceVolume}" IsEnabled="{Binding !VoiceMuted}" VerticalAlignment="Center"
                                       ToolTip.Tip="Their volume, for you only" />
                               <TextBlock Classes="caption" Text="{Binding VolumeText}" VerticalAlignment="Center" MinWidth="36" />
                             </StackPanel>
                           </StackPanel>
-                          <Button Grid.Column="2" Classes="ghost" Content="Remove" IsVisible="{Binding CanRemove}"
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                          <Button Classes="ghost" Content="{Binding PlaysLabel}" IsVisible="{Binding CanRemove}" Command="{Binding TogglePlaysCommand}" />
+                          <Button Classes="ghost" Content="Remove" IsVisible="{Binding CanRemove}"
                                   Command="{Binding $parent[ItemsControl].((vm:TogetherViewModel)DataContext).Stream.RemoveGuestCommand, FallbackValue={x:Null}}"
                                   CommandParameter="{Binding Slot}" />
+                          </StackPanel>
                         </Grid>
                       </Border>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="Up to three friends can join. Each one gets the next controller slot." />
+                <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="Up to three friends can join, to play or just watch and talk." />
                 <!-- Voice chat -->
-                <Border Classes="tile" Padding="14,12" Margin="0,6,0,0">
+                <Border Classes="tile" Padding="0" Margin="0,6,0,0">
                   <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
                       <StackPanel Spacing="2">
@@ -202,6 +212,46 @@
           </StackPanel>
         </StackPanel>
       </Border>
+        <!-- Invite a friend -->
+        <Border Classes="card" Padding="0">
+          <StackPanel Spacing="16">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <PathIcon Data="{StaticResource Icon.Together}" Width="20" Height="20" Foreground="{StaticResource Accent}" />
+              <TextBlock Classes="h2" Text="Invite a friend" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock FontWeight="SemiBold" Text="Friends can play as soon as they join" />
+                <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="Off: they watch and talk, and you choose who gets a controller." />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding GuestsPlay}" OnContent="" OffContent="" AutomationProperties.Name="Friends can play as soon as they join" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*">
+              <Border Classes="step"><TextBlock Text="1" /></Border>
+              <TextBlock Grid.Column="1" Margin="12,4,0,0" TextWrapping="Wrap" Text="Start a stream from Home or Devices, as usual." />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*">
+              <Border Classes="step"><TextBlock Text="2" /></Border>
+              <TextBlock Grid.Column="1" Margin="12,4,0,0" TextWrapping="Wrap" Text="Share it with Your stream above, or open the stream menu (hold View + Menu, or press Esc) and choose Play together." />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*">
+              <Border Classes="step"><TextBlock Text="3" /></Border>
+              <TextBlock Grid.Column="1" Margin="12,4,0,0" TextWrapping="Wrap" Text="The invite is copied for you. Send it to your friend in a message. When they join they can watch and talk, or play as Player 2 if you let them." />
+            </Grid>
+            <Border Classes="tile" Padding="0">
+              <StackPanel Spacing="6">
+                <TextBlock FontWeight="SemiBold" Text="What your friend needs" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13" Text="Vexel on their computer and a controller. Not Game Pass, not an Xbox, not even an Xbox account." />
+                <TextBlock FontWeight="SemiBold" Text="Your upload carries their picture" Margin="0,6,0,0" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13" Text="While you play together the picture is capped at about 15 Mbps for both of you, and lower if your friend's connection is losing packets." />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+
+      </StackPanel>
+
 
       <!-- Watching a friend's stream -->
       <Border Classes="banner good" Padding="18,14" IsVisible="{Binding ShowGuestCard}">
@@ -224,39 +274,8 @@
         </Grid>
       </Border>
 
-      <Grid ColumnDefinitions="*,22,*">
-        <!-- Invite a friend -->
-        <Border Classes="card" Padding="24,22">
-          <StackPanel Spacing="16">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <PathIcon Data="{StaticResource Icon.Together}" Width="20" Height="20" Foreground="{StaticResource Accent}" />
-              <TextBlock Classes="h2" Text="Invite a friend" />
-            </StackPanel>
-            <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="step"><TextBlock Text="1" /></Border>
-              <TextBlock Grid.Column="1" Margin="12,4,0,0" TextWrapping="Wrap" Text="Start a stream from Consoles, as usual." />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="step"><TextBlock Text="2" /></Border>
-              <TextBlock Grid.Column="1" Margin="12,4,0,0" TextWrapping="Wrap" Text="Share it with Your stream above, or open the stream menu (hold View + Menu, or press Esc) and choose Play together." />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="step"><TextBlock Text="3" /></Border>
-              <TextBlock Grid.Column="1" Margin="12,4,0,0" TextWrapping="Wrap" Text="The invite is copied for you. Send it to your friend in a message. When they join, their controller is Player 2." />
-            </Grid>
-            <Border Classes="tile" Padding="14,12">
-              <StackPanel Spacing="6">
-                <TextBlock FontWeight="SemiBold" Text="What your friend needs" />
-                <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13" Text="Vexel on their computer and a controller. Not Game Pass, not an Xbox, not even an Xbox account." />
-                <TextBlock FontWeight="SemiBold" Text="Your upload carries their picture" Margin="0,6,0,0" />
-                <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13" Text="While you play together the picture is capped at about 15 Mbps for both of you, and lower if your friend's connection is losing packets." />
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </Border>
-
         <!-- Join a friend -->
-        <Border Grid.Column="2" Classes="card" Padding="24,22">
+        <Border IsVisible="{Binding #Root.Section, Converter={x:Static app:Conv.Is}, ConverterParameter=join}" MaxWidth="640" HorizontalAlignment="Left" Classes="card" Padding="0">
           <StackPanel Spacing="14">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <PathIcon Data="{StaticResource Icon.Gamepad}" Width="20" Height="20" Foreground="{StaticResource Accent}" />
@@ -281,7 +300,7 @@
                 <TextBlock Text="Join" />
               </StackPanel>
             </Button>
-            <Border Classes="tile" Padding="14,12">
+            <Border Classes="tile" Padding="0">
               <StackPanel Spacing="6">
                 <TextBlock FontWeight="SemiBold" Text="If it can't connect straight away" />
                 <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="13"
@@ -298,7 +317,8 @@
             </Border>
           </StackPanel>
         </Border>
-      </Grid>
+
     </StackPanel>
-  </ScrollViewer>
-</UserControl>
+    </ScrollViewer>
+  </Grid>
+</c:SectionedView>

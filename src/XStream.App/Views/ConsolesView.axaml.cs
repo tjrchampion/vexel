@@ -5,31 +5,24 @@ using XStream.App.ViewModels;
 
 namespace XStream.App.Views;
 
-public partial class ConsolesView : UserControl
+public partial class ConsolesView : Controls.SectionedView
 {
-    public ConsolesView()
-    {
-        InitializeComponent();
-        // Esc in the games search clears it (instead of the launcher's Back).
-        LibrarySearch.AddHandler(KeyDownEvent, (_, e) =>
-        {
-            if (e.Key == Key.Escape && DataContext is ConsolesViewModel { IsSearching: true } vm) { vm.ClearSearchCommand.Execute(null); e.Handled = true; }
-        }, RoutingStrategies.Tunnel);
-    }
+    public ConsolesView() => InitializeComponent();
 
     private ConsolesViewModel? _vm;
 
-    /// <summary>The Accounts page's "Open in Devices": scroll to the PCs or PlayStations section once the page is in place.</summary>
+    /// <summary>The Accounts page's "Open in Devices": the PCs or PlayStations section.</summary>
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
         if (_vm is not null) _vm.SectionRequested -= ScrollTo;
         _vm = DataContext as ConsolesViewModel;
-        if (_vm is not null) _vm.SectionRequested += ScrollTo;
+        if (_vm is null) return;
+        _vm.SectionRequested += ScrollTo;
+        if (_vm.WantedSection.Length > 0) { Section = _vm.WantedSection; _vm.WantedSection = ""; }
     }
 
-    private void ScrollTo(string section) => Avalonia.Threading.DispatcherTimer.RunOnce(() =>
-        (section == "ps" ? PsSection : PcSection).BringIntoView(), TimeSpan.FromMilliseconds(220));
+    private void ScrollTo(string section) => Section = section;
 
     /// <summary>A game tile's menu: copy launch options that go straight into that game (for Steam, Playnite, a desktop shortcut).</summary>
     private async void CopyShortcut(object? sender, RoutedEventArgs e)

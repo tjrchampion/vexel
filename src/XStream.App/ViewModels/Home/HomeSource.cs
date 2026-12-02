@@ -21,6 +21,7 @@ public enum GameSourceKind { Local, Xbox, XboxCloud, Pc, PlayStation }
 /// <param name="Preview">A game from the public catalogue, shown before an Xbox account is connected: never in "Jump back
 /// in", and playing it asks you to sign in.</param>
 /// <param name="Detail">The line under the title when it's ready, in place of the device name ("Steam · 12 h played").</param>
+/// <param name="FindArt">Fetches its art when its tile is first shown (the cloud catalogue: hundreds of games).</param>
 /// <param name="App">An app rather than a game (Discord, Spotify): in its own row, never in "Jump back in" or the banner.</param>
 public sealed record HomeGame(
     string Key,
@@ -36,7 +37,8 @@ public sealed record HomeGame(
     string? Row = null,
     bool Preview = false,
     string? Detail = null,
-    bool App = false);
+    bool App = false,
+    Func<Task<(string? Art, string? Hero)>>? FindArt = null);
 
 /// <summary>A source of games for the Home page (this computer, Xbox consoles, Xbox Cloud, PCs, PlayStations).</summary>
 public interface IHomeSource

@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Shell.SlotChanged = PlacePage;
         // Keyboard equivalents of the controller shortcuts.
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -43,21 +44,28 @@ public partial class MainWindow : Window
         _vm = DataContext as MainViewModel;
         if (_vm is not null) _vm.PropertyChanged += OnVmChanged;
         if (OwnChrome) ApplyChrome();
+        ShowPage();
     }
 
     private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (OwnChrome && e.PropertyName == nameof(MainViewModel.CurrentPage)) ApplyChrome();
+        if (e.PropertyName == nameof(MainViewModel.CurrentPage)) ShowPage();
     }
 
     /// <summary>F11: switch the launcher between full screen and a window (saved as a setting).</summary>
     public Action? ToggleFullscreen { get; set; }
 
-    private void OnStreamPillClick(object? sender, RoutedEventArgs e)
+    /// <summary>The page on screen, unless the shell draws it (Home, the Store).</summary>
+    private void ShowPage() => PageContent.Content = _vm is { Couch.IsPageTab: true } vm ? vm.CurrentPage : null;
+
+    /// <summary>The page fills the gap the shell leaves, at a size that reads well: never smaller than drawn, bigger on a TV.</summary>
+    private void PlacePage(Rect slot, double k)
     {
-        if (DataContext is not MainViewModel vm) return;
-        if (vm.Stream.IsAway) vm.Stream.ReturnToGameCommand.Execute(null); // browsing (or Settings over the stream): back to the game
-        else vm.SelectedNav = vm.Nav[0];
+        if (Root.Bounds.Width <= 0 || slot.Width <= 0) return;
+        double scale = Math.Max(1, k * 1.4);
+        double side = Math.Max(0, 96 * k - 36 * scale); // pages' own 36 brings them in line with the top bar
+        PageHost.Margin = new Thickness(side, slot.Y, side, Math.Max(0, Root.Bounds.Height - slot.Bottom));
+        if (PageHost.LayoutTransform is not ScaleTransform t || Math.Abs(t.ScaleX - scale) > 0.001) PageHost.LayoutTransform = new ScaleTransform(scale, scale);
     }
 
     // ---- Borderless window ------------------------------------------------------------------------------------
@@ -90,11 +98,7 @@ public partial class MainWindow : Window
         if (TitleBar is null) return; // during InitializeComponent
         bool full = WindowState == WindowState.FullScreen;
         TitleBar.IsVisible = !full;
-        // Pages start 32 px down already: a little more keeps their top row clear of the 38 px bar.
-        // Home's and Cloud's banners run up under the bar instead (their headers sit low enough to clear it).
-        TitleSpace.Height = full || _vm?.CurrentPage is CloudViewModel or ViewModels.Home.HomeViewModel ? 0 : TitleHeight - 28;
-        // The Mac's traffic lights sit over the top of the sidebar: start the brand below them.
-        SidebarDock.Margin = new Thickness(16, OperatingSystem.IsMacOS() && !full ? 44 : 22, 16, 16);
+        Shell.TopInset = full ? 0 : TitleHeight - 8; // the top bar starts below the window's buttons
         Root.Margin = WindowState == WindowState.Maximized && OperatingSystem.IsWindows() ? OffScreenMargin : default;
         bool max = WindowState == WindowState.Maximized;
         MaxGlyph.Data = Geometry.Parse(max ? "M2.5,0.5 H9.5 V7.5 M0.5,2.5 H7.5 V9.5 H0.5 Z" : "M0.5,0.5 H9.5 V9.5 H0.5 Z");

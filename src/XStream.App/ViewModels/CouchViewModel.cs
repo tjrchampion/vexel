@@ -33,25 +33,40 @@ public sealed class BoostRow(string title, string detail, string action, Action 
 /// or off, the spotlight on the focused item, search with an on-screen keyboard, the options and menu panels, and
 /// "Exit couch mode?".
 /// </summary>
+/// <summary>One of the tabs across the top.</summary>
+public sealed partial class CouchTab(NavItem nav) : ObservableObject
+{
+    public NavItem Nav { get; } = nav;
+    [ObservableProperty] public partial bool IsOn { get; set; }
+}
+
+/// <summary>A titled group in the menu.</summary>
+public sealed record CouchMenuGroup(string Title, IReadOnlyList<CouchAction> Items);
+
 public sealed partial class CouchViewModel : ObservableObject
 {
     private const int CloudRow = 24;
     private readonly MainViewModel _main;
-    private bool _settingWas;
 
     public CouchViewModel(MainViewModel main)
     {
         _main = main;
-        _settingWas = main.Settings.Current.CouchMode;
-        main.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.IsSignedIn)) { NotifyShown(); if (main.IsSignedIn && IsOn) LoadRows(); } };
+        main.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.IsSignedIn)) { NotifyShown(); if (main.IsSignedIn && !InDemo) LoadRows(); } };
         main.Stream.PropertyChanged += OnStreamChanged;
-        // The Settings toggle switches straight away (and a change made in another window or the stream too).
-        main.Settings.Changed += s =>
+        main.PropertyChanged += (_, e) =>
         {
-            if (s.CouchMode == _settingWas) return;
-            _settingWas = s.CouchMode;
-            if (s.CouchMode) Enter(CouchStart.Setting); else if (Reason == CouchStart.Setting) Leave();
+            if (e.PropertyName == nameof(MainViewModel.HasController)) OnPropertyChanged(nameof(HasController));
+            if (e.PropertyName is nameof(MainViewModel.HasUpdate)) OnPropertyChanged(nameof(HasUpdate));
+            if (e.PropertyName != nameof(MainViewModel.CurrentPage)) return;
+            CloseOverlays();
+            NotifyShown();
         };
+        foreach (var n in main.Nav.Take(5)) Tabs.Add(new CouchTab(n));
+        SyncTabs();
+        Home.Rebuilt += FillCloud;
+        Home.ShowDetails = t => { CloseOverlays(); Game.Open(t); };
+        Game.Close = CloseOverlays;
+        Game.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(GameDetailViewModel.IsOpen)) { OnPropertyChanged(nameof(HasOverlay)); FocusRequested?.Invoke(); } };
         main.Cloud.Recent.CollectionChanged += OnCloudChanged;
         main.Cloud.Games.CollectionChanged += OnCloudChanged;
         main.Friends.Online.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasFriends));
@@ -67,27 +82,29 @@ public sealed partial class CouchViewModel : ObservableObject
     public StreamViewModel Stream => _main.Stream;
     public StoreViewModel Store => _main.Store;
 
-    // ---- Tabs: Home (your games) and Store (View switches; LB / RB move through the store's categories) ----
+    public MainViewModel Main => _main;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsHomeTab), nameof(IsStoreTab))] public partial int Tab { get; set; }
-    public bool IsHomeTab => Tab == 0;
-    public bool IsStoreTab => Tab == 1;
+    // ---- Where we are: the tabs across the top (LB / RB); everything else is a page opened from the menu ----
 
-    partial void OnTabChanged(int value)
-    {
-        if (value == 1) Store.Opened();
-        FocusRequested?.Invoke();
-    }
+    public ObservableCollection<CouchTab> Tabs { get; } = [];
+    public bool IsHomeTab => _main.CurrentPage == Home;
+    public bool IsStoreTab => _main.CurrentPage == Store;
+    /// <summary>One of the other pages (hosted under the top bar by MainWindow).</summary>
+    public bool IsLibraryTab => _main.CurrentPage == _main.Library;
+    public LibraryViewModel Library => _main.Library;
+    public GameDetailViewModel Game => _main.Game;
+    public bool IsPageTab => !IsHomeTab && !IsStoreTab && !IsLibraryTab;
+    /// <summary>The store's panel or a game's prices are over it.</summary>
+    public bool StoreModal => IsStoreTab && Store.Modal;
+    public bool HasController => _main.HasController;
+    public bool HasUpdate => _main.HasUpdate;
+    /// <summary>The name of a page that isn't a tab ("Settings"), beside the tabs.</summary>
+    public string PageTitle => IsPageTab && Tabs.All(t => !t.IsOn) ? _main.SelectedNav is { } n ? n.Page == _main.Mapping ? "Controls" : n.Title : "Accounts" : "";
+    public bool HasPageTitle => PageTitle.Length > 0;
 
-    [RelayCommand] private void SelectTab(string? tab) { if (int.TryParse(tab, out int t)) Tab = t; }
+    [RelayCommand] private void SelectTab(CouchTab? tab) { if (tab is not null) _main.SelectedNav = tab.Nav; }
 
-    /// <summary>The View button: the other tab.</summary>
-    public void SwitchTab()
-    {
-        if (!ShowCouch || HasOverlay) return;
-        if (IsStoreTab && Store.Modal) return;
-        Tab = IsStoreTab ? 0 : 1;
-    }
+    private void SyncTabs() { foreach (var t in Tabs) t.IsOn = t.Nav.Page == _main.CurrentPage; }
 
     /// <summary>A store game picked from the search panel: its prices.</summary>
     [RelayCommand]
@@ -100,82 +117,56 @@ public sealed partial class CouchViewModel : ObservableObject
     }
 
     /// <summary>The cloud row: recently played first, then the rest of the library (the first few dozen).</summary>
-    public ObservableCollection<CloudGameViewModel> CloudGames { get; } = [];
+    public ObservableCollection<Home.HomeTileViewModel> CloudGames { get; } = [];
     public bool HasCloud => CloudGames.Count > 0;
     public bool HasFriends => Friends.Online.Count > 0;
     public bool HasGames => Consoles.Games.Count > 0;
 
     // ---- On and off ------------------------------------------------------------------------------------------
 
-    /// <summary>Couch mode is on for this session (it may be hidden for a moment: see <see cref="ShowCouch"/>).</summary>
-    [ObservableProperty] public partial bool IsOn { get; set; }
-    /// <summary>Why it came on (leaving from Big Picture doesn't change the setting; leaving one turned on in Settings does).</summary>
+    /// <summary>How Vexel was started (Steam's Big Picture, with the computer…), or Off for an ordinary start.</summary>
     public CouchStart Reason { get; private set; }
-    /// <summary>Settings opened from the couch menu: the usual layout until B brings the couch back.</summary>
-    [ObservableProperty] public partial bool Peeking { get; set; }
 
-    /// <summary>
-    /// The couch layout is what's on screen (not looking at Settings, not back from a stream's menu). No Xbox account
-    /// is needed: its rows are empty then, and the "Connect your Xbox account" card offers the phone sign-in.
-    /// </summary>
-    public bool ShowCouch => IsOn && !Peeking && !Stream.IsAway;
-    /// <summary>The sidebar and pages are on screen instead.</summary>
-    public bool ShowDesktop => !ShowCouch;
-
-    partial void OnIsOnChanged(bool value) { NotifyShown(); if (value) { _clock.Start(); Tick(); } else _clock.Stop(); }
-    partial void OnPeekingChanged(bool value) => NotifyShown();
+    /// <summary>Home or the Store is on screen (the parts of the shell with rows and tiles).</summary>
+    public bool ShowCouch => !IsPageTab;
 
     private void NotifyShown()
     {
-        OnPropertyChanged(nameof(ShowCouch)); OnPropertyChanged(nameof(ShowDesktop));
+        SyncTabs();
+        foreach (var n in new[] { nameof(ShowCouch), nameof(IsHomeTab), nameof(IsStoreTab), nameof(IsLibraryTab), nameof(IsPageTab), nameof(PageTitle), nameof(HasPageTitle) }) OnPropertyChanged(n);
         FocusRequested?.Invoke();
     }
 
     private void OnStreamChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(StreamViewModel.IsAway)) NotifyShown();
         if (e.PropertyName is nameof(StreamViewModel.IsRunning)) { OnPropertyChanged(nameof(IsStreaming)); CloseOverlays(); }
     }
 
     /// <summary>A stream is running (connecting or live) while the couch is on screen: the "Back to game" bar.</summary>
     public bool IsStreaming => Stream.IsRunning;
 
+    /// <summary>Vexel started (or was started again): everything up to date.</summary>
     public void Enter(CouchStart why)
     {
-        if (why == CouchStart.Off) return;
         Reason = why;
-        Peeking = false;
         CloseOverlays();
         Home.ShowEverything();
-        IsOn = true;
-        // Up to date with everything: installed games and apps scanned again, consoles, cloud and friends fetched
-        // again, and Vexel checks for an update.
+        _clock.Start();
+        Tick();
+        if (InDemo) { if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_BOOST") == "1") StartBoost(); return; }
         _main.LocalHome.Refresh();
         if (_main.IsSignedIn) { bool fresh = !Consoles.Loaded; LoadRows(); if (!fresh) Refresh(); }
         _ = _main.Updates.CheckAsync();
-        StartBoost();
+        // The gaming boost closes background apps, so only by itself where Vexel is the console: a handheld, or started
+        // from Big Picture, Game Mode or with the computer. Anywhere else it's in the menu.
+        if (why != CouchStart.Off || XStream.Core.Handheld.HandheldDevice.Current is not null) StartBoost();
     }
 
-    /// <summary>Back to the usual layout. Turned on in Settings: the setting goes off too, so it stays off next time.</summary>
-    [RelayCommand]
-    private void Leave()
-    {
-        EndBoost();
-        CloseOverlays();
-        Peeking = false;
-        IsOn = false;
-        if (_main.Settings.Current.CouchMode)
-        {
-            _settingWas = false;
-            _main.Settings.Update(s => s with { CouchMode = false });
-        }
-        Reason = CouchStart.Off;
-    }
+    private static bool InDemo => Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(k => k.StartsWith("XSTREAM_DEMO_", StringComparison.Ordinal));
 
     /// <summary>The rows come from the pages, which load when they're opened: open them, as it were.</summary>
     private void LoadRows()
     {
-        _main.SelectedNav = _main.Nav.First(n => n.Page == _main.Consoles); // Consoles: Y and the Menu button act on it
         if (!Consoles.Loaded && !Consoles.IsLoading) _ = Consoles.RefreshAsync();
         if (!Cloud.Loaded && !Cloud.IsLoading) _ = Cloud.RefreshAsync();
         Friends.Opened();
@@ -196,10 +187,7 @@ public sealed partial class CouchViewModel : ObservableObject
 
     private void FillCloud()
     {
-        var want = Cloud.Recent.Concat(Cloud.Games).Distinct().Take(CloudRow).ToList();
-        if (want.SequenceEqual(CloudGames)) return;
-        CloudGames.Clear();
-        foreach (var g in want) { CloudGames.Add(g); g.LoadArt(); }
+        ViewModels.Home.HomeViewModel.Sync(CloudGames, Home.CloudOnly(CloudRow));
         OnPropertyChanged(nameof(HasCloud));
     }
 
@@ -209,9 +197,9 @@ public sealed partial class CouchViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool MenuOpen { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay), nameof(HasOptions))] public partial string OptionsTitle { get; set; } = "";
     public bool HasOptions => OptionsTitle.Length > 0;
-    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen || BoostOpen;
+    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen || BoostOpen || Game is { IsOpen: true };
     public ObservableCollection<CouchAction> Options { get; } = [];
-    public ObservableCollection<CouchAction> MenuItems { get; private set; } = [];
+    public IReadOnlyList<CouchMenuGroup> MenuGroups { get; private set; } = [];
 
     /// <summary>The controller should land somewhere new (a panel opened or closed, the layout switched).</summary>
     public event Action? FocusRequested;
@@ -225,20 +213,23 @@ public sealed partial class CouchViewModel : ObservableObject
     /// <summary>B / Escape. True when couch mode used it: closes a panel, comes back from Settings, or asks to leave.</summary>
     public bool Back()
     {
-        if (!IsOn) return false;
-        if (Peeking) { if (!Stream.IsAway) Peeking = false; return !Stream.IsAway; }
-        if (!ShowCouch) return false;
         if (BoostOpen && BoostDetails) { BoostDetails = false; return true; } // B in Details: back to the summary
         if (HasOverlay) { CloseOverlays(); return true; }
-        if (IsStoreTab && Store.Back()) { FocusRequested?.Invoke(); return true; } // a game's prices: back to the store
-        if (IsStoreTab) { Tab = 0; return true; }                                  // the store: back to your games
+        if (IsFullScreen?.Invoke() != true) return false; // in a window, its own close button quits
         AskingExit = true;
         return true;
     }
 
+    /// <summary>Set by the app.</summary>
+    public Func<bool>? IsFullScreen { get; set; }
+    public Action? ToggleFullScreen { get; set; }
+
+    [RelayCommand] private void Quit() { CloseOverlays(); _main.ExitCommand.Execute(null); }
+
     [RelayCommand]
     private void CloseOverlays()
     {
+        Game.IsOpen = false;
         BoostOpen = false;
         AskingExit = false;
         SearchOpen = false;
@@ -247,32 +238,40 @@ public sealed partial class CouchViewModel : ObservableObject
         Options.Clear();
     }
 
-    /// <summary>The Menu button: Settings, leave couch mode, quit.</summary>
+    /// <summary>The Menu button: everything that isn't a tab, in three short groups.</summary>
     [RelayCommand]
     public void ToggleMenu()
     {
         if (MenuOpen) { MenuOpen = false; return; }
         CloseOverlays();
-        MenuItems =
-        [
-            new("Search", "Icon.Search", OpenSearch),
-            new("Quick settings", "Icon.Bolt", () => { CloseOverlays(); _main.QuickMenu.Open(); }),
-            new("Add an app", "Icon.Grid", () => { CloseOverlays(); _main.AddApp.Open(); }),
-            new("Gaming boost", "Icon.Gamepad", () => { CloseOverlays(); ShowBoost(); }),
-            new("Refresh", "Icon.Refresh", () => { CloseOverlays(); Refresh(); }),
-            new("Settings", "Icon.Settings", () => { CloseOverlays(); Peeking = true; _main.SelectedNav = _main.Nav.First(n => n.Page == _main.SettingsPage); }),
-            new("Exit couch mode", "Icon.Grid", Leave),
-        ];
+        CouchAction Page(string title, string icon, string? label = null) => new(label ?? title, icon, () => { CloseOverlays(); _main.Go(title); });
+        CouchAction Do(string title, string icon, Action run) => new(title, icon, () => { CloseOverlays(); run(); });
+        var vexel = new List<CouchAction>
+        {
+            Do("Quick settings", "Icon.Bolt", _main.QuickMenu.Open),
+            Do("Gaming boost", "Icon.Speed", ShowBoost),
+            Do("Refresh", "Icon.Refresh", Refresh),
+        };
         if (XStream.Core.Native.StartupApp.RunningAsShell(Environment.GetCommandLineArgs()))
         {
             // Vexel is all there is (instead of the Windows desktop): the desktop and the power buttons live here.
-            MenuItems.Add(new("Windows desktop", "Icon.Home", () => { CloseOverlays(); XStream.Core.Native.StartupApp.OpenDesktop(); }));
-            MenuItems.Add(new("Sleep", "Icon.Pause", () => { CloseOverlays(); XStream.Core.Native.StartupApp.Sleep(); }));
-            MenuItems.Add(new("Restart", "Icon.Refresh", () => { CloseOverlays(); EndBoostNow(); XStream.Core.Native.StartupApp.Restart(); }));
-            MenuItems.Add(new("Shut down", "Icon.Power", () => { CloseOverlays(); EndBoostNow(); XStream.Core.Native.StartupApp.ShutDown(); }));
+            vexel.Add(Do("Windows desktop", "Icon.Pc", XStream.Core.Native.StartupApp.OpenDesktop));
+            vexel.Add(Do("Sleep", "Icon.Moon", XStream.Core.Native.StartupApp.Sleep));
+            vexel.Add(Do("Restart", "Icon.Refresh", () => { EndBoostNow(); XStream.Core.Native.StartupApp.Restart(); }));
+            vexel.Add(Do("Shut down", "Icon.Power", () => { EndBoostNow(); XStream.Core.Native.StartupApp.ShutDown(); }));
         }
-        else MenuItems.Add(new("Quit Vexel", "Icon.Power", () => { CloseOverlays(); _main.ExitCommand.Execute(null); }));
-        OnPropertyChanged(nameof(MenuItems));
+        else
+        {
+            vexel.Add(Do(IsFullScreen?.Invoke() == true ? "Use a window" : "Full screen", "Icon.Upscale", () => ToggleFullScreen?.Invoke()));
+            vexel.Add(Do("Quit Vexel", "Icon.Power", () => _main.ExitCommand.Execute(null)));
+        }
+        MenuGroups =
+        [
+            new("Play", [Page("Devices", "Icon.Devices"), Page("Play together", "Icon.Together"), Do("Add an app", "Icon.Grid", _main.AddApp.Open), Page("Sessions", "Icon.History")]),
+            new("Set up", [Page("Settings", "Icon.Settings"), Do("Accounts", "Icon.Account", () => _main.OpenAccountsCommand.Execute(null)), Page("Mapping", "Icon.Gamepad", "Controls")]),
+            new("Vexel", vexel),
+        ];
+        OnPropertyChanged(nameof(MenuGroups));
         MenuOpen = true;
     }
 
@@ -413,11 +412,8 @@ public sealed partial class CouchViewModel : ObservableObject
     public bool HasSearchText => SearchText.Length > 0;
     /// <summary>Your games on every device that match.</summary>
     public ObservableCollection<Home.HomeTileViewModel> SearchResults { get; } = [];
-    /// <summary>Cloud library games that match and aren't already in <see cref="SearchResults"/>.</summary>
-    public ObservableCollection<CloudGameViewModel> SearchCloud { get; } = [];
     public bool HasSearchResults => SearchResults.Count > 0;
-    public bool HasSearchCloud => SearchCloud.Count > 0;
-    public bool NoSearchResults => HasSearchText && !HasSearchResults && !HasSearchCloud;
+    public bool NoSearchResults => HasSearchText && !HasSearchResults;
     /// <summary>The keyboard was opened on the Store tab: it searches every store instead of your games.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SearchingLibrary), nameof(SearchHint))] public partial bool SearchStore { get; set; }
     public bool SearchingLibrary => !SearchStore;
@@ -439,7 +435,6 @@ public sealed partial class CouchViewModel : ObservableObject
     [RelayCommand]
     public void OpenSearch()
     {
-        if (!ShowCouch) return;
         CloseOverlays();
         SearchStore = IsStoreTab;
         if (SearchStore) SearchText = Store.Search; // the store's own search, to change
@@ -454,14 +449,9 @@ public sealed partial class CouchViewModel : ObservableObject
 
     private void FindNow()
     {
-        var mine = Home.Find(SearchText, 30);
+        var mine = Home.Find(SearchText, 40);
         SyncList(SearchResults, mine);
-        var names = new HashSet<string>(mine.Select(t => t.Title), StringComparer.OrdinalIgnoreCase);
-        var cloud = SearchText.Trim().Length == 0 ? [] : Cloud.Recent.Concat(Cloud.Games).Distinct()
-            .Where(g => GameLibrary.Matches(g.Name, SearchText.Trim()) && !names.Contains(g.Name)).Take(24).ToList();
-        SyncList(SearchCloud, cloud);
-        foreach (var g in cloud) g.LoadArt();
-        OnPropertyChanged(nameof(HasSearchResults)); OnPropertyChanged(nameof(HasSearchCloud)); OnPropertyChanged(nameof(NoSearchResults));
+        OnPropertyChanged(nameof(HasSearchResults)); OnPropertyChanged(nameof(NoSearchResults));
     }
 
     private static void SyncList<T>(ObservableCollection<T> target, IReadOnlyList<T> want)
@@ -502,8 +492,9 @@ public sealed partial class CouchViewModel : ObservableObject
         Friends.Online.Add(new FriendViewModel(new Friend("1", "PixelPilot", null, true, true, "1", "Forza Horizon 5", "Racing in Mexico", "", null), now));
         Friends.Online.Add(new FriendViewModel(new Friend("2", "Moonbeam42", null, true, false, "2", "Halo Infinite", null, "", null), now));
         Friends.Online.Add(new FriendViewModel(new Friend("3", "QuietOtter", null, true, false, null, null, null, "", null), now));
+        Friends.DemoLoaded();
         OnPropertyChanged(nameof(HasFriends));
-        FillCloud();
+        Home.Refresh();
     }
 
     // ---- Gaming boost: background apps, notifications, power, services out of the way while couch mode is on -------
@@ -596,7 +587,7 @@ public sealed partial class CouchViewModel : ObservableObject
             foreach (var st in new XStream.Core.Boost.BoostStep[]
                      {
                          new("Background apps", "Closed OneDrive, Microsoft Teams, Widgets", true),
-                         new("Notifications", "Off until you leave couch mode", true),
+                         new("Notifications", "Off until you quit Vexel", true),
                          new("Windows Game Mode", "On", true),
                          new("Power mode", "Best performance", true),
                      })
@@ -623,7 +614,7 @@ public sealed partial class CouchViewModel : ObservableObject
         });
     }
 
-    /// <summary>Leaving couch mode (or quitting): everything goes back.</summary>
+    /// <summary>Everything the boost changed goes back.</summary>
     public void EndBoost()
     {
         var state = _boost;

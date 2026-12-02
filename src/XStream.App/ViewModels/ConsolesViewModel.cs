@@ -240,7 +240,8 @@ public sealed partial class ConsolesViewModel : ObservableObject
 
     /// <summary>Scroll to a section of the page: "pc" or "ps" (the Accounts page's shortcuts).</summary>
     public event Action<string>? SectionRequested;
-    public void ShowSection(string section) => SectionRequested?.Invoke(section);
+    public string WantedSection { get; set; } = "";
+    public void ShowSection(string section) { WantedSection = section; SectionRequested?.Invoke(section); }
 
     [RelayCommand]
     public async Task RefreshAsync()

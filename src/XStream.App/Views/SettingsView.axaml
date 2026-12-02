@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:app="using:XStream.App"
              x:Class="XStream.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
   <UserControl.Styles>
@@ -9,6 +10,16 @@
       <Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="MinWidth" Value="0" />
     </Style>
+    <!-- Plain sections, no boxes; a setting's description shows along the bottom instead of under every line -->
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="20" /></Style>
+    <Style Selector="Grid.row"><Setter Property="Background" Value="Transparent" /><Setter Property="Margin" Value="0,5" /></Style>
+    <Style Selector="Grid.row > StackPanel > TextBlock.caption"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector="Grid.row > StackPanel"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="Grid.row TextBlock"><Setter Property="FontSize" Value="15" /></Style>
+    <Style Selector="Separator"><Setter Property="Opacity" Value="0.35" /></Style>
     <!-- Section tabs -->
     <Style Selector="Border.tabs">
       <Setter Property="Background" Value="{StaticResource Surface2}" /><Setter Property="CornerRadius" Value="14" /><Setter Property="Padding" Value="4" />
@@ -30,34 +41,44 @@
     <Style Selector="Button.swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="{StaticResource Muted}" /></Style>
   </UserControl.Styles>
 
-  <ScrollViewer>
-    <StackPanel Margin="36,32,36,36" Spacing="22" MaxWidth="960">
+  <!-- Sections down the left; one line per setting; what the one you're on does, along the bottom -->
+  <Grid ColumnDefinitions="230,*" Margin="36,16,36,0">
+    <ScrollViewer VerticalScrollBarVisibility="Hidden">
       <StackPanel Spacing="4">
-        <TextBlock Classes="h1" Text="Settings" />
-        <TextBlock Classes="muted" Text="Changes are saved straight away. Profile, bitrate, picture, sound and rumble also change a running stream." />
+        <Button Classes="snav" Classes.on="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Stream}" Command="{Binding ShowSectionCommand}" CommandParameter="Stream">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Bolt}" /><TextBlock Text="Stream" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Picture}" Command="{Binding ShowSectionCommand}" CommandParameter="Picture">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Pc}" /><TextBlock Text="Picture and alerts" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Sound}" Command="{Binding ShowSectionCommand}" CommandParameter="Sound">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Volume}" /><TextBlock Text="Sound and mic" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Controls}" Command="{Binding ShowSectionCommand}" CommandParameter="Controls">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Gamepad}" /><TextBlock Text="Controls and clips" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Live}" Command="{Binding ShowSectionCommand}" CommandParameter="Live">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Twitch}" /><TextBlock Text="Go live" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Look}" Command="{Binding ShowSectionCommand}" CommandParameter="Look">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Sparkle}" /><TextBlock Text="Look" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Launcher}" Command="{Binding ShowSectionCommand}" CommandParameter="Launcher">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Home}" /><TextBlock Text="Vexel" /></StackPanel>
+        </Button>
+        <Button Classes="snav" Classes.on="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=System}" Command="{Binding ShowSectionCommand}" CommandParameter="System">
+          <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Settings}" /><TextBlock Text="System" /></StackPanel>
+        </Button>
       </StackPanel>
-
-      <!-- Sections: one at a time instead of one long page -->
-      <Border Classes="tabs" HorizontalAlignment="Left">
-        <StackPanel Orientation="Horizontal" Spacing="4">
-          <Button Classes="tab" Classes.on="{Binding IsStream}" Command="{Binding ShowSectionCommand}" CommandParameter="Stream">
-            <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource Icon.Bolt}" /><TextBlock Text="Stream" /></StackPanel>
-          </Button>
-          <Button Classes="tab" Classes.on="{Binding IsSound}" Command="{Binding ShowSectionCommand}" CommandParameter="Sound">
-            <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource Icon.Gamepad}" /><TextBlock Text="Sound and controls" /></StackPanel>
-          </Button>
-          <Button Classes="tab" Classes.on="{Binding IsLauncher}" Command="{Binding ShowSectionCommand}" CommandParameter="Launcher">
-            <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource Icon.Console}" /><TextBlock Text="Launcher" /></StackPanel>
-          </Button>
-          <Button Classes="tab" Classes.on="{Binding IsSystem}" Command="{Binding ShowSectionCommand}" CommandParameter="System">
-            <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource Icon.Settings}" /><TextBlock Text="System and account" /></StackPanel>
-          </Button>
-        </StackPanel>
+    </ScrollViewer>
+    <DockPanel Grid.Column="1" Margin="44,0,0,0" MaxWidth="900" HorizontalAlignment="Stretch">
+      <Border DockPanel.Dock="Bottom" Height="62" Padding="0,10,0,0">
+        <TextBlock Name="Help" Classes="muted" FontSize="13" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
       </Border>
-
-      <StackPanel Spacing="22" IsVisible="{Binding IsStream}">
+      <ScrollViewer Name="Page"><StackPanel Margin="0,4,18,30">
+      <StackPanel Spacing="34">
       <!-- Profile -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Stream}">
         <StackPanel Spacing="16">
           <StackPanel Spacing="3">
             <TextBlock Classes="h2" Text="Stream profile" />
@@ -87,7 +108,7 @@
       </Border>
 
       <!-- Quality -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Stream}">
         <StackPanel Spacing="16">
           <StackPanel Spacing="3">
             <TextBlock Classes="h2" Text="Quality" />
@@ -119,7 +140,7 @@
       </Border>
 
       <!-- Bitrate -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Stream}">
         <StackPanel Spacing="6">
           <TextBlock Classes="h2" Text="Bitrate" />
           <Grid Classes="row" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
@@ -146,7 +167,7 @@
       </Border>
 
       <!-- Video -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Picture}">
         <StackPanel>
           <TextBlock Classes="h2" Text="Video" Margin="0,0,0,6" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -277,9 +298,9 @@
 
       </StackPanel>
 
-      <StackPanel Spacing="22" IsVisible="{Binding IsSound}">
+      <StackPanel Spacing="34">
       <!-- Audio and controller -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Sound}">
         <StackPanel>
           <TextBlock Classes="h2" Text="Sound and controller" Margin="0,0,0,6" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -360,19 +381,19 @@
         </StackPanel>
       </Border>
 
-      <!-- Controller layouts live on the Mapping page; instant replay stays here -->
-      <Border Classes="card">
+      <!-- Controller layouts live on the Controls page; instant replay stays here -->
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Controls}">
         <StackPanel>
           <TextBlock Classes="h2" Text="Controls and clips" Margin="0,0,0,6" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Button layouts and gyro" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Remap buttons and set up gyro aiming for all games or one game at a time, on the Mapping page." />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Remap buttons and set up gyro aiming for all games or one game at a time, on the Controls page." />
             </StackPanel>
             <Button Grid.Column="1" Classes="ghost" VerticalAlignment="Center" Command="{Binding OpenMappingCommand}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Gamepad}" Width="14" Height="14" />
-                <TextBlock Text="Open Mapping" />
+                <TextBlock Text="Open Controls" />
               </StackPanel>
             </Button>
           </Grid>
@@ -388,7 +409,7 @@
       </Border>
 
       <!-- Go live: broadcast the stream (Stream tab of the stream menu) -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Live}">
         <StackPanel>
           <TextBlock Classes="h2" Text="Go live" Margin="0,0,0,6" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,0,0,6"
@@ -442,13 +463,13 @@
 
       </StackPanel>
 
-      <StackPanel Spacing="22" IsVisible="{Binding IsLauncher}">
+      <StackPanel Spacing="34">
       <!-- Appearance: the theme -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Look}">
         <StackPanel Spacing="14">
           <StackPanel>
             <TextBlock Classes="h2" Text="Theme" />
-            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Vexel's colour and background, everywhere: buttons, highlights, couch mode and quick settings. Changes straight away." />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Vexel's colour and background, everywhere: buttons, highlights and quick settings. Changes straight away." />
           </StackPanel>
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
@@ -470,7 +491,7 @@
           </StackPanel>
           <StackPanel Spacing="8">
             <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="Couch mode background" />
+              <TextBlock FontWeight="SemiBold" Text="Home background" />
               <TextBlock Classes="caption" TextWrapping="Wrap" Text="The game you're on, or a moving background in the theme's colours. It rests while you play." />
             </StackPanel>
             <ItemsControl ItemsSource="{Binding CouchBackgrounds}">
@@ -505,7 +526,7 @@
       </Border>
 
       <!-- Launcher -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Launcher}">
         <StackPanel>
           <TextBlock Classes="h2" Text="Launcher" Margin="0,0,0,6" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -516,24 +537,10 @@
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding LauncherFullscreen}" />
           </Grid>
           <Separator />
-          <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="Couch mode" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="A full-screen layout for the TV: big rows and big text, made for a controller. Leave it from its menu or by pressing B." />
-            </StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding CouchMode}" />
-          </Grid>
-          <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="Couch mode from Steam" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Open in couch mode when Steam Big Picture or a Steam Deck's Game Mode starts Vexel. Vexel --couch always does." />
-            </StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding CouchModeFromSteam}" />
-          </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding CanStartWithComputer}">
             <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Start with this computer" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Vexel opens in couch mode when you sign in, ready to play." />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Vexel opens when you sign in, ready to play." />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding StartWithComputer}" />
           </Grid>
@@ -652,9 +659,9 @@
 
       </StackPanel>
 
-      <StackPanel Spacing="22" IsVisible="{Binding IsSystem}">
+      <StackPanel Spacing="34">
       <!-- System check -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=System}">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
@@ -696,7 +703,7 @@
       </Border>
 
       <!-- Updates -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=System}">
         <StackPanel Spacing="10">
           <StackPanel Spacing="3">
             <TextBlock Classes="h2" Text="Store" />
@@ -704,10 +711,13 @@
                        Text="The Store page's prices come from IsThereAnyDeal. Vexel's releases have a key built in; your own (free: register an app at isthereanydeal.com/apps/my) is used instead when you add it here, with its own rate limit." />
           </StackPanel>
           <TextBox Text="{Binding StoreApiKey}" Watermark="Your IsThereAnyDeal API key (optional)" PasswordChar="•" AutomationProperties.Name="IsThereAnyDeal API key" />
+          <TextBlock Classes="h2" Text="Party server" Margin="0,20,0,0" />
+          <TextBox Text="{Binding PartyServer}" Watermark="Vexel's own (or your own: wss://…)" AutomationProperties.Name="Party server" />
+          <TextBlock Classes="caption" Text="Used from the next time Vexel starts." />
         </StackPanel>
       </Border>
 
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=System}">
         <StackPanel>
           <TextBlock Classes="h2" Text="Updates" Margin="0,0,0,6" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -741,7 +751,7 @@
       </Border>
 
       <!-- Data -->
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=System}">
         <StackPanel Spacing="14">
           <StackPanel Spacing="3">
             <TextBlock Classes="h2" Text="Data and account" />
@@ -776,6 +786,7 @@
       </Border>
       </StackPanel>
 
-    </StackPanel>
-  </ScrollViewer>
+      </StackPanel></ScrollViewer>
+    </DockPanel>
+  </Grid>
 </UserControl>

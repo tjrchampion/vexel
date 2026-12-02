@@ -32,6 +32,7 @@ public partial class CouchView : UserControl
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Services.Theme.Changed += ApplyBackground;
         ApplyBackground();
+        LayoutUpdated += (_, _) => ReportSlot();
     }
 
     /// <summary>Game art or a moving background, as chosen.</summary>
@@ -83,12 +84,41 @@ public partial class CouchView : UserControl
         }
     }
 
+    /// <summary>The gap under the top bar (window units) and the scale, whenever they change: where pages go.</summary>
+    public Action<Rect, double>? SlotChanged { get; set; }
+    private Rect _slot;
+    private double _k = 1, _topInset;
+
+    /// <summary>Room at the top for the window's own buttons.</summary>
+    public double TopInset { get => _topInset; set { _topInset = value; Fit(Bounds.Size); } }
+
+    private void ReportSlot()
+    {
+        if (Slot.TranslatePoint(default, this) is not { } p || Slot.TranslatePoint(new Point(Slot.Bounds.Width, Slot.Bounds.Height), this) is not { } q) return;
+        var r = new Rect(p, q);
+        if (r == _slot) return;
+        _slot = r;
+        SlotChanged?.Invoke(r, _k);
+    }
+
+    /// <summary>A mouse over a shelf with more than fits: its arrows.</summary>
+    private static void OnShelfOver(ScrollViewer sv, PointerEventArgs e) => sv.Classes.Set("more", sv.Extent.Width > sv.Viewport.Width + 1);
+
+    static CouchView() => PointerEnteredEvent.AddClassHandler<ScrollViewer>((sv, e) => { if (sv.Classes.Contains("shelf")) OnShelfOver(sv, e); });
+
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        var size = e.NewSize;
+        Fit(e.NewSize);
+    }
+
+    private void Fit(Size size)
+    {
         if (size.Width <= 0 || size.Height <= 0) return;
-        double k = Math.Min(size.Width / DesignWidth, size.Height / MinDesignHeight);
+        // A small window gets a smaller canvas, so things stay big enough to read and fewer fit across.
+        double design = size.Width < 1500 ? 1560 : DesignWidth, high = size.Width < 1500 ? 880 : MinDesignHeight;
+        double k = _k = Math.Min(size.Width / design, size.Height / high);
+        TopBar.Margin = new Thickness(96, Math.Max(40, _topInset / k + 8), 96, 8);
         Scaler.LayoutTransform = new ScaleTransform(k, k);
         Board.Width = size.Width / k;
         Board.Height = size.Height / k;
@@ -265,7 +295,7 @@ public partial class CouchView : UserControl
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
-        if (_vm is null || !_vm.ShowCouch) return;
+        if (_vm is null) return;
         if (_vm.SearchOpen)
         {
             if (e.Key == Key.Back) { _vm.Backspace(); e.Handled = true; }

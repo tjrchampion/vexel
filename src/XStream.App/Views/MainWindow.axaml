@@ -13,10 +13,7 @@
         Background="{StaticResource Bg}">
 
   <Window.DataTemplates>
-    <DataTemplate DataType="home:HomeViewModel"><v:HomeView /></DataTemplate>
     <DataTemplate DataType="vm:ConsolesViewModel"><v:ConsolesView /></DataTemplate>
-    <DataTemplate DataType="vm:CloudViewModel"><v:CloudView /></DataTemplate>
-    <DataTemplate DataType="vm:StoreViewModel"><v:StoreView /></DataTemplate>
     <DataTemplate DataType="vm:SessionsViewModel"><v:SessionsView /></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView /></DataTemplate>
     <DataTemplate DataType="vm:MappingViewModel"><v:MappingView /></DataTemplate>
@@ -28,162 +25,23 @@
   </Window.DataTemplates>
 
   <Window.Styles>
-    <!-- The sidebar's account card: opens Accounts (highlighted while it's open) -->
-    <Style Selector="Button.account">
-      <Setter Property="Background" Value="{StaticResource Surface2}" /><Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="10" /><Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="FontWeight" Value="Normal" />
-      <Setter Property="BorderThickness" Value="1.5" /><Setter Property="BorderBrush" Value="Transparent" />
-    </Style>
-    <Style Selector="Button.account:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource Surface3}" />
-    </Style>
-    <Style Selector="Button.account.on /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="BorderBrush" Value="{StaticResource AccentLine}" />
-    </Style>
+    <!-- Pages: no boxes round things -->
+    <Style Selector="LayoutTransformControl#PageHost Border.card:not(.hero)"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+    <Style Selector="LayoutTransformControl#PageHost Border.tile"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
     <Style Selector="TextBlock.caption.warn"><Setter Property="Foreground" Value="{StaticResource Warn}" /></Style>
   </Window.Styles>
 
   <Panel Name="Root">
-    <!-- Sidebar + page (no sign-in needed: the Xbox parts offer "Connect your Xbox account" themselves) -->
-    <Grid ColumnDefinitions="236,*" IsVisible="{Binding Couch.ShowDesktop}" IsEnabled="{Binding ShellEnabled}">
-      <Border Classes="sidebar" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
-        <DockPanel Name="SidebarDock" Margin="16,22,16,16">
-          <!-- Brand -->
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="11" Margin="6,0,0,26">
-            <Image Source="avares://XStream/Assets/xstream.png" Width="34" Height="34" RenderOptions.BitmapInterpolationMode="HighQuality" />
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="Vexel" FontSize="17" FontWeight="Bold" />
-              <TextBlock Text="Remote play" Classes="caption" Margin="0,-1,0,0" />
-            </StackPanel>
-          </StackPanel>
-
-          <!-- Exit -->
-          <Button DockPanel.Dock="Bottom" Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                  Margin="0,10,0,0" Padding="12,10" Command="{Binding ExitCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <PathIcon Data="{StaticResource Icon.Power}" Width="16" Height="16" Foreground="{StaticResource Bad}" />
-              <TextBlock Text="Exit Vexel" FontSize="14" />
-            </StackPanel>
-          </Button>
-
-          <!-- Quick settings: brightness and power limit, per game (also the Xbox button, or both sticks in) -->
-          <Button DockPanel.Dock="Bottom" Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                  Margin="0,0,0,6" Padding="12,10" Command="{Binding OpenQuickMenuCommand}"
-                  ToolTip.Tip="Switch between what's running; brightness and power limit, saved for each game">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <PathIcon Data="{StaticResource Icon.Bolt}" Width="16" Height="16" Foreground="{StaticResource Accent}" />
-              <TextBlock Text="Quick settings" FontSize="14" />
-            </StackPanel>
-          </Button>
-
-          <!-- Accounts: who's connected; opens the Accounts page -->
-          <Button DockPanel.Dock="Bottom" Classes="account" Classes.on="{Binding IsAccountsPage}" Command="{Binding OpenAccountsCommand}"
-                  ToolTip.Tip="Accounts: Microsoft / Xbox, Twitch, YouTube, Discord" AutomationProperties.Name="Accounts">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <Panel>
-                <Border Width="30" Height="30" CornerRadius="15" Background="{StaticResource Surface3}">
-                  <PathIcon Data="{StaticResource Icon.Account}" Width="15" Height="15" Foreground="{StaticResource Muted}" />
-                </Border>
-                <Ellipse Classes="dot" Classes.on="{Binding Accounts.Xbox.IsConnected}" Classes.warn="{Binding Accounts.Xbox.IsExpired}"
-                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="9" Height="9" Stroke="{StaticResource Surface2}" StrokeThickness="1.5" />
-              </Panel>
-              <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
-                <TextBlock Text="Accounts" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Accounts.Summary}" Classes="caption" TextTrimming="CharacterEllipsis"
-                           Classes.warn="{Binding Accounts.Xbox.IsExpired}" />
-              </StackPanel>
-              <PathIcon Grid.Column="2" Data="{StaticResource Icon.Chevron}" Width="14" Height="14" Foreground="{StaticResource Faint}" />
-            </Grid>
-          </Button>
-
-          <!-- Controller hint -->
-          <StackPanel DockPanel.Dock="Bottom" Margin="6,0,0,14" Spacing="4">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.Gamepad}" Width="14" Height="14" Foreground="{StaticResource Faint}" />
-              <TextBlock Text="CONTROLLER" Classes="label" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding ControllerKnown}" Margin="0,2,0,2">
-              <Ellipse Classes="dot" Classes.on="{Binding HasController}" Classes.sleep="{Binding !HasController}" VerticalAlignment="Center" />
-              <TextBlock FontSize="12.5" Text="{Binding ControllerText}" />
-            </StackPanel>
-            <TextBlock Classes="caption faint" TextWrapping="Wrap" Text="{Binding ControllerHint}" />
-          </StackPanel>
-
-          <!-- Live stream pill -->
-          <Button DockPanel.Dock="Bottom" Margin="0,0,0,14" Padding="12,10" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Stretch" Background="{StaticResource AccentSoft}"
-                  IsVisible="{Binding Stream.IsRunning}" Click="OnStreamPillClick">
-            <Grid ColumnDefinitions="Auto,*">
-              <Ellipse Classes="dot good pulse" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                <TextBlock Text="{Binding Stream.ConsoleName}" FontSize="13" Foreground="{StaticResource Text}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Classes="caption" Foreground="{StaticResource Accent}" IsVisible="{Binding Stream.IsStreaming}">
-                  <Run Text="Live · " /><Run Text="{Binding Stream.Elapsed}" />
-                </TextBlock>
-                <TextBlock Classes="caption" Foreground="{StaticResource Accent}" Text="Connecting…" IsVisible="{Binding !Stream.IsStreaming}" />
-              </StackPanel>
-            </Grid>
-          </Button>
-
-          <ListBox Classes="nav" ItemsSource="{Binding Nav}" SelectedItem="{Binding SelectedNav}">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:NavItem">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                  <PathIcon Data="{Binding Icon, Converter={x:Static app:Conv.Icon}}" Width="17" Height="17" />
-                  <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
-                  <!-- Play together: players while sharing -->
-                  <Border Grid.Column="2" Classes="chip accent" Padding="7,1" MinWidth="20" Margin="8,0,0,0" IsVisible="{Binding HasBadge}">
-                    <TextBlock Text="{Binding Badge}" HorizontalAlignment="Center" />
-                  </Border>
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </DockPanel>
-      </Border>
-
-      <DockPanel Grid.Column="1">
-      <!-- Room for the title bar (window drag strip and buttons), which floats over the top of the window -->
-      <Border DockPanel.Dock="Top" Name="TitleSpace" Height="0" />
-      <!-- Update downloaded and verified -->
-      <Border DockPanel.Dock="Top" Background="{StaticResource AccentSoft}" Padding="36,12" IsVisible="{Binding HasUpdate}">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-          <PathIcon Data="{StaticResource Icon.Refresh}" Width="16" Height="16" Foreground="{StaticResource Accent}" Margin="0,0,12,0" />
-          <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock FontWeight="SemiBold" Text="{Binding UpdateText}" />
-            <TextBlock Classes="caption" Text="Restart Vexel to start using it. Takes a few seconds." />
-          </StackPanel>
-          <Button Grid.Column="2" Classes="ghost" Content="Later" Command="{Binding DismissUpdateCommand}" Margin="0,0,10,0" />
-          <Button Grid.Column="3" Classes="primary" Content="Restart now" Command="{Binding RestartToUpdateCommand}" IsEnabled="{Binding !Stream.IsRunning}" />
-        </Grid>
-      </Border>
-      <!-- Settings opened from the stream menu: the way back -->
-      <Border DockPanel.Dock="Top" Background="{StaticResource AccentSoft}" Padding="36,14" IsVisible="{Binding Stream.IsAway}">
-        <Grid ColumnDefinitions="Auto,*,Auto">
-          <Ellipse Classes="dot good pulse" VerticalAlignment="Center" Margin="0,0,12,0" />
-          <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock FontWeight="SemiBold"><Run Text="Streaming " /><Run Text="{Binding Stream.ConsoleName}" /></TextBlock>
-            <TextBlock Classes="caption" Text="{Binding Stream.AwayText}" />
-          </StackPanel>
-          <Button Grid.Column="2" Classes="primary" Command="{Binding Stream.ReturnToGameCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <PathIcon Data="{StaticResource Icon.Play}" />
-              <TextBlock Text="{Binding Stream.BackToGameText}" />
-            </StackPanel>
-          </Button>
-        </Grid>
-      </Border>
-      <TransitioningContentControl Content="{Binding CurrentPage}">
-        <TransitioningContentControl.PageTransition>
-          <CrossFade Duration="0:0:0.15" />
-        </TransitioningContentControl.PageTransition>
+    <!-- The page that isn't Home or the Store, scaled for the screen, in the gap the shell leaves under its top bar
+         (placed by MainWindow.axaml.cs) -->
+    <LayoutTransformControl Name="PageHost" IsVisible="{Binding Couch.IsPageTab}">
+      <TransitioningContentControl Name="PageContent" IsEnabled="{Binding !Couch.HasOverlay}">
+        <TransitioningContentControl.PageTransition><CrossFade Duration="0:0:0.15" /></TransitioningContentControl.PageTransition>
       </TransitioningContentControl>
-      </DockPanel>
-    </Grid>
+    </LayoutTransformControl>
 
-    <!-- Couch mode: big rows for the TV instead of the sidebar (Settings › Launcher, the couch switch, Steam Big Picture) -->
-    <v:CouchView DataContext="{Binding Couch}" IsVisible="{Binding ShowCouch}"
+    <!-- The shell: top bar, Home, the Store, and the panels over them -->
+    <v:CouchView Name="Shell" DataContext="{Binding Couch}"
                  IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).ShellEnabled, FallbackValue=True}" />
 
     <!-- First run: "Connect your stuff" (skippable; Accounts has the same later) -->
@@ -206,7 +64,7 @@
         <StackPanel Spacing="12">
           <TextBlock Classes="h2" Text="{Binding StartupQuestion}" TextWrapping="Wrap" />
           <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Vexel opens in couch mode when you sign in, so it's ready to play the moment the handheld is. You can change this in Settings › Launcher." />
+                     Text="Vexel opens when you sign in, so it's ready to play the moment the handheld is. You can change this in Settings › Launcher." />
           <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,10,0,0">
             <Button Classes="ghost" Content="Not now" Command="{Binding StartupNoCommand}" />
             <Button Classes="primary focus-first" Content="Start with it" Command="{Binding StartupYesCommand}" />

@@ -89,6 +89,8 @@ public sealed record TogetherPlayer
     public bool Talking { get; init; }
     /// <summary>Host: you've muted them (only for you).</summary>
     public bool VoiceMuted { get; init; }
+    /// <summary>Their controller plays (false: they watch and talk).</summary>
+    public bool Plays { get; init; } = true;
     /// <summary>Host: their volume for you, in percent (100 = as sent).</summary>
     public int VoiceVolume { get; init; } = 100;
 }

@@ -9,11 +9,9 @@
     <Style Selector="TextBlock.warnText"><Setter Property="Foreground" Value="{StaticResource Warn}" /></Style>
   </UserControl.Styles>
   <ScrollViewer>
-    <StackPanel Margin="36,32,36,36" Spacing="22" MaxWidth="1100">
+    <StackPanel Margin="36,16,36,36" Spacing="22" MaxWidth="1500">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-          <TextBlock Classes="h1" Text="Sessions" />
-          <TextBlock Classes="muted" Text="How each stream went: freezes, bitrate, ping and loss." />
           <TextBlock Classes="caption" Foreground="{StaticResource Accent}" Text="{Binding Totals}" Margin="0,4,0,0" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -37,7 +35,7 @@
         <views:ConnectionCheckPanel DataContext="{Binding Check}" />
       </Panel>
 
-      <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="36">
+      <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="0">
         <StackPanel Spacing="10" HorizontalAlignment="Center">
           <Border Width="60" Height="60" CornerRadius="18" Background="{StaticResource Surface2}" HorizontalAlignment="Center">
             <PathIcon Data="{StaticResource Icon.History}" Width="26" Height="26" Foreground="{StaticResource Muted}" />
@@ -50,7 +48,7 @@
       <ItemsControl ItemsSource="{Binding Sessions}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:SessionItemViewModel">
-            <Border Classes="card" Padding="18,16" Margin="0,0,0,10">
+            <Border Padding="0,14" BorderThickness="0,0,0,1" BorderBrush="{StaticResource Line}">
               <Grid ColumnDefinitions="Auto,220,*,Auto">
                 <Ellipse Classes="dot" VerticalAlignment="Center" Margin="0,0,16,0"
                          Classes.good="{Binding Quality, Converter={x:Static app:Conv.Is}, ConverterParameter=good}"
