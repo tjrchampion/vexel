@@ -32,6 +32,7 @@ using XStream.WebRtc;
 //   xstream handheld controller <gamepad|desktop>   the ROG Ally's controller mode
 //   xstream handheld amd [afmf on|off | rsr on|off | limit <fps>|off]   AMD's driver settings (Windows, AMD graphics)
 //   xstream boot-sound [file.wav]     the startup sound, as a WAV
+//   xstream ui-sounds [play|file.wav] the navigation sounds, a second apart: played here, or as a WAV
 //   xstream boost [apply|restore]     the gaming boost: what it would close, or do it / put it all back
 //   xstream cloud [n]                  Xbox Cloud Gaming access and games (read-only)
 //   xstream messages [who] [--shape]  Xbox messages, read-only: the inbox, or one conversation (gamertag or xuid);
@@ -102,6 +103,26 @@ try
             string file = args.Length > 1 ? args[1] : "vexel-boot.wav";
             File.WriteAllBytes(file, XStream.Core.Audio.BootSound.Wav());
             Console.WriteLine($"Wrote {file}");
+            break;
+        }
+        case "ui-sounds":
+        {
+            if (args.Length > 1 && args[1] == "play")
+            {
+                // Through the launcher's own player, to check it on this computer.
+                XStream.Core.Audio.UiSounds.Enabled = true;
+                XStream.Core.Audio.UiSounds.Log = Console.WriteLine;
+                foreach (var s in Enum.GetValues<XStream.Core.Audio.UiSound>())
+                {
+                    Console.WriteLine(s);
+                    XStream.Core.Audio.UiSounds.Play(s);
+                    Thread.Sleep(900);
+                }
+                break;
+            }
+            string file = args.Length > 1 ? args[1] : "vexel-ui-sounds.wav";
+            File.WriteAllBytes(file, XStream.Core.Audio.UiSounds.Wav());
+            Console.WriteLine($"Wrote {file}: {string.Join(", ", Enum.GetNames<XStream.Core.Audio.UiSound>())}");
             break;
         }
         case "handheld":

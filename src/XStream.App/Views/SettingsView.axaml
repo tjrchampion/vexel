@@ -557,6 +557,17 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding BootIntro}" />
           </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Navigation sounds" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Soft sounds as you move around Vexel with a controller: moving, choosing, going back, changing page and opening panels. Never in your games." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
+              <Slider Width="150" Minimum="5" Maximum="100" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                      Value="{Binding UiSoundVolume}" IsVisible="{Binding UiSounds}" AutomationProperties.Name="Navigation sounds volume" />
+              <ToggleSwitch IsChecked="{Binding UiSounds}" AutomationProperties.Name="Navigation sounds" />
+            </StackPanel>
+          </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding CanOverlay}">
             <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Quick settings over a game: keep the game in front" />

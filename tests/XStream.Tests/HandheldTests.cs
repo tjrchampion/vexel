@@ -317,6 +317,21 @@ static class HandheldTests
             Eq("RIFF", System.Text.Encoding.ASCII.GetString(wav, 0, 4));
             Eq(44 + pcm.Length * 2, wav.Length);
         }),
+        ("Navigation sounds: short, quiet, no clicks at either end, and mixed without going over full scale", () =>
+        {
+            foreach (var s in Enum.GetValues<XStream.Core.Audio.UiSound>())
+            {
+                var pcm = XStream.Core.Audio.UiSounds.Render(s);
+                True(pcm.Length <= XStream.Core.Audio.UiSounds.Rate * 2 * 0.4, $"{s} is short");
+                float peak = pcm.Max(Math.Abs);
+                True(peak is > 0.05f and < 0.5f, $"{s} peak {peak}");
+                True(Math.Abs(pcm[0]) < 0.01 && Math.Abs(pcm[^1]) < 0.01, $"{s} starts and ends at silence");
+            }
+            var mix = XStream.Core.Audio.UiSounds.Mix([0.9f, 0.2f], [0.5f, 0.5f, 0.5f, 0.5f], 0.5);
+            Eq(4, mix.Length);
+            Eq(1f, mix[0]);
+            True(Math.Abs(mix[1] - 0.45f) < 1e-6 && Math.Abs(mix[3] - 0.25f) < 1e-6, "laid over what's playing");
+        }),
         ("Volume: wpctl's and pactl's answers", () =>
         {
             Eq(45, Volume.ParseWpctl("Volume: 0.45"));

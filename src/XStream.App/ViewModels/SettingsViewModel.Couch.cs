@@ -71,6 +71,12 @@ public sealed partial class SettingsViewModel
     }
 
     /// <summary>The Vexel logo animation and sound when Vexel opens.</summary>
+    /// <summary>Navigation sounds, and how loud.</summary>
+    [ObservableProperty] public partial bool UiSounds { get; set; }
+    partial void OnUiSoundsChanged(bool value) => Save(s => s with { UiSounds = value });
+    [ObservableProperty] public partial double UiSoundVolume { get; set; }
+    partial void OnUiSoundVolumeChanged(double value) => Save(s => s with { UiSoundVolume = value });
+
     [ObservableProperty] public partial bool BootIntro { get; set; }
     partial void OnBootIntroChanged(bool value) => Save(s => s with { BootIntro = value });
 
@@ -134,6 +140,8 @@ public sealed partial class SettingsViewModel
         CouchMode = s.CouchMode;
         CouchModeFromSteam = s.CouchModeFromSteam;
         BootIntro = s.BootIntro;
+        UiSounds = s.UiSounds;
+        UiSoundVolume = s.UiSoundVolume;
         _accent = s.ThemeAccent;
         _background = s.ThemeBackground;
         _couchBackground = s.CouchBackground;

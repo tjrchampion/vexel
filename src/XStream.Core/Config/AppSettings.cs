@@ -141,6 +141,9 @@ public sealed record AppSettings
     public string StoreApiKey { get; init; } = "";
     /// <summary>The Vexel logo animation and sound when Vexel opens.</summary>
     public bool BootIntro { get; init; } = true;
+    /// <summary>Sounds as you move around Vexel with a controller, and how loud (0-100).</summary>
+    public bool UiSounds { get; init; } = true;
+    public double UiSoundVolume { get; init; } = 50;
     /// <summary>
     /// A handheld's own buttons (ROG Ally: Armoury Crate, Command Center) open Vexel's quick menu, and the maker's app
     /// is sent away if it opens too. Off: they do what the maker's app says, and Vexel leaves them alone.

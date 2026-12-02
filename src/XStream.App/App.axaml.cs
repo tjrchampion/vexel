@@ -70,6 +70,26 @@ public partial class App : Application
             // Controller navigation (paused while streaming: the stream reads the pad itself).
             _pad = new GamepadNavigator(window);
             _pad.Back += vm.Back;
+            // Navigation sounds (Settings): the controller's moves make theirs in the navigator; panels, here as they open.
+            void ApplySounds(XStream.Core.Config.AppSettings s)
+            {
+                XStream.Core.Audio.UiSounds.Enabled = s.UiSounds;
+                XStream.Core.Audio.UiSounds.Volume = Math.Clamp(s.UiSoundVolume / 100, 0, 1);
+            }
+            XStream.Core.Audio.UiSounds.Log = StreamLauncher.Trace;
+            ApplySounds(settings.Current);
+            settings.Changed += ApplySounds;
+            bool panelWas = false;
+            void PanelSound()
+            {
+                bool open = vm.Couch.HasOverlay || vm.QuickMenu.IsOpen || vm.Store.Modal;
+                if (open && !panelWas && _pad.Connected > 0) XStream.Core.Audio.UiSounds.Play(XStream.Core.Audio.UiSound.Open);
+                panelWas = open;
+            }
+            vm.Couch.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CouchViewModel.HasOverlay)) PanelSound(); };
+            vm.QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuickMenuViewModel.IsOpen)) PanelSound(); };
+            vm.Store.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StoreViewModel.Modal)) PanelSound(); };
+            _pad.View += () => { if (vm.Couch.ShowCouch && !vm.Couch.HasOverlay && !(vm.Couch.IsStoreTab && vm.Store.Modal)) XStream.Core.Audio.UiSounds.Play(XStream.Core.Audio.UiSound.Tab); };
             _pad.ConnectedChanged += () => { vm.ControllerKind = _pad.Kind; vm.Controllers = _pad.Connected; };
             _pad.SwitchPage += vm.SwitchPage;
             _pad.Start += () =>

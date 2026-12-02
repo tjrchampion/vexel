@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using XStream.Core.Audio;
 using XStream.Core.Input;
 using XStream.Core.Xbox;
 
@@ -179,6 +180,7 @@ public sealed class GamepadNavigator : IDisposable
         if (Background?.Invoke() == true) { _repeatButton = 0; return; }
 
         const GamepadButtons dirs = GamepadButtons.DPadUp | GamepadButtons.DPadDown | GamepadButtons.DPadLeft | GamepadButtons.DPadRight;
+        bool repeat = false;
         // Held direction repeats: first after 400 ms, then every 110 ms.
         if ((pressed & dirs) != 0)
         {
@@ -188,12 +190,18 @@ public sealed class GamepadNavigator : IDisposable
         else if (_repeatButton != 0 && (now & _repeatButton) != 0 && DateTime.UtcNow >= _repeatAt)
         {
             pressed |= _repeatButton;
+            repeat = true;
             _repeatAt = DateTime.UtcNow.AddMilliseconds(110);
         }
         else if ((now & _repeatButton) == 0) _repeatButton = 0;
 
+        _repeating = repeat;
         if (pressed != 0) Press(pressed);
+        _repeating = false;
     }
+
+    /// <summary>This press is a held direction repeating (holding against the edge taps once, not on and on).</summary>
+    private bool _repeating;
 
     /// <summary>Sees each press first; true when it used it (the floating mini player has the focus: see App).</summary>
     public Func<GamepadButtons, bool>? Intercept { get; set; }
@@ -209,11 +217,11 @@ public sealed class GamepadNavigator : IDisposable
         if (pressed.HasFlag(GamepadButtons.DPadLeft)) Move(-1, 0);
         if (pressed.HasFlag(GamepadButtons.DPadRight)) Move(+1, 0);
         if (pressed.HasFlag(GamepadButtons.A)) Activate();
-        if (pressed.HasFlag(GamepadButtons.B)) { Back?.Invoke(); FocusDefaultSoon(); }
+        if (pressed.HasFlag(GamepadButtons.B)) { UiSounds.Play(UiSound.Back); Back?.Invoke(); FocusDefaultSoon(); }
         if (pressed.HasFlag(GamepadButtons.Y)) Refresh?.Invoke();
         if (pressed.HasFlag(GamepadButtons.X)) Options?.Invoke(Focused?.DataContext);
-        if (pressed.HasFlag(GamepadButtons.LeftShoulder)) { SwitchPage?.Invoke(-1); FocusDefaultSoon(); }
-        if (pressed.HasFlag(GamepadButtons.RightShoulder)) { SwitchPage?.Invoke(+1); FocusDefaultSoon(); }
+        if (pressed.HasFlag(GamepadButtons.LeftShoulder)) { UiSounds.Play(UiSound.Tab); SwitchPage?.Invoke(-1); FocusDefaultSoon(); }
+        if (pressed.HasFlag(GamepadButtons.RightShoulder)) { UiSounds.Play(UiSound.Tab); SwitchPage?.Invoke(+1); FocusDefaultSoon(); }
         if (pressed.HasFlag(GamepadButtons.Menu)) Start?.Invoke();
         if (pressed.HasFlag(GamepadButtons.View)) View?.Invoke();
     }
@@ -233,12 +241,16 @@ public sealed class GamepadNavigator : IDisposable
         if (dx != 0 && focused is Slider slider)
         {
             double step = slider.SmallChange > 0 ? slider.SmallChange : (slider.Maximum - slider.Minimum) / 20;
+            double was = slider.Value;
             slider.Value = Math.Clamp(slider.Value + dx * step, slider.Minimum, slider.Maximum);
+            MoveSound(slider.Value != was);
             return;
         }
         if (dx != 0 && focused is ComboBox combo && combo.ItemCount > 0)
         {
+            int was = combo.SelectedIndex;
             combo.SelectedIndex = Math.Clamp(combo.SelectedIndex + dx, 0, combo.ItemCount - 1);
+            MoveSound(combo.SelectedIndex != was);
             return;
         }
 
@@ -257,11 +269,18 @@ public sealed class GamepadNavigator : IDisposable
         var best = Best(all.Where(c => InSidebar(c) == inSidebar));
         if (best is null && dx != 0)
         {
-            if (inSidebar && dx > 0) { FocusDefault(); return; }
+            if (inSidebar && dx > 0) { FocusDefault(); MoveSound(true); return; }
             best = Best(all.Where(c => InSidebar(c) != inSidebar));
         }
-        if (best is not null) FocusOn(best);
-        else EdgeReached?.Invoke(dx, dy);
+        if (best is not null) { FocusOn(best); MoveSound(true); }
+        else MoveSound(EdgeReached?.Invoke(dx, dy) == true);
+    }
+
+    /// <summary>Something moved, or there was nothing further that way.</summary>
+    private void MoveSound(bool moved)
+    {
+        if (moved) UiSounds.Play(UiSound.Move);
+        else if (!_repeating) UiSounds.Play(UiSound.Edge);
     }
 
     /// <summary>
@@ -342,6 +361,7 @@ public sealed class GamepadNavigator : IDisposable
 
     private void Activate()
     {
+        if (Focused is RadioButton or ToggleButton or ComboBox or ListBoxItem or Button { IsEffectivelyEnabled: true }) UiSounds.Play(UiSound.Select);
         switch (Focused)
         {
             case RadioButton r: r.IsChecked = true; break;
