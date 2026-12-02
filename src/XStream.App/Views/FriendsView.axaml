@@ -8,7 +8,6 @@
   <UserControl.Resources>
     <StreamGeometry x:Key="Icon.Trophy">M20.2,2H19.5H18C17.1,2 16,3 16,4H8C8,3 6.9,2 6,2H4.5H3.8H2V11C2,12 3,13 4,13H6.2C6.6,15 7.9,16.7 11,17V19.1C8.8,19.3 8,20.4 8,21.7V22H16V21.7C16,20.4 15.2,19.3 13,19.1V17C16.1,16.7 17.4,15 17.8,13H20C21,13 22,12 22,11V2H20.2M4,11V4H6V6V11C5.1,11 4.3,11 4,11M20,11C19.7,11 18.9,11 18,11V6V4H20V11Z</StreamGeometry>
     <StreamGeometry x:Key="Icon.Lock">M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z</StreamGeometry>
-    <StreamGeometry x:Key="Icon.Message">M20,2H4A2,2 0 0,0 2,4V22L6,18H20A2,2 0 0,0 22,16V4A2,2 0 0,0 20,2M6,9H18V11H6M14,14H6V12H14M18,8H6V6H18</StreamGeometry>
     <StreamGeometry x:Key="Icon.Star">M12,17.27L18.18,21L16.54,13.64L22,8.94L14.81,8.27L12,2L9.19,8.27L2,8.94L7.45,13.64L5.82,21L12,17.27Z</StreamGeometry>
   </UserControl.Resources>
 
@@ -230,6 +229,13 @@
           <TextBlock Classes="muted" TextWrapping="Wrap" Text="This copy of Vexel has no party server set: add one in Settings › System." IsVisible="{Binding !Available}" />
         </StackPanel>
         <StackPanel Spacing="26" IsVisible="{Binding IsOn}">
+          <StackPanel Orientation="Horizontal" Spacing="16">
+            <Button Classes="primary" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Couch.TogglePartyCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource Icon.Mic}" Width="16" Height="16" /><TextBlock Text="Party" /></StackPanel>
+            </Button>
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="Talk with up to seven friends, no stream needed." IsVisible="{Binding NotInParty}" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding PartyState}" IsVisible="{Binding InParty}" />
+          </StackPanel>
           <ItemsControl ItemsSource="{Binding Invites}" IsVisible="{Binding HasInvites}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
@@ -254,7 +260,8 @@
                   </Panel>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" /><TextBlock Classes="muted" FontSize="13" Text="{Binding Status}" /></StackPanel>
                   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button Classes="primary" Content="Invite" IsVisible="{Binding Online}" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).InviteCommand}" CommandParameter="{Binding}" />
+                    <Button Classes="primary" Content="Invite to party" IsVisible="{Binding Online}" IsEnabled="{Binding CanParty}" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).InviteToPartyCommand}" CommandParameter="{Binding}" />
+                    <Panel IsVisible="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).CanInvite}"><Button Classes="ghost" Content="Invite to stream" IsVisible="{Binding Online}" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).InviteCommand}" CommandParameter="{Binding}" /></Panel>
                     <Button Classes="ghost" Content="Remove" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}" />
                     <Button Classes="ghost" Content="Block" Command="{Binding #PartyPanel.((vm:PartyViewModel)DataContext).BlockCommand}" CommandParameter="{Binding}" />
                   </StackPanel>

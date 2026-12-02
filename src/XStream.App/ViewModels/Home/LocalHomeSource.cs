@@ -42,6 +42,8 @@ public sealed class LocalHomeSource : IRemovableHomeSource
     public GameSourceKind Kind => GameSourceKind.Local;
     public IReadOnlyList<HomeGame> Games { get; private set; } = [];
     public event Action? Changed;
+    /// <summary>Games that weren't there at the last look.</summary>
+    public event Action<IReadOnlyList<InstalledGame>>? NewGames;
 
     /// <summary>"This Mac", "This Deck", "This PC".</summary>
     public static string DeviceName =>
@@ -56,7 +58,8 @@ public sealed class LocalHomeSource : IRemovableHomeSource
             try
             {
                 var found = InstalledGames.Scan(log: StreamLauncher.Trace);
-                int added = found.Count(g => _found.All(f => f.Id != g.Id));
+                var fresh = _signature.Length > 0 ? found.Where(g => _found.All(f => f.Id != g.Id)).ToList() : [];
+                int added = fresh.Count;
                 if (_signature.Length > 0 && added > 0) StreamLauncher.Trace($"Local games: {added} newly installed");
                 var sig = string.Join('\n', found.Select(g => $"{g.Id}|{g.Title}|{g.ArtPath}|{g.HeroPath}|{g.LastPlayed?.ToUnixTimeSeconds()}|{g.Playtime?.TotalMinutes}"));
                 Dispatcher.UIThread.Post(() =>
@@ -65,6 +68,7 @@ public sealed class LocalHomeSource : IRemovableHomeSource
                     _signature = sig;
                     _found = found;
                     Publish();
+                    if (fresh.Count > 0) NewGames?.Invoke(fresh);
                 });
             }
             catch (Exception e) { StreamLauncher.Trace("Local games: scan failed: " + e.Message); }

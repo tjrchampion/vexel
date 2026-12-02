@@ -177,6 +177,20 @@
 
             <!-- ================= Quick ================= -->
             <StackPanel Spacing="14" IsVisible="{Binding IsQuickTab}">
+              <!-- Voice party invites, to answer over a game -->
+              <ItemsControl Name="QuickInvites" DataContext="{Binding Party}" x:DataType="vm:PartyViewModel" ItemsSource="{Binding Invites}" IsVisible="{Binding HasInvites, FallbackValue=False}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PartyInvite">
+                    <Border Classes="group" IsVisible="{Binding Voice}" Margin="0,0,0,8">
+                      <Grid ColumnDefinitions="*,Auto,Auto">
+                        <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /><TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Muted}" /></StackPanel>
+                        <Button Grid.Column="1" Classes="primary" Content="Join" Command="{Binding #QuickInvites.((vm:PartyViewModel)DataContext).AcceptCommand}" CommandParameter="{Binding}" />
+                        <Button Grid.Column="2" Classes="ghost" Content="Decline" Margin="8,0,0,0" Command="{Binding #QuickInvites.((vm:PartyViewModel)DataContext).DeclineCommand}" CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
               <Border Classes="group" IsVisible="{Binding HasBrightness}">
                 <StackPanel Spacing="4">
                   <Grid ColumnDefinitions="Auto,*,44">
@@ -226,6 +240,10 @@
                               AutomationProperties.Name="CPU boost">
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Chip}" Width="18" Height="18" HorizontalAlignment="Left" />
                     <TextBlock Classes="tilename" Text="CPU boost" /><TextBlock Classes="tilestate" Text="{Binding CpuBoost, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel>
+                </ToggleButton>
+                <ToggleButton Classes="tile" IsChecked="{Binding Party.VoiceMuted}" IsVisible="{Binding Party.InParty, FallbackValue=False}" AutomationProperties.Name="Mute party microphone">
+                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.MicOff}" Width="18" Height="18" HorizontalAlignment="Left" />
+                    <TextBlock Classes="tilename" Text="Mute party" /><TextBlock Classes="tilestate" Text="{Binding Party.VoiceMuted, Converter={x:Static vm:QuickMenuViewModel.OnOff}, FallbackValue=Off}" /></StackPanel>
                 </ToggleButton>
                 <ToggleButton Classes="tile" IsChecked="{Binding MicMuted}" IsVisible="{Binding HasMic}" AutomationProperties.Name="Mute microphone">
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.MicOff}" Width="18" Height="18" HorizontalAlignment="Left" />

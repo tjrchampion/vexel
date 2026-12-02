@@ -28,6 +28,7 @@ public static class PlayerHost
         var output = Console.Out;
         var gate = new object();
         void Emit(PlayerEvent e) { lock (gate) { output.WriteLine(e.ToLine()); output.Flush(); } }
+        StreamLink.Emit = Emit;
 
         var http = new HttpClient(new SocketsHttpHandler { PooledConnectionIdleTimeout = TimeSpan.FromMinutes(15) })
         {
@@ -89,7 +90,7 @@ public static class PlayerHost
                     var cmd = line.Trim();
                     if (cmd == "stop") break;
                     if (cmd == "resume") session.ReturnToGame();
-                    else if (cmd.StartsWith("pip-focus ")) session.PipFocus(cmd.EndsWith('1')); // launcher's Settings closed
+                    else if (StreamLink.Handle(cmd)) { }
                     else if (cmd.StartsWith("pip-focus ")) session.PipFocus(cmd.EndsWith('1')); // browsing: the mini player has the focus
                     else if (TogetherCommand.TryParse(cmd) is { } tc) session.Together(tc); // the launcher's Play together page
                 }
@@ -189,6 +190,7 @@ public static class PlayerHost
         var output = Console.Out;
         var gate = new object();
         void Emit(PlayerEvent e) { lock (gate) { output.WriteLine(e.ToLine()); output.Flush(); } }
+        StreamLink.Emit = Emit;
         var parsed = TogetherInvite.TryParse(invite, out var problem);
         if (parsed is null) { Emit(new PlayerEvent { Type = "stage", Stage = PlayerStage.Failed, Message = problem }); return 1; }
         var settings = AppSettings.Load();
@@ -211,7 +213,7 @@ public static class PlayerHost
         }) { IsBackground = true, Name = "xstream-heartbeat" }.Start();
         new Thread(() =>
         {
-            try { string? line; while ((line = Console.In.ReadLine()) is not null) if (line.Trim() == "stop") break; }
+            try { string? line; while ((line = Console.In.ReadLine()) is not null) if (line.Trim() == "stop") break; else StreamLink.Handle(line); }
             catch { }
             session.Stop();
         }) { IsBackground = true, Name = "xstream-stdin" }.Start();
@@ -236,6 +238,7 @@ public static class PlayerHost
         var output = Console.Out;
         var gate = new object();
         void Emit(PlayerEvent e) { lock (gate) { output.WriteLine(e.ToLine()); output.Flush(); } }
+        StreamLink.Emit = Emit;
         var host = new XStream.Core.Pc.PcHostStore().Find(hostId);
         if (host is null || !int.TryParse(appId, out var app))
         {
@@ -272,6 +275,7 @@ public static class PlayerHost
                     var cmd = line.Trim();
                     if (cmd == "stop") break;
                     if (cmd == "resume") session.ReturnToGame();
+                    else StreamLink.Handle(cmd);
                 }
             }
             catch { }
@@ -298,6 +302,7 @@ public static class PlayerHost
         var output = Console.Out;
         var gate = new object();
         void Emit(PlayerEvent e) { lock (gate) { output.WriteLine(e.ToLine()); output.Flush(); } }
+        StreamLink.Emit = Emit;
         void Fail(string m) => Emit(new PlayerEvent { Type = "stage", Stage = PlayerStage.Failed, Message = m });
         var store = XStream.Core.PlayStation.PsStore.Load();
         if (store.Find(console) is not { } reg) { Fail("That PlayStation isn't paired with Vexel. Register it under Devices › PlayStation first."); return 1; }
@@ -345,6 +350,7 @@ public static class PlayerHost
                     if (line.Trim() == "standby") { session.Standby(); }
                     else if (line.Trim() == "resume") session.ReturnToGame(); // the launcher's Settings closed, or browsing ended
                     else if (line.Trim().StartsWith("pip-focus ")) session.PipFocus(line.Trim().EndsWith('1'));
+                    else StreamLink.Handle(line);
                 }
             }
             catch { }

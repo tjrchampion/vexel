@@ -32,6 +32,11 @@ public partial class MainWindow : Window
             else if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.Tab) { vm.SwitchPage(-1); e.Handled = true; }
         }, RoutingStrategies.Tunnel);
 
+        // F9: a voice party's microphone, as in a stream (held, with push to talk on).
+        bool f9 = false;
+        AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.F9 && !f9) { f9 = true; (DataContext as MainViewModel)?.Party.MicKey("down"); } }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => { if (e.Key == Key.F9) { f9 = false; (DataContext as MainViewModel)?.Party.MicKey("up"); } }, RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => { if (f9) { f9 = false; (DataContext as MainViewModel)?.Party.MicKey("up"); } };
         if (OwnChrome) UseOwnChrome();
     }
 
@@ -54,6 +59,38 @@ public partial class MainWindow : Window
 
     /// <summary>F11: switch the launcher between full screen and a window (saved as a setting).</summary>
     public Action? ToggleFullscreen { get; set; }
+
+    /// <summary>It should be filling the screen (it goes back to that after being minimised or restored by the system).</summary>
+    private bool _full;
+
+    /// <summary>Full screen, or a window. On Windows the frame goes first: with Vexel's own title bar still claimed, a full-screen
+    /// window can leave the taskbar or a strip of the desktop showing.</summary>
+    public void SetFullScreen(bool full)
+    {
+        _full = full;
+        if (full)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+                ExtendClientAreaToDecorationsHint = false;
+                SystemDecorations = SystemDecorations.None;
+            }
+            WindowState = WindowState.FullScreen;
+            foreach (int ms in new[] { 150, 800 })
+                Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (_full && WindowState == WindowState.FullScreen) Services.WindowFront.Cover(this); }, TimeSpan.FromMilliseconds(ms));
+            return;
+        }
+        WindowState = WindowState.Normal;
+        if (!OperatingSystem.IsWindows()) return;
+        SystemDecorations = SystemDecorations.Full;
+        ExtendClientAreaToDecorationsHint = true;
+        ApplyChrome();
+        RoundCorners();
+    }
+
+    /// <summary>Back from the taskbar as it was: full screen, or a window.</summary>
+    public void Unminimise() => SetFullScreen(_full);
 
     /// <summary>The page on screen, unless the shell draws it (Home, the Store).</summary>
     private void ShowPage() => PageContent.Content = _vm is { Couch.IsPageTab: true } vm ? vm.CurrentPage : null;
@@ -88,7 +125,11 @@ public partial class MainWindow : Window
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (OwnChrome && change.Property == WindowStateProperty) ApplyChrome();
+        if (change.Property != WindowStateProperty) return;
+        if (OwnChrome) ApplyChrome();
+        // The system restored it as a window (from the taskbar, or Win+D): full screen again.
+        if (_full && change.GetOldValue<WindowState>() == WindowState.Minimized && WindowState is WindowState.Normal or WindowState.Maximized)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_full && WindowState is WindowState.Normal or WindowState.Maximized) SetFullScreen(true); });
     }
 
     /// <summary>Lay out for the window state: the title bar goes away in full screen; maximised on Windows, the

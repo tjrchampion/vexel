@@ -77,6 +77,64 @@ static class PartyTests
             Eq("Sam", PartyClient.Clean(" Sa\nm‮ ", 24));
             Eq("abc", PartyClient.Clean("abcdef", 3));
         }),
+        ("Party: notices for a stream stay on one line", () =>
+        {
+            Eq("notice Sam\tJoin us now", XStream.Player.StreamLink.NoticeLine("Sam", "Join us\nnow"));
+            True(!XStream.Player.StreamLink.Handle("stop") && XStream.Player.StreamLink.Handle("notice A\tB"), "only notices");
+        }),
+        ("Party: a voice party of four: everyone hears everyone, one's removed for good, and it carries on when the host leaves", () =>
+        {
+            var o = new VoiceLinkOptions("Host", Stun: false, PortMapping: false, Loopback: true);
+            var all = new List<VoiceParty>();
+            void Until(Func<bool> c, string what, int s = 12) { var t = DateTime.UtcNow.AddSeconds(s); while (!c() && DateTime.UtcNow < t) Thread.Sleep(20); True(c(), what); }
+            VoiceParty New(string name) { var p = new VoiceParty(o with { Name = name }, _ => { }, audio: false); all.Add(p); return p; }
+            try
+            {
+                var host = New("Host");
+                host.Create();
+                Until(() => host.Invite is not null, "invite");
+                True(!New("X").Join("nonsense"), "not an invite");
+                string[] names = ["Ann", "Bo", "Cy"];
+                var guests = names.Select(n => { var g = New(n); g.ReplyReady += host.AcceptReply; True(g.Join(host.Invite!), "join"); return g; }).ToArray();
+                Until(() => host.Members.Count == 4 && guests.All(g => g.Members.Count == 4 && g.MySlot > 0), "all in");
+                Eq(4, guests.Append(host).Select(p => p.MySlot).Distinct().Count());
+                void Talk(VoiceParty p) { for (int i = 0; i < 5; i++) p.OnMic([0xF8, 0xFF, 0xFE], 0.5f); }
+                long[] Heard(VoiceParty[] ps) => ps.Select(p => p.VoiceReceived).ToArray();
+                Talk(guests[0]);
+                Until(() => Heard([host, guests[1], guests[2]]).All(v => v == 5), "heard by the others");
+                Eq(0L, guests[0].VoiceReceived);
+                guests[1].OnMic([0xF8, 0xFF, 0xFE], 0.001f); Thread.Sleep(150);
+                Eq(5L, host.VoiceReceived); // silence isn't sent
+                guests[1].Muted = true;
+                Until(() => host.Members.Any(m => m is { Name: "Bo", Muted: true }) && guests[2].Members.Any(m => m is { Name: "Bo", Muted: true }), "mute shows");
+                guests[1].Muted = false;
+                // Someone removed can't use the old invite again; a member's copy of the new one works.
+                var old = host.Invite!;
+                VoiceEnd? why = null; guests[2].Ended += e => why = e;
+                host.Remove(guests[2].MySlot);
+                try { Until(() => why == VoiceEnd.Removed && host.Members.Count == 3 && guests[0].Members.Count == 3 && guests[0].Invite == host.Invite && host.Invite != old, "removed"); }
+                catch { throw new Exception($"removed {why} {host.Members.Count} {guests[0].Members.Count} {guests[0].Invite == host.Invite} {host.Invite != old}"); }
+                var back = New("Cy"); back.ReplyReady += host.AcceptReply; back.Join(old); Thread.Sleep(900);
+                Eq(3, host.Members.Count); back.Dispose();
+                var dee = New("Dee"); dee.ReplyReady += guests[0].AcceptReply; dee.Join(guests[0].Invite!);
+                Until(() => host.Members.Count == 4 && dee.Members.Count == 4, "invited by a member");
+                // The host leaves: the others carry on together.
+                VoiceParty[] rest = [guests[0], guests[1], dee];
+                var leaving = host.LeaveAsync();
+                Until(() => rest.Count(p => p.IsHost) == 1 && rest.All(p => p.Members.Count == 3 && p.MySlot >= 0 && !p.Members.Any(m => m.Name == "Host")), "moved");
+                leaving.Wait(TimeSpan.FromSeconds(10));
+                var before = Heard(rest);
+                Talk(rest[2]);
+                Until(() => rest[0].VoiceReceived == before[0] + 5 && rest[1].VoiceReceived == before[1] + 5, "still talking");
+                // Full at eight.
+                var lead = rest.Single(p => p.IsHost);
+                for (int i = 0; i < 5; i++) { var p = New("P" + i); p.ReplyReady += lead.AcceptReply; p.Join(lead.Invite!); }
+                Until(() => lead.Members.Count == 8, "eight");
+                VoiceEnd? full = null; var ninth = New("Ninth"); ninth.Ended += e => full = e; ninth.Join(lead.Invite!);
+                Until(() => full == VoiceEnd.Full, "full");
+            }
+            finally { foreach (var p in all) p.Dispose(); }
+        }),
         ("Party: two friends through a real server (VEXEL_PARTY_SERVER)", () =>
         {
             if (PartyClient.ParseServer(Environment.GetEnvironmentVariable("VEXEL_PARTY_SERVER")) is not { } server) return;
@@ -100,6 +158,19 @@ static class PartyTests
                 Until(() => ca.IsOnline(b.Id) && cb.IsOnline(a.Id), "both online");
                 True(ca.SendAsync(b.Id, new("invite", "Alex", "VX1-TEST", "Halo")).Result, "sent");
                 Until(() => got is { Kind: "invite", Code: "VX1-TEST", Game: "Halo", Name: "Alex" }, "invite arrived");
+                // A voice party: the invite and the reply through the server, the voice straight between the two.
+                using (var host = new VoiceParty(new VoiceLinkOptions("A", PortMapping: false), _ => { }, audio: false))
+                using (var guest = new VoiceParty(new VoiceLinkOptions("B", PortMapping: false), _ => { }, audio: false))
+                {
+                    ca.Received += (_, m) => { if (m.Kind == "party-reply") host.AcceptReply(m.Code); };
+                    cb.Received += (_, m) => { if (m.Kind == "party") guest.Join(m.Code); };
+                    guest.ReplyReady += r => cb.SendAsync(a.Id, new("party-reply", "B", r)).Wait();
+                    host.InviteReady += c => ca.SendAsync(b.Id, new("party", "A", c, "1")).Wait();
+                    host.Create();
+                    Until(() => host.Members.Count == 2 && guest.Members.Count == 2, "in the party");
+                    guest.OnMic([0xF8, 0xFF, 0xFE], 0.5f);
+                    Until(() => host.VoiceReceived == 1, "heard");
+                }
                 fb.TryRemove(a.Id, out _); cb.FriendsChangedAsync().Wait();
                 Until(() => !ca.IsOnline(b.Id), "unfriended");
             }

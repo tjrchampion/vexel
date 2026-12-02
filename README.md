@@ -399,6 +399,8 @@ Or let Vexel do it: **Settings → Launcher → Add to Steam** adds Vexel itself
   - Only people you've both added can see you're online or message you. **Appear offline** hides you; **Delete my data** removes your key and lists.
   - Connections to the server go through Cloudflare, which sees your internet address and handles the secure connection under [its own privacy policy](https://www.cloudflare.com/privacypolicy/). It can't read your invites either.
   - Joining a friend's stream connects you directly, so you and they see each other's internet addresses.
+  - **Voice parties:** voices go directly between players' computers, encrypted with a key that's only in the invite, and never through the party server. One member (whoever started the party, or whoever it passed to) carries it: they receive everyone's voice and pass it on. That member and each person see each other's internet and home-network addresses. Someone who's been sent an invite to a friend's party may not be your friend too. Nothing is recorded. The microphone is open only while you're in a party and unmuted, and while you're in one Vexel may ask your router to open a port (UPnP or NAT-PMP), and closes it when you leave. STUN servers are used as above.
+  - Notifications are kept only while Vexel is running.
 - **No telemetry:** Vexel sends no analytics and no crash reports. Diagnostics only leave your device if you send the zip yourself.
 
 ## Building from source

@@ -332,6 +332,8 @@ public sealed partial class QuickMenuViewModel : ObservableObject
         ProfileChanged();
     }
 
+    /// <summary>The voice party: mute and invites from here too, over a game (set by the shell).</summary>
+    public PartyViewModel? Party { get; set; }
     public bool HasMic => _power.MicMuted is not null;
     [ObservableProperty] public partial bool MicMuted { get; set; }
     partial void OnMicMutedChanged(bool value)

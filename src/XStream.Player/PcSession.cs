@@ -177,6 +177,7 @@ public sealed class PcSession
                 ov.EscGoesToGame = () => km.Captured && km.Active;
                 ov.EscTapped += () => { keys.Send([(0x1B, true)]); _ = Task.Delay(60).ContinueWith(_ => keys.Send([(0x1B, false)])); };
                 km.Hint += () => ov.ShowToast("Click the picture to use your keyboard and mouse on the PC. Hold Esc for the menu", 5000);
+                ov.MicKey += down => StreamLink.Mic(down); // a voice party's mute (the PC has no microphone from us)
                 window.Input = km;
                 window.TextInput = t => { if (ov.Typing) ov.OnText(t); };
 

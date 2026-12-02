@@ -435,10 +435,11 @@ public sealed class PlayerSession
             void MicPress(bool down, bool fromButton)
             {
                 if (fromButton) micButtonHeld = down; else micKeyHeld = down;
-                if (live.PushToTalk || !down || !MicWanted()) return;
+                if (live.PushToTalk || !down || !MicWanted()) { StreamLink.Mic(down); return; }
                 micMuted = !micMuted;
                 overlay?.ShowToast(micMuted ? "Microphone muted" : "Microphone on", 1500, micMuted ? ToastKind.Warn : ToastKind.Good);
                 Log?.Invoke(micMuted ? "Microphone muted" : "Microphone unmuted");
+        StreamLink.Mic(down, micMuted);
             }
             bool MicGated() => (overlay?.MenuOpen ?? false) || (live.PushToTalk ? !(micKeyHeld || micButtonHeld) : micMuted);
             // One microphone for party chat (to the console, when that's on) and Play together voice (to friends, while

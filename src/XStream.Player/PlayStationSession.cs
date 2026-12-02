@@ -173,12 +173,13 @@ public sealed class PlayStationSession
         object micLock = new();
         void MicPress(bool down)
         {
-            if (!micAvailable) return;
-            if (live.PushToTalk) { micHeld = down; ApplyMic(); return; }
+            if (!micAvailable) { StreamLink.Mic(down); return; }
+            if (live.PushToTalk) { StreamLink.Mic(down); micHeld = down; ApplyMic(); return; }
             if (!down) return;
             micMuted = !micMuted;
             overlay?.ShowToast(micMuted ? "Microphone muted" : "Microphone on", 1500, micMuted ? ToastKind.Warn : ToastKind.Good);
             Log?.Invoke(micMuted ? "Microphone muted" : "Microphone unmuted");
+            StreamLink.Mic(down, micMuted);
             ApplyMic();
         }
         if (!o.Headless || o.Backend is not null)

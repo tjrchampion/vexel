@@ -17,15 +17,20 @@ public sealed partial class PartyFriendRow(string id) : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Status))] public partial bool Accepted { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Status))] public partial bool Invited { get; set; }
     public string Title => Name.Length > 0 ? Name : PartyIdentity.Pretty(Id)[..13] + "…";
+    /// <summary>Asked to your voice party, a moment ago.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PartyText), nameof(CanParty))] public partial bool PartyInvited { get; set; }
+    public string PartyText => PartyInvited ? "Invited" : "Invite";
+    public bool CanParty => !PartyInvited;
     public string Initial => Title[..1].ToUpperInvariant();
     public string Status => Invited ? "Invited" : Online ? "Online" : Accepted ? "Offline" : "Waiting for them to add you";
 }
 
-/// <summary>An invite to a friend's stream, or (no code) a request to be friends.</summary>
-public sealed record PartyInvite(string From, string Title, string Detail, string Code)
+/// <summary>An invite to a friend's stream or voice party, or (no code) a request to be friends.</summary>
+public sealed record PartyInvite(string From, string Title, string Detail, string Code, bool Voice = false)
 {
     public bool IsRequest => Code.Length == 0;
     public string AcceptText => IsRequest ? "Accept" : "Join";
+    public string Icon => IsRequest ? "Icon.Friends" : Voice ? "Icon.Mic" : "Icon.Together";
 }
 
 /// <summary>
@@ -105,6 +110,7 @@ public sealed partial class PartyViewModel : ObservableObject
     private void TurnOff()
     {
         _settings.Update(s => s with { PartyOn = false });
+        LeaveParty();
         Disconnect();
     }
 
@@ -166,6 +172,7 @@ public sealed partial class PartyViewModel : ObservableObject
             row.Online = _client?.IsOnline(f.Id) ?? false;
         }
         OnPropertyChanged(nameof(HasFriends));
+        OnPropertyChanged(nameof(NobodyOnline));
     }
 
     private void FriendsChanged() { Allow(); Sync(); _ = _client?.FriendsChangedAsync(); }
@@ -176,6 +183,7 @@ public sealed partial class PartyViewModel : ObservableObject
         if (on && !f.Accepted) _friends.Put(f with { Accepted = true });
         Sync();
         if (Friends.FirstOrDefault(r => r.Id == id) is { } row) row.Online = on;
+        OnPropertyChanged(nameof(NobodyOnline));
         if (on) _ = _client?.SendAsync(id, new PartyMessage("hi", MyName));
         else foreach (var i in Invites.Where(i => i.From == id && !i.IsRequest).ToList()) Drop(i);
     }
@@ -184,7 +192,6 @@ public sealed partial class PartyViewModel : ObservableObject
     {
         if (_friends.IsBlocked(id) || _friends.Get(id) is not null || Invites.Any(i => i.From == id) || Invites.Count >= 20) return;
         Add(new PartyInvite(id, "Friend request", "From the code " + PartyIdentity.Pretty(id), ""));
-        _say("Someone with your friend code wants to be friends: see Friends › Vexel.");
     }
 
     private void OnMessage(string id, PartyMessage m)
@@ -195,11 +202,11 @@ public sealed partial class PartyViewModel : ObservableObject
         switch (m.Kind)
         {
             case "invite" when XStream.Core.Together.TogetherInvite.TryParse(m.Code, out _) is not null:
-                foreach (var old in Invites.Where(i => i.From == id && !i.IsRequest).ToList()) Drop(old);
+                foreach (var old in Invites.Where(i => i.From == id && !i.IsRequest && !i.Voice).ToList()) Drop(old);
                 Add(new PartyInvite(id, $"{name} invited you", m.Game.Length > 0 ? "Playing " + m.Game : "To their stream", m.Code));
-                _say($"{name} invited you to play together: see Friends › Vexel.");
                 break;
             case "reply" when _stream.IsSharing && _invited.TryGetValue(id, out var at) && DateTime.UtcNow - at < TimeSpan.FromMinutes(15): _stream.AcceptReply(m.Code); break;
+            case var k when k.StartsWith("party", StringComparison.Ordinal): OnVoiceMessage(id, name, m); break;
             case "decline" when _invited.ContainsKey(id):
                 if (Friends.FirstOrDefault(r => r.Id == id) is { } row) row.Invited = false;
                 _say($"{name} can't join right now.");
@@ -235,6 +242,7 @@ public sealed partial class PartyViewModel : ObservableObject
     {
         if (i is null) return;
         if (i.IsRequest) { Drop(i); Befriend(i.From); return; }
+        if (i.Voice) { Drop(i); JoinVoice(i); return; }
         if (_stream.IsRunning) { Note = "End your stream first, then join."; return; }
         Drop(i);
         _joinedFrom = i.From;
@@ -246,7 +254,7 @@ public sealed partial class PartyViewModel : ObservableObject
     {
         if (i is null) return;
         Drop(i);
-        if (!i.IsRequest) _ = _client?.SendAsync(i.From, new PartyMessage("decline", MyName));
+        if (!i.IsRequest) _ = _client?.SendAsync(i.From, new PartyMessage(i.Voice ? "party-no" : "decline", MyName));
     }
 
     /// <summary>Invites a friend to your stream (sharing it first if it isn't yet).</summary>
@@ -288,7 +296,9 @@ public sealed partial class PartyViewModel : ObservableObject
         Name = "Alex";
         foreach (var (n, on) in new[] { ("Moonbeam42", true), ("QuietOtter", true), ("TeaTime", false) })
             Friends.Add(new PartyFriendRow(n.ToUpperInvariant().PadRight(24, '0')) { Name = n, Online = on, Accepted = true });
+        Add(new PartyInvite("y", "QuietOtter invited you", "Voice party · 3 people", "VX1", Voice: true));
         Add(new PartyInvite("x", "PixelPilot invited you", "Playing Skyline Rally", "VX1"));
         OnPropertyChanged(nameof(HasFriends));
+        OnPropertyChanged(nameof(NobodyOnline));
     }
 }

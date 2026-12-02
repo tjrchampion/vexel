@@ -163,10 +163,11 @@ public sealed class GuestSession
         void MicPress(bool down, bool fromButton)
         {
             if (fromButton) micButtonHeld = down; else micKeyHeld = down;
-            if (live.PushToTalk || !down || mic is null) return;
+            if (live.PushToTalk || !down || mic is null) { StreamLink.Mic(down); return; }
             micMuted = !micMuted;
             overlay?.ShowToast(micMuted ? "Microphone muted" : "Microphone on", 1500, micMuted ? ToastKind.Warn : ToastKind.Good);
             Log?.Invoke(micMuted ? "Microphone muted" : "Microphone unmuted");
+        StreamLink.Mic(down, micMuted);
         }
         void UpdateMic()
         {

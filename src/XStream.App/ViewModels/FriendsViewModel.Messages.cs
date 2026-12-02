@@ -132,7 +132,11 @@ public sealed partial class FriendsViewModel
         MessagesLoaded = true;
         UnreadMessages = panel.Unread + panel.Invites.Count;
         OnPropertyChanged(nameof(NoMessages)); OnPropertyChanged(nameof(HasInvites));
+        InboxShown?.Invoke();
     }
+
+    /// <summary>The inbox was looked at (Conversations and Invites are up to date).</summary>
+    public event Action? InboxShown;
 
     [RelayCommand]
     private async Task OpenConversation(ConversationViewModel? c)
@@ -158,6 +162,7 @@ public sealed partial class FriendsViewModel
         if (invite is null) return;
         _dismissedInvites.Add(invite.Id);
         Invites.Remove(invite);
+        InboxShown?.Invoke();
         UnreadMessages = Math.Max(0, UnreadMessages - 1);
         OnPropertyChanged(nameof(HasInvites));
     }

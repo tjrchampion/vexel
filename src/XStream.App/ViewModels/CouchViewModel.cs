@@ -63,6 +63,10 @@ public sealed partial class CouchViewModel : ObservableObject
         };
         foreach (var n in main.Nav.Take(5)) Tabs.Add(new CouchTab(n));
         SyncTabs();
+        Notifications.Chosen += CloseOverlays;
+        Notifications.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(NotificationsViewModel.HasToast)) OnPropertyChanged(nameof(ShowToast)); };
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(HasOverlay)) OnPropertyChanged(nameof(ShowToast)); };
+        Party.ShowParty += () => { CloseOverlays(); PartyOpen = true; };
         Home.Rebuilt += FillCloud;
         Home.ShowDetails = t => { CloseOverlays(); Game.Open(t); };
         Game.Close = CloseOverlays;
@@ -197,7 +201,7 @@ public sealed partial class CouchViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool MenuOpen { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay), nameof(HasOptions))] public partial string OptionsTitle { get; set; } = "";
     public bool HasOptions => OptionsTitle.Length > 0;
-    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen || BoostOpen || Game is { IsOpen: true };
+    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen || BoostOpen || NotificationsOpen || PartyOpen || Game is { IsOpen: true };
     public ObservableCollection<CouchAction> Options { get; } = [];
     public IReadOnlyList<CouchMenuGroup> MenuGroups { get; private set; } = [];
 
@@ -207,6 +211,35 @@ public sealed partial class CouchViewModel : ObservableObject
     public event Action<int>? RowJumpRequested;
 
     partial void OnAskingExitChanged(bool value) => FocusRequested?.Invoke();
+    // ---- The bell and the party, full height from the right like the menu ----
+
+    public NotificationsViewModel Notifications => _main.Notifications;
+    public PartyViewModel Party => _main.Party;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool NotificationsOpen { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool PartyOpen { get; set; }
+    partial void OnNotificationsOpenChanged(bool value) { if (!value) Notifications.Seen(); else Notifications.Toast = null; FocusRequested?.Invoke(); }
+    partial void OnPartyOpenChanged(bool value) => FocusRequested?.Invoke();
+
+    /// <summary>A notification passing by (not over the panel that lists them, or the party's).</summary>
+    public bool ShowToast => Notifications.HasToast && !NotificationsOpen && !PartyOpen && !MenuOpen;
+
+    [RelayCommand]
+    public void ToggleNotifications()
+    {
+        bool open = !NotificationsOpen;
+        CloseOverlays();
+        NotificationsOpen = open;
+    }
+
+    [RelayCommand]
+    public void ToggleParty()
+    {
+        bool open = !PartyOpen;
+        CloseOverlays();
+        if (open && Party.IsOff) { _main.Go("Friends"); Friends.Tab = "Vexel"; return; } // where it's turned on
+        PartyOpen = open;
+    }
+
     partial void OnMenuOpenChanged(bool value) => FocusRequested?.Invoke();
     partial void OnOptionsTitleChanged(string value) => FocusRequested?.Invoke();
 
@@ -234,6 +267,8 @@ public sealed partial class CouchViewModel : ObservableObject
         AskingExit = false;
         SearchOpen = false;
         MenuOpen = false;
+        NotificationsOpen = false;
+        PartyOpen = false;
         OptionsTitle = "";
         Options.Clear();
     }
@@ -267,7 +302,7 @@ public sealed partial class CouchViewModel : ObservableObject
         }
         MenuGroups =
         [
-            new("Play", [Page("Devices", "Icon.Devices"), Page("Play together", "Icon.Together"), Do("Add an app", "Icon.Grid", _main.AddApp.Open), Page("Sessions", "Icon.History")]),
+            new("Play", [Page("Devices", "Icon.Devices"), Page("Play together", "Icon.Together"), Do("Party", "Icon.Mic", ToggleParty), Do("Add an app", "Icon.Grid", _main.AddApp.Open), Page("Sessions", "Icon.History")]),
             new("Set up", [Page("Settings", "Icon.Settings"), Do("Accounts", "Icon.Account", () => _main.OpenAccountsCommand.Execute(null)), Page("Mapping", "Icon.Gamepad", "Controls")]),
             new("Vexel", vexel),
         ];

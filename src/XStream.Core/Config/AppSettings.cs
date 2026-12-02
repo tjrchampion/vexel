@@ -277,6 +277,8 @@ public sealed record AppSettings
     /// mute (F9 or the mic button) and push to talk as party chat; the console only gets it when <see cref="Microphone"/> is on.
     /// </summary>
     public bool TogetherVoice { get; init; } = true;
+    /// <summary>Invites and messages also show over a game or stream for a few seconds.</summary>
+    public bool NotifyOverGames { get; init; } = true;
     /// <summary>Play together: friends' voices, 0-100 (separate from the game's <see cref="Volume"/>).</summary>
     public int VoiceVolume { get; init; } = 80;
     /// <summary>
@@ -442,7 +444,7 @@ public sealed record AppSettings
         }
     }
 
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
 
     /// <summary>
     /// Every setting is written to the file, so a changed default never reached anyone who already had one. Settings
@@ -466,6 +468,8 @@ public sealed record AppSettings
             s = s with { Resolution = StreamResolution.Max }; // the console ignored 1080p at home and sent its top tier anyway
         if (s.SettingsVersion < 6 && s.MouseSensitivity == 1) // 0.5.1: a lower default on macOS (no change elsewhere)
             s = s with { MouseSensitivity = DefaultMouseSensitivity };
+        if (s.SettingsVersion < 7 && (Handheld.HandheldDevice.Current is not null || Native.SteamDeck.IsDeckOrGameMode)) // 0.14.0: handhelds that had a window saved from before full screen was their default
+            s = s with { LauncherFullscreen = true };
         return s with { SettingsVersion = CurrentVersion };
     }
 

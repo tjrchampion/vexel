@@ -65,7 +65,8 @@ public partial class App : Application
             // Couch mode: --couch, the setting, or started from Steam Big Picture / Game Mode (see CouchMode.Decide).
             vm.Couch.Enter(XStream.Core.Native.CouchMode.Decide(desktop.Args ?? [], false, true));
             // Full screen when the setting says so, and always in couch mode.
-            WindowState Wanted() => settings.Current.LauncherFullscreen || vm.Couch.Reason != XStream.Core.Native.CouchStart.Off ? WindowState.FullScreen : WindowState.Normal;
+            bool? chosenFull = null; // Full screen / Use a window, pressed since it started
+            bool WantFull() => chosenFull ?? (settings.Current.LauncherFullscreen || vm.Couch.Reason != XStream.Core.Native.CouchStart.Off);
 
             // Controller navigation (paused while streaming: the stream reads the pad itself).
             _pad = new GamepadNavigator(window);
@@ -249,6 +250,19 @@ public partial class App : Application
                 else vm.Power.SetStream("stream:" + console, $"Streaming from {console}");
             };
             // "Brightness & power" in the stream's menu: browse Vexel with the quick menu open.
+            // A voice party's microphone follows the mute key and button in a stream, and says so over the game.
+            launcher.MicKey += k => Dispatcher.UIThread.Post(() => vm.Party.MicKey(k));
+            vm.Party.Notices += (name, text) => { if (vm.Stream.IsRunning) launcher.Notice(name, text); else vm.Consoles.Say(text); };
+            // Notifications over what you're playing: the stream draws its own; over a game on this computer, a small window
+            // of Vexel's, always on top (as quick settings does; not on a Mac or in Steam's Game Mode).
+            ToastWindow? toast = null;
+            vm.Notifications.ShowOverGame = n =>
+            {
+                if (vm.Stream.IsRunning && !vm.Stream.IsAway && !vm.Stream.ShowStartScreen) return launcher.Notice(n.Title, n.Detail);
+                if (window.IsActive || vm.Power.Active?.Local is null || !OverlayWindow.Supported) return false;
+                (toast ??= new ToastWindow()).ShowOverGame(window, n);
+                return true;
+            };
             launcher.QuickMenuRequested += () => Dispatcher.UIThread.Post(() =>
             {
                 vm.Stream.IsBrowsing = true;
@@ -321,7 +335,7 @@ public partial class App : Application
             void ShowLauncher()
             {
                 window.Show();
-                window.WindowState = Wanted();
+                window.SetFullScreen(WantFull());
                 if (returnTo is { } p && window.WindowState == WindowState.Normal)
                 {
                     double k = 1 / ToSdl();
@@ -341,10 +355,18 @@ public partial class App : Application
             {
                 UpdatePad();
                 if (s.LauncherFullscreen != fullscreenSetting && window.WindowState != WindowState.Minimized)
-                    window.WindowState = s.LauncherFullscreen ? WindowState.FullScreen : WindowState.Normal;
+                { chosenFull = s.LauncherFullscreen; window.SetFullScreen(s.LauncherFullscreen); }
                 fullscreenSetting = s.LauncherFullscreen;
             };
-            window.ToggleFullscreen = () => settings.Update(s => s with { LauncherFullscreen = !s.LauncherFullscreen });
+            // The other of what's on screen now, whatever the setting says (they can differ: Big Picture, Game Mode).
+            window.ToggleFullscreen = () =>
+            {
+                bool full = window.WindowState != WindowState.FullScreen;
+                chosenFull = full;
+                fullscreenSetting = full;
+                window.SetFullScreen(full);
+                settings.Update(s => s with { LauncherFullscreen = full });
+            };
 
             // "More settings…" in the stream menu: show Settings over the stream; going back hands the controller back.
             vm.Stream.AwayChanged += () =>
@@ -379,12 +401,12 @@ public partial class App : Application
                 if (running && OperatingSystem.IsWindows() && settings.Current.Fullscreen && window.WindowState == WindowState.Normal)
                 {
                     tempFullscreen = true;
-                    window.WindowState = WindowState.FullScreen;
+                    window.SetFullScreen(true);
                 }
                 else if (!running && tempFullscreen)
                 {
                     tempFullscreen = false;
-                    if (Wanted() == WindowState.Normal) window.WindowState = WindowState.Normal;
+                    if (!WantFull()) window.SetFullScreen(false);
                 }
             };
             vm.Stream.RunningChanged += running =>
@@ -480,7 +502,7 @@ public partial class App : Application
                 vm.Power.LeavingVexel();
                 // Instead of the Windows desktop: quitting opens the desktop, never a black screen.
                 if (XStream.Core.Native.StartupApp.RunningAsShell(desktop.Args ?? [])) XStream.Core.Native.StartupApp.OpenDesktop();
-                launcher.Stop(); launcher.DropStandby(); _pad.Dispose(); _xbox.Dispose(); vm.AccountsService.Dispose();
+                vm.Party.LeaveNow(); launcher.Stop(); launcher.DropStandby(); _pad.Dispose(); _xbox.Dispose(); vm.AccountsService.Dispose();
             };
 
             // Another launch handed over (a shortcut, or Vexel opened again): come to the front and start its stream.
@@ -491,7 +513,7 @@ public partial class App : Application
                 var handed = LaunchArgs.Parse(args);
                 if (args.Any(a => a.Equals(XStream.Core.Native.CouchMode.Flag, StringComparison.OrdinalIgnoreCase)))
                     vm.Couch.Enter(XStream.Core.Native.CouchStart.CommandLine);
-                if (window.WindowState == WindowState.Minimized) window.WindowState = Wanted();
+                if (window.WindowState == WindowState.Minimized) window.SetFullScreen(WantFull());
                 window.Activate();
                 if (!handed.Any || !vm.IsSignedIn) return;
                 if (vm.Stream.IsRunning) { vm.Stream.ReturnToGameCommand.Execute(null); return; } // already streaming: back to it
@@ -563,6 +585,12 @@ public partial class App : Application
                             }
                             else if (demoCouch == "art" && Environment.GetEnvironmentVariable("XSTREAM_DEMO_GAME") == "1") vm.Home.ShowDetails?.Invoke(vm.Home.JumpBackIn[0]);
                             else if (demoCouch is "friends" or "party") { vm.Go("Friends"); if (demoCouch == "party") vm.Friends.Tab = "Vexel"; }
+                            else if (demoCouch is "notify" or "voice" or "toast")
+                            {
+                                if (!vm.Party.IsOn) vm.Party.Demo();
+                                if (demoCouch == "notify") { vm.Notifications.Demo(); vm.Couch.ToggleNotifications(); }
+                                if (demoCouch == "voice") { vm.Party.DemoVoice(); vm.Couch.ToggleParty(); }
+                            }
                             else if (demoCouch == "exit") vm.Back();
                             else if (demoCouch == "menu") vm.Couch.ToggleMenu();
                             else if (demoCouch == "options") vm.Couch.ShowOptions(vm.Consoles.Games.FirstOrDefault());
@@ -732,7 +760,7 @@ public partial class App : Application
                 // XSTREAM_DEMO_SIZE=1400x1200 (testing): open the window at this size, so a screenshot shows a whole page.
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SIZE")?.Split('x') is [var dw, var dh] && double.TryParse(dw, out double ww) && double.TryParse(dh, out double wh))
                 { window.Width = ww; window.Height = wh; }
-                else if (Wanted() == WindowState.FullScreen) window.WindowState = WindowState.FullScreen;
+                else if (WantFull()) window.SetFullScreen(true);
                 UpdatePad();
                 _pad.FocusDefaultSoon();
                 if (vm.IsSignedIn) PrepareSoon(800);

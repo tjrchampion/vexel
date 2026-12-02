@@ -434,6 +434,7 @@ public sealed partial class StoreViewModel : ObservableObject
         var user = UserFilter;
         var rows = StoreCatalog.Categories.Where(c => c.Featured).Select(c => new StoreRowViewModel(c, c.Label(_currency))).ToList();
         foreach (var r in rows) Rows.Add(r);
+        string? problem = null;
         await Task.WhenAll(rows.Select(async row =>
         {
             try
@@ -446,13 +447,13 @@ public sealed partial class StoreViewModel : ObservableObject
                 Fill(row.Games, games);
                 row.Empty = row.Games.Count == 0;
             }
-            catch (MarketException) { row.Empty = true; }
+            catch (MarketException e) { row.Empty = true; problem = e.Message; }
             finally { row.Loading = false; }
         }));
         if (ct.IsCancellationRequested) return;
         // Rows with nothing in them (a strict filter) step aside.
         foreach (var r in Rows.Where(r => r.Empty).ToList()) Rows.Remove(r);
-        if (Rows.Count == 0) Error = HasFilters ? "Nothing matches these filters." : "Couldn't load the store right now.";
+        if (Rows.Count == 0) Error = problem ?? (HasFilters ? "Nothing matches these filters." : "Couldn't load the store right now.");
     }
 
     private async Task SearchAsync(Itad itad, CancellationToken ct)

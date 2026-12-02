@@ -85,6 +85,18 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.14.0" date="2026-12-02">
+      <description>
+        <p>Voice parties, notifications, and the Store fixed:</p>
+        <ul>
+          <li>Voice parties: talk with up to seven Vexel friends, with or without a stream or game. Invites arrive straight away.</li>
+          <li>A notifications bell for invites, friend requests, Xbox messages, new games and updates, also shown over streams and (on Windows and desktop Linux) games.</li>
+          <li>The Store loads prices again.</li>
+          <li>Handhelds open full screen, and the full screen button does what it says.</li>
+          <li>A smaller top bar that fits on handheld screens.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.13.0" date="2026-12-02">
       <description>
         <p>A new Vexel: one simple layout for everything, and friends:</p>

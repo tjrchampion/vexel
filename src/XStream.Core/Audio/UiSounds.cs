@@ -5,7 +5,7 @@ using XStream.Core.Native;
 namespace XStream.Core.Audio;
 
 /// <summary>The launcher's own sounds: moving, choosing, going back, changing tab, a panel opening, and nothing further that way.</summary>
-public enum UiSound { Move, Select, Back, Tab, Open, Edge }
+public enum UiSound { Move, Select, Back, Tab, Open, Edge, Notify }
 
 /// <summary>
 /// Vexel's navigation sounds, made here rather than shipped as files and in the same key as <see cref="BootSound"/>
@@ -47,6 +47,7 @@ public static class UiSounds
         UiSound.Back => Notes(0.22, (0, 739.99, 0.16, 0.045), (0.04, 440.00, 0.18, 0.06)),    // F♯ down to A
         UiSound.Tab => Notes(0.16, (0, 880.00, 0.13, 0.03), (0.02, 1108.73, 0.11, 0.035)),
         UiSound.Open => Notes(0.34, (0, 440.00, 0.12, 0.07), (0.045, 587.33, 0.12, 0.08), (0.09, 739.99, 0.12, 0.09)),
+        UiSound.Notify => Notes(0.34, (0, 880.00, 0.16, 0.06), (0.08, 1174.66, 0.16, 0.06)),           // A up to D: someone wants you
         _ => Notes(0.09, (0, 146.83, 0.24, 0.022)),                                           // a low, dull tap
     };
 

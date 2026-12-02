@@ -92,6 +92,8 @@ public sealed class Itad(string key, string cacheDir, HttpClient? http = null)
 {
     private const string Api = "https://api.isthereanydeal.com";
     public static readonly TimeSpan Fresh = TimeSpan.FromMinutes(30);
+    /// <summary>Busy or offline: the last answer will do, if it's no older than this.</summary>
+    private static readonly TimeSpan Stale = TimeSpan.FromHours(12);
     private static readonly TimeSpan ShopsFresh = TimeSpan.FromDays(1);
     private readonly HttpClient _http = http ?? DefaultClient;
     private static readonly HttpClient DefaultClient = new() { Timeout = TimeSpan.FromSeconds(20) };
@@ -116,8 +118,10 @@ public sealed class Itad(string key, string cacheDir, HttpClient? http = null)
         string json = JsonSerializer.Serialize(body);
         string cacheKey = "/deals/v2|" + json;
         if (Cached<ItadDealsPage>(cacheKey, Fresh) is { } hit) return hit;
-        using var req = new HttpRequestMessage(HttpMethod.Post, Api + "/deals/v2") { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
-        var result = await SendAsync<ItadDealsPage>(req, ct);
+        using var req = new HttpRequestMessage(HttpMethod.Post, Api + "/deals/v2") { Content = JsonBody(json) };
+        ItadDealsPage result;
+        try { result = await SendAsync<ItadDealsPage>(req, ct); }
+        catch (MarketException) when (Cached<ItadDealsPage>(cacheKey, Stale) is { } old) { return old; }
         Save(cacheKey, result);
         return result;
     }
@@ -134,17 +138,27 @@ public sealed class Itad(string key, string cacheDir, HttpClient? http = null)
         string path = $"/games/prices/v3?country={country}&vouchers=true&shops={string.Join(',', shops)}";
         string cacheKey = path + "|" + string.Join(',', ids);
         if (Cached<IReadOnlyList<ItadPrices>>(cacheKey, Fresh) is { } hit) return hit;
-        using var req = new HttpRequestMessage(HttpMethod.Post, Api + path) { Content = JsonContent.Create(ids) };
+        using var req = new HttpRequestMessage(HttpMethod.Post, Api + path) { Content = JsonBody(JsonSerializer.Serialize(ids)) };
         var result = await SendAsync<IReadOnlyList<ItadPrices>>(req, ct);
         Save(cacheKey, result);
         return result;
+    }
+
+    /// <summary>Plain "application/json": with .NET's usual "; charset=utf-8" the deals list ignores the whole body (and answers 400).</summary>
+    private static ByteArrayContent JsonBody(string json)
+    {
+        var c = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(json));
+        c.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        return c;
     }
 
     private async Task<T> GetAsync<T>(string path, TimeSpan fresh, CancellationToken ct, bool keyed = true)
     {
         if (Cached<T>(path, fresh) is { } hit) return hit;
         using var req = new HttpRequestMessage(HttpMethod.Get, Api + path);
-        var result = await SendAsync<T>(req, ct, keyed);
+        T result;
+        try { result = await SendAsync<T>(req, ct, keyed); }
+        catch (MarketException) when (Cached<T>(path, Stale) is { } old) { return old; }
         Save(path, result);
         return result;
     }
@@ -227,10 +241,10 @@ public sealed record DealsFilter(
     {
         var f = new Dictionary<string, object> { ["type"] = new[] { 1 } };
         if (PriceMax is { } p) f["price"] = new Dictionary<string, object?> { ["min"] = null, ["max"] = p };
-        if (CutMin is { } c) f["cut"] = new Dictionary<string, object?> { ["min"] = c, ["max"] = null };
+        if (CutMin is { } c) f["cut"] = new Dictionary<string, object?> { ["min"] = c, ["max"] = 100 };
         if (HistoricalLow) f["flag"] = "H";
         if (Tags is { Count: > 0 } t) f["tags"] = t;
-        if (SteamPercMin is { } sp) f["steamPerc"] = new Dictionary<string, object?> { ["min"] = sp, ["max"] = null };
+        if (SteamPercMin is { } sp) f["steamPerc"] = new Dictionary<string, object?> { ["min"] = sp, ["max"] = 100 };
         if (SteamCountMin is { } sc) f["steamCount"] = new Dictionary<string, object?> { ["min"] = sc, ["max"] = null };
         if (ReleaseDays is { } rd) f["releaseDays"] = rd;
         if (ExpiryHours is { } eh) f["expiry"] = eh;

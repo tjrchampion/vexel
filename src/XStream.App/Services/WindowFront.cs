@@ -14,7 +14,7 @@ public static class WindowFront
     /// <summary>Brings Vexel's window to the front from behind another app.</summary>
     public static void Bring(Window window)
     {
-        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (window.WindowState == WindowState.Minimized) { if (window is Views.MainWindow main) main.Unminimise(); else window.WindowState = WindowState.Normal; }
         window.Show();
         if (OperatingSystem.IsWindows() && window.TryGetPlatformHandle()?.Handle is { } hwnd && hwnd != IntPtr.Zero)
         {
@@ -90,6 +90,24 @@ public static class WindowFront
             ShowWindow(hwnd, 8); // SW_SHOWNA
     }
 
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+
+    /// <summary>Windows: a full-screen window that doesn't reach every edge of its screen is stretched to it (over the taskbar).</summary>
+    public static void Cover(Window window)
+    {
+        if (!OperatingSystem.IsWindows() || window.TryGetPlatformHandle()?.Handle is not { } hwnd || hwnd == IntPtr.Zero) return;
+        var mi = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfoW(MonitorFromWindow(hwnd, 2), ref mi) || !GetWindowRect(hwnd, out var r)) return;
+        var m = mi.Monitor;
+        if (r.L == m.L && r.T == m.T && r.R == m.R && r.B == m.B) return;
+        StreamLauncher.Trace($"Full screen: the window was {r.L},{r.T} to {r.R},{r.B} on a screen {m.L},{m.T} to {m.R},{m.B}; stretched to it");
+        SetWindowPos(hwnd, IntPtr.Zero, m.L, m.T, m.R - m.L, m.B - m.T, 0x4 | 0x10 | 0x20); // same order, not activated, frame changed
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);

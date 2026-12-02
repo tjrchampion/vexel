@@ -12,9 +12,9 @@ public sealed class VoiceMixer : IDisposable
     /// <summary>Highest per-person volume (2 = twice as loud, for someone with a quiet microphone).</summary>
     public const float MaxGain = 2f;
 
-    private readonly VoiceJitterBuffer?[] _buffers = new VoiceJitterBuffer?[MaxSpeakers];
-    private readonly float[] _gain = [1, 1, 1, 1];
-    private readonly bool[] _muted = new bool[MaxSpeakers];
+    private readonly VoiceJitterBuffer?[] _buffers;
+    private readonly float[] _gain;
+    private readonly bool[] _muted;
     private readonly short[] _pcm = new short[FrameSamples];
     private readonly object _lock = new();
     private bool _disposed;
@@ -24,7 +24,16 @@ public sealed class VoiceMixer : IDisposable
     public float Volume { get => _volume; set => _volume = Math.Clamp(value, 0, 1); }
     public long FramesMixed { get; private set; }
 
-    private static bool Valid(int speaker) => speaker is >= 0 and < MaxSpeakers;
+    /// <param name="speakers">How many people there can be (Play together: four; a voice party: eight).</param>
+    public VoiceMixer(int speakers = MaxSpeakers)
+    {
+        _buffers = new VoiceJitterBuffer?[speakers];
+        _gain = new float[speakers];
+        Array.Fill(_gain, 1);
+        _muted = new bool[speakers];
+    }
+
+    private bool Valid(int speaker) => speaker >= 0 && speaker < _buffers.Length;
 
     /// <summary>A voice packet from <paramref name="speaker"/>. Any thread.</summary>
     public void Push(int speaker, ushort seq, byte[] opus, double nowMs)
@@ -51,7 +60,7 @@ public sealed class VoiceMixer : IDisposable
         lock (_lock)
         {
             if (_disposed) return false;
-            for (int s = 0; s < MaxSpeakers; s++)
+            for (int s = 0; s < _buffers.Length; s++)
             {
                 if (_buffers[s] is not { } b || !b.Pull(_pcm, nowMs)) continue;
                 any = true;
@@ -119,7 +128,7 @@ public sealed class VoiceMixer : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
-            for (int s = 0; s < MaxSpeakers; s++) { _buffers[s]?.Dispose(); _buffers[s] = null; }
+            for (int s = 0; s < _buffers.Length; s++) { _buffers[s]?.Dispose(); _buffers[s] = null; }
         }
     }
 }

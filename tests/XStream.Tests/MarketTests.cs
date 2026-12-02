@@ -27,6 +27,7 @@ static class MarketTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Requests++;
+            if (request.Content is { } c && c.Headers.ContentType?.ToString() != "application/json") throw new Exception("the deals list only reads plain application/json");
             LastKey = request.Headers.TryGetValues("ITAD-API-Key", out var v) ? v.Single() : null;
             var (code, body) = answer(request);
             return Task.FromResult(new HttpResponseMessage(code) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
@@ -151,6 +152,8 @@ static class MarketTests
             Eq("RPG,Co-op", string.Join(',', f.Tags!));
             var json = System.Text.Json.JsonSerializer.Serialize(new DealsFilter(PriceMax: 0, HistoricalLow: true, ExpiryHours: 48, Platforms: [2]).ToJson());
             Eq("""{"type":[1],"price":{"min":null,"max":0},"flag":"H","expiry":48,"platform":[2]}""", json);
+            // Open-ended ratings ("max": null) come back empty from the real service, so both ends are always sent.
+            Eq("""{"type":[1],"cut":{"min":20,"max":100},"steamPerc":{"min":70,"max":100}}""", System.Text.Json.JsonSerializer.Serialize(new DealsFilter(CutMin: 20, SteamPercMin: 70).ToJson()));
             // Every category has a unique key, and Featured comes first.
             Eq(StoreCatalog.FeaturedKey, StoreCatalog.Categories[0].Key);
             Eq(StoreCatalog.Categories.Count, StoreCatalog.Categories.Select(c => c.Key).Distinct().Count());

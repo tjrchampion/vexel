@@ -173,6 +173,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     public StreamOverlay(string consoleName, AppSettings settings, bool fullscreen, bool consoleControl = false, bool clips = false,
         TogetherMode together = TogetherMode.None, bool achievements = false)
     {
+        StreamLink.Use(this);
         _together = together;
         (Tabs, Bottom) = BuildMenu(consoleControl, clips, settings.KeyboardMouse != XStream.Core.Input.KeyboardMouseMode.Off, together, achievements);
         _canType = consoleControl;

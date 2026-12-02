@@ -162,6 +162,8 @@ public sealed partial class MainViewModel : ObservableObject
         Stream.RunningChanged += running => { if (!running) Sessions.Refresh(); };
         IsSignedIn = xbox.SignedIn;
         _preview.Update(); // signed out from the start: IsSignedIn never changes, so look once now
+        Notifications = new NotificationsViewModel(this);
+        QuickMenu.Party = Party;
         Couch = new CouchViewModel(this);
     }
 
@@ -233,6 +235,7 @@ public sealed partial class MainViewModel : ObservableObject
     public PcServices Pc { get; }
     public PlayStationViewModel PlayStation { get; }
     public PartyViewModel Party { get; }
+    public NotificationsViewModel Notifications { get; }
     public SessionsViewModel Sessions { get; }
     public ClipsViewModel Clips { get; } = new();
     public SettingsViewModel SettingsPage { get; }
@@ -412,6 +415,7 @@ public sealed partial class MainViewModel : ObservableObject
         _art.Forget();
         CloudLibrary.Forget();
         Friends.Forget();
+        Notifications.ForgetXbox();
         Consoles.Consoles.Clear();
         Consoles.Loaded = false;
     }
