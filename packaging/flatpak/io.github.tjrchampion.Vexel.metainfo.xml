@@ -85,6 +85,17 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.10.0" date="2026-12-02">
+      <description>
+        <p>A store, more of your games, and a fuller quick settings panel:</p>
+        <ul>
+          <li>Store: PC game prices across Steam, the Microsoft Store, Epic, GOG, Humble, Fanatical and more, cheapest first, with prices from IsThereAnyDeal. Buy at the store, then install from Vexel.</li>
+          <li>Installed games from the Xbox app, Ubisoft Connect, the EA app, Battle.net and Amazon Games on Windows, found again whenever you come back to Vexel.</li>
+          <li>Quick settings: the battery and the time, sleep, restart, shut down, lock, sign out, and shortcuts to Wi-Fi, Bluetooth and system settings.</li>
+          <li>A short press of the Xbox or Armoury Crate button opens quick settings; holding it still brings up the app switcher.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-12-01">
       <description>
         <p>Themes, a better quick settings panel, and more handheld controls:</p>

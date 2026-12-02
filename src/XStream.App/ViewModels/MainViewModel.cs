@@ -105,11 +105,14 @@ public sealed partial class MainViewModel : ObservableObject
         PlayStation.Home.SetupRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
         Home.DevicesRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
         Home.CloudRequested += () => SelectedNav = Nav.First(n => n.Page == Cloud);
+        Store = new StoreViewModel(settings, () => LocalHome.Found);
+        SettingsPage.StoreKeyChanged += () => Store.KeyChanged();
         Nav =
         [
             new("Home", "Icon.Home", Home),
             new("Devices", "Icon.Devices", Consoles),
             new("Cloud", "Icon.Cloud", Cloud),
+            new("Store", "Icon.Tag", Store),
             new("Friends", "Icon.Friends", Friends),
             new("Play together", "Icon.Together", Together),
             new("Mapping", "Icon.Gamepad", Mapping),
@@ -216,6 +219,7 @@ public sealed partial class MainViewModel : ObservableObject
     public SessionsViewModel Sessions { get; }
     public ClipsViewModel Clips { get; } = new();
     public SettingsViewModel SettingsPage { get; }
+    public StoreViewModel Store { get; }
     public ObservableCollection<NavItem> Nav { get; }
 
     /// <summary>
@@ -274,6 +278,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (value is null) return; // the Accounts page: CurrentPage is set by OpenAccounts
         CurrentPage = value?.Page;
         if (value?.Page == Sessions) Sessions.Refresh();
+        if (value?.Page == Store) Store.Opened();
         if (value?.Page == Mapping) Mapping.RefreshGames();
         if (value?.Page == Consoles && !Consoles.Loaded && IsSignedIn) _ = Consoles.RefreshAsync();
         // The cloud library: shown from the cache straight away, refreshed when the page is opened.
@@ -364,6 +369,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (Stream.HasResult && !Stream.IsRunning) { Stream.DismissCommand.Execute(null); return; }
         if (CurrentPage == Friends && Friends.Back()) return;
         if (CurrentPage == Clips && Clips.Back()) return;
+        if (CurrentPage == Store && Store.Back()) return;
         if (SelectedNav != Nav[0]) SelectedNav = Nav[0];
     }
 

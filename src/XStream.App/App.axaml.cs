@@ -189,6 +189,23 @@ public partial class App : Application
                 if (!WindowFront.Game(game.Local.ProcessId, game.Local.Program)) window.WindowState = WindowState.Minimized;
             };
             vm.QuickMenu.StepAside = () => window.WindowState = WindowState.Minimized;
+            // Back in Vexel (perhaps from installing something in a store): look for newly installed games.
+            long lastScan = Environment.TickCount64;
+            window.Activated += (_, _) =>
+            {
+                if (Environment.TickCount64 - lastScan < 15_000) return;
+                lastScan = Environment.TickCount64;
+                vm.LocalHome.Refresh();
+            };
+            // A held Xbox or Armoury Crate button is the system's app switcher: Vexel stays out of its way (and if the
+            // press had just opened quick settings, it's closed again).
+            _pad.LongPress += () =>
+            {
+                XStream.Core.Handheld.HandheldButtons.StopSendingAway();
+                if (vm.QuickMenu.IsOpen && Environment.TickCount64 - vm.QuickMenu.OpenedAt < 2000) vm.QuickMenu.Close();
+            };
+            vm.QuickMenu.BeforePowerOff = () => { vm.Couch.EndBoostNow(); vm.Power.LeavingVexel(); if (vm.Stream.IsRunning) launcher.Stop(); };
+            vm.QuickMenu.QuitVexel = () => vm.ExitCommand.Execute(null);
             vm.QuickMenu.SwitchTo = r =>
             {
                 if (WindowFront.Game(r.ProcessId, r.Program)) return;

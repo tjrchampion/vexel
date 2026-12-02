@@ -471,6 +471,115 @@ public sealed partial class QuickMenuViewModel : ObservableObject
         else StepAside?.Invoke();
     }
 
+    [RelayCommand]
+    private async Task OpenSettings(string? which)
+    {
+        var kind = which switch
+        {
+            "bluetooth" => XStream.Core.Handheld.Shortcuts.Kind.Bluetooth,
+            "system" => XStream.Core.Handheld.Shortcuts.Kind.SystemSettings,
+            _ => XStream.Core.Handheld.Shortcuts.Kind.Wifi,
+        };
+        IsOpen = false;
+        var err = await Task.Run(() => XStream.Core.Handheld.Shortcuts.Settings(kind));
+        if (err is not null) { Message = err; StreamLauncher.Trace("Quick menu: " + err); }
+    }
+    public string SystemSettingsName => XStream.Core.Handheld.Shortcuts.SystemSettingsName;
+    public bool HasWifiSettings => XStream.Core.Handheld.Shortcuts.Has(XStream.Core.Handheld.Shortcuts.Kind.Wifi);
+
+    // ---- Power: sleep, lock, sign out, restart, shut down, and quitting Vexel ----
+
+    public bool HasSignOut => SystemPower.Has(SystemPower.Kind.SignOut);
+    public string SignOutName => SystemPower.SignOutName;
+    /// <summary>Set by the app: put things back before the computer goes (the gaming boost, a controller left as a mouse).</summary>
+    public Action? BeforePowerOff { get; set; }
+    /// <summary>Set by the app: quit Vexel (ending a stream cleanly first).</summary>
+    public Action? QuitVexel { get; set; }
+
+    /// <summary>Restart, shut down, sign out and quit ask for a second press first (a stray A press shouldn't lose a game).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RestartState), nameof(ShutDownState), nameof(SignOutState), nameof(QuitState),
+        nameof(ConfirmingRestart), nameof(ConfirmingShutDown), nameof(ConfirmingSignOut), nameof(ConfirmingQuit))]
+    public partial string? Confirming { get; set; }
+    private DispatcherTimer? _confirmTimer;
+    public bool ConfirmingRestart => Confirming == "restart";
+    public bool ConfirmingShutDown => Confirming == "shutdown";
+    public bool ConfirmingSignOut => Confirming == "signout";
+    public bool ConfirmingQuit => Confirming == "quit";
+    private const string Again = "Press again";
+    public string RestartState => ConfirmingRestart ? Again : "The computer";
+    public string ShutDownState => ConfirmingShutDown ? Again : "Turn it off";
+    public string SignOutState => ConfirmingSignOut ? Again : "Your account";
+    public string QuitState => ConfirmingQuit ? Again : "Close the app";
+
+    [RelayCommand]
+    private async Task PowerAction(string? which)
+    {
+        SystemPower.Kind? kind = which switch
+        {
+            "sleep" => SystemPower.Kind.Sleep, "lock" => SystemPower.Kind.Lock, "signout" => SystemPower.Kind.SignOut,
+            "restart" => SystemPower.Kind.Restart, "shutdown" => SystemPower.Kind.ShutDown, _ => null,
+        };
+        bool risky = which is "restart" or "shutdown" or "signout" or "quit";
+        if (risky && Confirming != which)
+        {
+            Confirming = which;
+            Message = which switch
+            {
+                "quit" => "Press again to quit Vexel.",
+                "signout" => $"Press again to {SignOutName.ToLowerInvariant()}. Unsaved work in other apps may be lost.",
+                _ => $"Press again to {(which == "restart" ? "restart" : "shut down")}. Unsaved work in other apps may be lost.",
+            };
+            _confirmTimer?.Stop();
+            _confirmTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background, (t, _) =>
+            {
+                ((DispatcherTimer)t!).Stop();
+                if (Confirming == which) { Confirming = null; Message = null; }
+            });
+            _confirmTimer.Start();
+            return;
+        }
+        Confirming = null;
+        Message = null;
+        IsOpen = false;
+        if (which == "quit") { QuitVexel?.Invoke(); return; }
+        if (kind is not { } k) return;
+        StreamLauncher.Trace($"Quick menu: {which}");
+        if (k is SystemPower.Kind.Restart or SystemPower.Kind.ShutDown or SystemPower.Kind.SignOut) BeforePowerOff?.Invoke();
+        var err = await Task.Run(() => SystemPower.Do(k));
+        if (err is not null) { Message = err; StreamLauncher.Trace("Quick menu: " + err); }
+    }
+
+    // ---- Header: the time and the battery ----
+
+    [ObservableProperty] public partial string Clock { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBattery), nameof(BatteryText), nameof(BatteryLow))]
+    public partial (int Percent, bool Charging)? Battery { get; set; }
+    public bool HasBattery => Battery is not null;
+    public string BatteryText => Battery is { } b ? $"{b.Percent}%" : "";
+    public bool BatteryCharging => Battery is { Charging: true };
+    public bool BatteryLow => Battery is { Percent: <= 20, Charging: false };
+    /// <summary>The battery's fill (0-1), for the little gauge.</summary>
+    public double BatteryFill => Battery is { } b ? Math.Clamp(b.Percent / 100.0, 0.06, 1) : 0;
+    public double BatteryFillWidth => 18 * BatteryFill;
+    private DispatcherTimer? _headerTimer;
+
+    private void TickHeader()
+    {
+        Clock = DateTime.Now.ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+        if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_BATTERY") is { } demo && int.TryParse(demo.TrimEnd('+'), out int pct))
+            Battery = (pct, demo.EndsWith('+'));
+        else _ = Task.Run(SystemPower.Battery).ContinueWith(t => Dispatcher.UIThread.Post(() => Battery = t.Result), TaskScheduler.Default);
+    }
+    partial void OnBatteryChanged((int Percent, bool Charging)? value)
+    {
+        OnPropertyChanged(nameof(BatteryCharging));
+        OnPropertyChanged(nameof(BatteryFill));
+        OnPropertyChanged(nameof(BatteryFillWidth));
+    }
+
+    /// <summary>When it was last opened (a hold that follows straight after a press closes it again).</summary>
+    public long OpenedAt { get; private set; }
+
     // ---- The handheld's own button ----
 
     /// <summary>Does this handheld have its own button Vexel can answer (ROG Ally)?</summary>
@@ -492,16 +601,28 @@ public sealed partial class QuickMenuViewModel : ObservableObject
 
     public bool HasAnything => HasBrightness || _power.Limit is not null || _power.Performance is not null || HasVolume || HasDisplay;
     public string ButtonHint =>
-        _power.Device?.Maker == HandheldMaker.Asus && OemButton ? "Armoury Crate, Command Center or Xbox button, or both sticks in, opens this."
+        _power.Device?.Maker == HandheldMaker.Asus && OemButton ? "Press Armoury Crate, Command Center or Xbox for this; hold for the app switcher."
         : _power.Device?.Maker == HandheldMaker.Valve ? "Both sticks in opens this while Vexel is in front (in games, Steam's ••• menu)."
-        : "The Xbox button, or both sticks in, opens this.";
+        : "Press the Xbox button, or both sticks in, for this; hold Xbox for the app switcher.";
 
     public void Open()
     {
         Message = _power.LastError;
         _power.RefreshBrightness();
         Sync();
+        Confirming = null;
+        OpenedAt = Environment.TickCount64;
+        TickHeader();
+        _headerTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => { if (IsOpen) TickHeader(); });
+        _headerTimer.Start();
         IsOpen = true;
+    }
+
+    partial void OnIsOpenChanged(bool value)
+    {
+        if (value) return;
+        _headerTimer?.Stop();
+        Confirming = null;
     }
 
     [RelayCommand] public void Close() => IsOpen = false;
@@ -551,6 +672,7 @@ public sealed partial class QuickMenuViewModel : ObservableObject
                          nameof(HasDisplay), nameof(DisplayReady), nameof(DisplayHint), nameof(ResolutionText), nameof(RateText),
                          nameof(HasPerformanceTab), nameof(HasDisplayTab), nameof(HasDeviceTab), nameof(PowerShort), nameof(ModeShort),
                          nameof(HasControllerMode), nameof(HasAmd), nameof(HasAfmf), nameof(HasRsr), nameof(HasFrameLimit), nameof(HasVolume), nameof(HasMic), nameof(HasCpuBoost), nameof(CpuBoostReady), nameof(HasLights), nameof(HasKeyboard),
+                         nameof(HasWifiSettings), nameof(HasSignOut),
                      })
                 OnPropertyChanged(name);
             if (_power.BrightnessNow is { } b) Brightness = b;

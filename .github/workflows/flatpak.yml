@@ -41,6 +41,11 @@ jobs:
         run: dnf install -y -q flatpak flatpak-builder git rsync python3 unzip
       # A by-hand run builds the branch it's run on (main), and publishes it as the given release's Flatpak.
       - uses: actions/checkout@v4
+      - name: Store prices key (IsThereAnyDeal)
+        shell: bash
+        env:
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
+        run: if [ -n "$ITAD_API_KEY" ]; then printf '%s' "$ITAD_API_KEY" > src/XStream.Core/Market/itad.key; fi
       - name: Build
         run: scripts/flatpak-build.sh repo-${{ matrix.arch }}
       - name: Keep the build

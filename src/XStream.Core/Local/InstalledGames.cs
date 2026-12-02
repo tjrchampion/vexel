@@ -4,7 +4,7 @@ using XStream.Core.Xbox;
 namespace XStream.Core.Local;
 
 /// <summary>Which store or launcher a game installed on this computer came from.</summary>
-public enum LocalStore { Steam, Epic, Gog, Heroic, App }
+public enum LocalStore { Steam, Epic, Gog, Heroic, App, Xbox, Ubisoft, Ea, BattleNet, Amazon }
 
 /// <summary>
 /// How to start an installed game: through its store's own link (steam://rungameid/…, com.epicgames.launcher://…,
@@ -52,7 +52,8 @@ public sealed record LocalPaths(
     IReadOnlyList<string> DesktopEntryDirs,
     bool Gog,
     bool MacApps,
-    string ArtCache)
+    string ArtCache,
+    IReadOnlyList<string>? XboxRoots = null)
 {
     internal static bool InFlatpak => OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("FLATPAK_ID") is { Length: > 0 };
 
@@ -81,12 +82,13 @@ public sealed record LocalPaths(
             desktop.AddRange(LinuxDesktopEntries.Dirs(home));
         }
         return new LocalPaths(Steam.SteamShortcuts.SteamRoots(), epic, heroic, desktop, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(),
-            Path.Combine(Config.AppPaths.Root, "local-art"));
+            Path.Combine(Config.AppPaths.Root, "local-art"), XboxAppLibrary.Roots());
     }
 }
 
 /// <summary>
-/// The games installed on this computer, from every store Vexel can read: Steam (Windows, Mac, Linux, the Deck), Epic
+/// The games installed on this computer, from every store Vexel can read: Steam (Windows, Mac, Linux, the Deck), the Xbox
+/// app, Ubisoft Connect, Amazon Games, the EA app and Battle.net (Windows), Epic
 /// (Windows, Mac), GOG (Windows), Heroic (Epic, GOG and Amazon games on Linux, the Deck, Mac and Windows), games in
 /// /Applications on a Mac, and games in the application menu on Linux. Only reads the stores' own files; never writes.
 /// The same game from two places (Epic, and Epic through Heroic) is listed once, from the first store in that order.
@@ -104,7 +106,10 @@ public static class InstalledGames
         }
         Add("Steam", () => SteamLibrary.Scan(paths.SteamRoots));
         Add("Epic", () => EpicLibrary.Scan(paths.EpicManifestDirs));
+        if (paths.XboxRoots is { Count: > 0 } xbox) Add("the Xbox app", () => XboxAppLibrary.Scan(xbox));
         if (paths.Gog) Add("GOG", GogLibrary.Scan);
+        // Windows: Ubisoft Connect, the EA app and Battle.net (from Windows' installed programs).
+        if (paths.Gog) Add("Ubisoft Connect, Amazon Games, the EA app and Battle.net", WindowsLaunchers.Scan);
         Add("Heroic", () => HeroicLibrary.Scan(paths.HeroicDirs));
         if (paths.MacApps) Add("Applications", () => MacApps.Scan(paths.ArtCache));
         Add("the application menu", () => LinuxDesktopEntries.Scan(paths.DesktopEntryDirs));
@@ -132,6 +137,11 @@ public static class InstalledGames
         LocalStore.Epic => "Epic Games",
         LocalStore.Gog => "GOG",
         LocalStore.Heroic => "Heroic",
+        LocalStore.Xbox => "Xbox app",
+        LocalStore.Ubisoft => "Ubisoft Connect",
+        LocalStore.Ea => "EA app",
+        LocalStore.BattleNet => "Battle.net",
+        LocalStore.Amazon => "Amazon Games",
         _ => "App",
     };
 

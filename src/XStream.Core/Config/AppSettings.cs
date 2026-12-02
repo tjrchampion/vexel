@@ -137,6 +137,8 @@ public sealed record AppSettings
     public string ThemeBackground { get; init; } = "dark";
     /// <summary>Couch mode's background: "art" (the focused game's), or a moving one ("aurora", "waves", "drift", "grid", "rings").</summary>
     public string CouchBackground { get; init; } = "art";
+    /// <summary>Your own IsThereAnyDeal API key for the Store page (empty: the one built into release builds).</summary>
+    public string StoreApiKey { get; init; } = "";
     /// <summary>The Vexel logo animation and sound when Vexel opens.</summary>
     public bool BootIntro { get; init; } = true;
     /// <summary>

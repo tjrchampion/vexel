@@ -77,6 +77,11 @@
     <Style Selector="TextBlock.tilename"><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
     <Style Selector="TextBlock.tilestate"><Setter Property="FontSize" Value="12" /><Setter Property="Opacity" Value="0.7" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
 
+    <!-- The battery: red when low, the accent while charging -->
+    <Style Selector="TextBlock.low"><Setter Property="Foreground" Value="#FF5A5F" /></Style>
+    <Style Selector="Border.charging"><Setter Property="Background" Value="{StaticResource Accent}" /></Style>
+    <Style Selector="Border.low"><Setter Property="Background" Value="#FF5A5F" /></Style>
+
     <!-- Section labels and setting rows -->
     <Style Selector="TextBlock.section">
       <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="LetterSpacing" Value="0.6" />
@@ -101,6 +106,23 @@
             <StackPanel>
               <TextBlock Classes="h2" Text="Quick settings" />
               <TextBlock FontSize="12" Foreground="{StaticResource Faint}" Text="{Binding DeviceName}" />
+            </StackPanel>
+            <!-- The time and the battery, like a console's corner -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Top" Margin="0,4,0,0">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding HasBattery}"
+                          AutomationProperties.Name="Battery">
+                <PathIcon Data="{StaticResource Icon.Bolt}" Width="11" Height="11" Foreground="{StaticResource Accent}" IsVisible="{Binding BatteryCharging}" />
+                <TextBlock Text="{Binding BatteryText}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Classes.low="{Binding BatteryLow}" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border Width="24" Height="12" CornerRadius="3" BorderThickness="1.5" BorderBrush="{StaticResource Muted}" Padding="1.5">
+                    <Border HorizontalAlignment="Left" Width="{Binding BatteryFillWidth}" CornerRadius="1.5"
+                            Background="{StaticResource Text}" Classes.low="{Binding BatteryLow}" Classes.charging="{Binding BatteryCharging}" />
+                  </Border>
+                  <Border Width="2" Height="5" CornerRadius="0,1,1,0" Background="{StaticResource Muted}" VerticalAlignment="Center" />
+                </StackPanel>
+              </StackPanel>
+              <TextBlock Text="{Binding Clock}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.Name="Time" />
             </StackPanel>
           </Grid>
           <Border CornerRadius="12" Padding="12,10" Background="{StaticResource Surface2}" BorderThickness="1" BorderBrush="{Binding ProfileBorder}">
@@ -238,6 +260,18 @@
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Pc}" Width="18" Height="18" HorizontalAlignment="Left" />
                     <TextBlock Classes="tilename" Text="Desktop" /><TextBlock Classes="tilestate" Text="Show it" /></StackPanel>
                 </Button>
+                <Button Classes="tile" Command="{Binding OpenSettingsCommand}" CommandParameter="wifi" IsVisible="{Binding HasWifiSettings}" AutomationProperties.Name="Wi-Fi settings">
+                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Wifi}" Width="18" Height="18" HorizontalAlignment="Left" />
+                    <TextBlock Classes="tilename" Text="Wi-Fi" /><TextBlock Classes="tilestate" Text="Networks" /></StackPanel>
+                </Button>
+                <Button Classes="tile" Command="{Binding OpenSettingsCommand}" CommandParameter="bluetooth" IsVisible="{Binding HasWifiSettings}" AutomationProperties.Name="Bluetooth settings">
+                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Bluetooth}" Width="18" Height="18" HorizontalAlignment="Left" />
+                    <TextBlock Classes="tilename" Text="Bluetooth" /><TextBlock Classes="tilestate" Text="Devices" /></StackPanel>
+                </Button>
+                <Button Classes="tile" Command="{Binding OpenSettingsCommand}" CommandParameter="system" AutomationProperties.Name="Settings">
+                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Settings}" Width="18" Height="18" HorizontalAlignment="Left" />
+                    <TextBlock Classes="tilename" Text="Settings" /><TextBlock Classes="tilestate" Text="{Binding SystemSettingsName}" /></StackPanel>
+                </Button>
               </UniformGrid>
 
               <StackPanel Spacing="6" IsVisible="{Binding HasRunning}">
@@ -265,6 +299,38 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+              </StackPanel>
+
+              <!-- Power: the computer's own buttons. Restart, shut down, sign out and quit ask for a second press. -->
+              <StackPanel Spacing="6">
+                <TextBlock Classes="section" Text="POWER" />
+                <UniformGrid Columns="3" Margin="-3,0">
+                  <Button Classes="tile" Command="{Binding PowerActionCommand}" CommandParameter="sleep" AutomationProperties.Name="Sleep">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Moon}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Sleep" /><TextBlock Classes="tilestate" Text="Pick up later" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Classes.on="{Binding ConfirmingRestart}" Command="{Binding PowerActionCommand}" CommandParameter="restart" AutomationProperties.Name="Restart">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Refresh}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Restart" /><TextBlock Classes="tilestate" Text="{Binding RestartState}" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Classes.on="{Binding ConfirmingShutDown}" Command="{Binding PowerActionCommand}" CommandParameter="shutdown" AutomationProperties.Name="Shut down">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Power}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Shut down" /><TextBlock Classes="tilestate" Text="{Binding ShutDownState}" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding PowerActionCommand}" CommandParameter="lock" AutomationProperties.Name="Lock">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Lock}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Lock" /><TextBlock Classes="tilestate" Text="Screen off" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Classes.on="{Binding ConfirmingSignOut}" Command="{Binding PowerActionCommand}" CommandParameter="signout"
+                          IsVisible="{Binding HasSignOut}" AutomationProperties.Name="{Binding SignOutName}">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Logout}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="{Binding SignOutName}" /><TextBlock Classes="tilestate" Text="{Binding SignOutState}" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Classes.on="{Binding ConfirmingQuit}" Command="{Binding PowerActionCommand}" CommandParameter="quit" AutomationProperties.Name="Quit Vexel">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Close}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Quit Vexel" /><TextBlock Classes="tilestate" Text="{Binding QuitState}" /></StackPanel>
+                  </Button>
+                </UniformGrid>
               </StackPanel>
 
               <TextBlock Classes="sub" IsVisible="{Binding !HasAnything}"

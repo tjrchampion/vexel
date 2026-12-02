@@ -161,19 +161,8 @@ public static class StartupApp
 
     // ---- Power, for when Vexel is all there is -------------------------------------------------------------------
 
-    public static void Restart() => Power(["/r", "/t", "0"]);
-    public static void ShutDown() => Power(["/s", "/t", "0"]);
-    public static void Sleep()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        try { SetSuspendState(false, false, false); } catch { }
-    }
+    public static void Restart() { if (OperatingSystem.IsWindows()) Handheld.SystemPower.Do(Handheld.SystemPower.Kind.Restart); }
+    public static void ShutDown() { if (OperatingSystem.IsWindows()) Handheld.SystemPower.Do(Handheld.SystemPower.Kind.ShutDown); }
+    public static void Sleep() { if (OperatingSystem.IsWindows()) Handheld.SystemPower.Do(Handheld.SystemPower.Kind.Sleep); }
 
-    private static void Power(string[] args)
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        try { Process.Start(new ProcessStartInfo("shutdown.exe", args) { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); } catch { }
-    }
-
-    [System.Runtime.InteropServices.DllImport("powrprof.dll")] private static extern bool SetSuspendState(bool hibernate, bool force, bool disableWake);
 }

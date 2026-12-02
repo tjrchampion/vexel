@@ -567,7 +567,7 @@
           <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding HasHandheldButton}">
             <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Armoury Crate button opens Vexel's menu" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="The Armoury Crate and Command Center buttons open Vexel's quick settings instead, and Vexel sends Armoury Crate away if it opens too. Off: they work as usual. The Xbox button and both sticks pressed in always open it." />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="A press of the Armoury Crate or Command Center button opens Vexel's quick settings instead, and Vexel sends Armoury Crate away if it opens too. Holding Armoury Crate still brings up the app switcher. Off: they work as usual. A tap of the Xbox button and both sticks pressed in always open it (holding Xbox is Windows' app switcher)." />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding HandheldButtonMenu}" />
           </Grid>
@@ -685,6 +685,17 @@
       </Border>
 
       <!-- Updates -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="3">
+            <TextBlock Classes="h2" Text="Store" />
+            <TextBlock Classes="caption" TextWrapping="Wrap"
+                       Text="The Store page's prices come from IsThereAnyDeal. Vexel's releases have a key built in; your own (free: register an app at isthereanydeal.com/apps/my) is used instead when you add it here, with its own rate limit." />
+          </StackPanel>
+          <TextBox Text="{Binding StoreApiKey}" Watermark="Your IsThereAnyDeal API key (optional)" PasswordChar="•" AutomationProperties.Name="IsThereAnyDeal API key" />
+        </StackPanel>
+      </Border>
+
       <Border Classes="card">
         <StackPanel>
           <TextBlock Classes="h2" Text="Updates" Margin="0,0,0,6" />

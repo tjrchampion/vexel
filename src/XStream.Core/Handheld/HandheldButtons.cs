@@ -5,9 +5,11 @@ namespace XStream.Core.Handheld;
 /// <summary>
 /// A handheld's own extra buttons, which aren't part of its controller: on the ROG Ally and Ally X, the Armoury Crate
 /// and Command Center buttons beside the screen. Read from the device's vendor HID interface through SDL's HIDAPI,
-/// shared (Armoury Crate still sees them too). Polled by the controller navigator; true when one was just pressed.
+/// shared (Armoury Crate and Windows still see them too). Polled by the controller navigator.
+/// A short press opens Vexel's menu; a long press is left alone, so the app switcher still comes up as it always has
+/// (the Ally's firmware tells them apart itself: see <see cref="PressTiming"/>).
 /// Only when you turn it on (Settings, or the quick menu): then <see cref="SendMakerAppAway"/> keeps Armoury Crate from
-/// covering Vexel's menu.
+/// covering Vexel's menu after a short press.
 /// Other handhelds' buttons (Legion Go's Legion buttons, MSI Claw's) aren't read yet: the Xbox button or both sticks
 /// pressed in open Vexel's menu there.
 /// </summary>
@@ -16,8 +18,11 @@ public sealed class HandheldButtons : IDisposable
     private const string Lib = "SDL2";
     private const ushort AsusVendor = 0x0B05;
     private static readonly ushort[] AllyProducts = [0x1ABE, 0x1B4C];
-    /// <summary>Report 0x5A codes: the Armoury Crate (ROG) button, and Command Center.</summary>
-    internal const byte ArmouryCrate = 0x38, CommandCenter = 0xA6;
+    /// <summary>
+    /// Report 0x5A codes (as the Linux kernel's hid-asus driver names them): the ROG / Armoury Crate button's short
+    /// press, Command Center, and the ROG button's long press and its release.
+    /// </summary>
+    internal const byte ArmouryCrate = 0x38, CommandCenter = 0xA6, ArmouryCrateHold = 0xA7, ArmouryCrateHoldEnd = 0xA8;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct HidInfo
@@ -43,6 +48,7 @@ public sealed class HandheldButtons : IDisposable
     private readonly List<IntPtr> _devices = [];
     private readonly byte[] _buf = new byte[64];
     private readonly Action<string>? _log;
+    private readonly PressTiming _timing = new();
     private long _retryAt;
     private bool _broken;
 
@@ -53,20 +59,20 @@ public sealed class HandheldButtons : IDisposable
     public static bool Supported(HandheldDevice? d) => d?.Maker == HandheldMaker.Asus
         && (!OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("XSTREAM_HANDHELD") is { Length: > 0 }); // a Mac pretending, for previews
 
-    /// <summary>True if the menu button was pressed since the last poll.</summary>
-    public bool Poll()
+    /// <summary>What the buttons did since the last poll: nothing, a short press (Vexel's menu) or a long one (not ours).</summary>
+    public ButtonPress Poll()
     {
-        if (_broken) return false;
+        if (_broken) return ButtonPress.None;
         try
         {
             if (_devices.Count == 0)
             {
-                if (Environment.TickCount64 < _retryAt) return false;
+                if (Environment.TickCount64 < _retryAt) return ButtonPress.None;
                 _retryAt = Environment.TickCount64 + 5000;
                 Open();
-                if (_devices.Count == 0) return false;
+                if (_devices.Count == 0) return ButtonPress.None;
             }
-            bool pressed = false;
+            var result = ButtonPress.None;
             foreach (var dev in _devices.ToList())
             {
                 for (int i = 0; i < 16; i++)
@@ -74,21 +80,26 @@ public sealed class HandheldButtons : IDisposable
                     int n = SDL_hid_read(dev, _buf, (nuint)_buf.Length);
                     if (n < 0) { SDL_hid_close(dev); _devices.Remove(dev); break; }
                     if (n == 0) break;
-                    if (IsMenuPress(_buf.AsSpan(0, n))) pressed = true;
+                    if (n >= 2 && _buf[0] == 0x5A) result = PressTiming.Stronger(result, _timing.Feed(_buf[1], Environment.TickCount64));
                 }
             }
-            return pressed;
+            return PressTiming.Stronger(result, _timing.Tick(Environment.TickCount64));
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
         {
             _broken = true; // SDL older than 2.0.18: no HIDAPI functions
-            return false;
+            return ButtonPress.None;
         }
     }
 
     /// <summary>One input report: the ROG Ally sends 0x5A then the key's code when one of its own buttons is pressed.</summary>
     public static bool IsMenuPress(ReadOnlySpan<byte> report) =>
         report.Length >= 2 && report[0] == 0x5A && report[1] is ArmouryCrate or CommandCenter;
+
+    private static CancellationTokenSource? _sendingAway;
+
+    /// <summary>A long press came after all: stop minimising the maker's app (its long-press screen is wanted).</summary>
+    public static void StopSendingAway() => Interlocked.Exchange(ref _sendingAway, null)?.Cancel();
 
     private void Open()
     {
@@ -122,10 +133,12 @@ public sealed class HandheldButtons : IDisposable
     public static void SendMakerAppAway(Action bringVexelBack)
     {
         if (!OperatingSystem.IsWindows()) return;
+        var stop = new CancellationTokenSource();
+        Interlocked.Exchange(ref _sendingAway, stop)?.Cancel();
         Task.Run(async () =>
         {
             var until = Environment.TickCount64 + 2500;
-            while (Environment.TickCount64 < until)
+            while (Environment.TickCount64 < until && !stop.IsCancellationRequested)
             {
                 await Task.Delay(100);
                 try
@@ -133,7 +146,7 @@ public sealed class HandheldButtons : IDisposable
                     var fg = GetForegroundWindow();
                     if (fg == IntPtr.Zero || GetWindowThreadProcessId(fg, out uint pid) == 0) continue;
                     using var p = System.Diagnostics.Process.GetProcessById((int)pid);
-                    if (!IsMakerApp(p.ProcessName)) continue;
+                    if (!IsMakerApp(p.ProcessName) || stop.IsCancellationRequested) continue;
                     ShowWindow(fg, 6); // minimise
                     bringVexelBack();
                 }
@@ -155,4 +168,42 @@ public sealed class HandheldButtons : IDisposable
         foreach (var d in _devices) try { SDL_hid_close(d); } catch { }
         _devices.Clear();
     }
+}
+
+public enum ButtonPress { None, Short, Long }
+
+/// <summary>
+/// Tells a short press of a handheld button from a long one. The ROG Ally's firmware does the timing: the ROG button
+/// sends 0x38 for a short press and 0xA7 when it's held (0xA8 when let go). A 0x38 waits <see cref="ShortWaitMs"/> in
+/// case a hold follows it (firmware that sends both), so a hold never opens Vexel's menu. Command Center has no hold
+/// code of its own (held for three seconds, Windows shows its Ctrl+Alt+Delete screen, which covers everything anyway).
+/// Public for tests.
+/// </summary>
+public sealed class PressTiming
+{
+    public const int ShortWaitMs = 300;
+    private long? _shortAt;
+
+    /// <summary>One button code from a report, at <paramref name="now"/> (ms).</summary>
+    public ButtonPress Feed(byte code, long now)
+    {
+        switch (code)
+        {
+            case HandheldButtons.CommandCenter: return ButtonPress.Short;
+            case HandheldButtons.ArmouryCrate: _shortAt ??= now; return ButtonPress.None;
+            case HandheldButtons.ArmouryCrateHold: _shortAt = null; return ButtonPress.Long;
+            default: return ButtonPress.None;
+        }
+    }
+
+    /// <summary>A short press is let through once nothing has followed it for <see cref="ShortWaitMs"/>.</summary>
+    public ButtonPress Tick(long now)
+    {
+        if (_shortAt is not { } at || now - at < ShortWaitMs) return ButtonPress.None;
+        _shortAt = null;
+        return ButtonPress.Short;
+    }
+
+    /// <summary>A long press wins over a short one seen in the same poll.</summary>
+    public static ButtonPress Stronger(ButtonPress a, ButtonPress b) => (ButtonPress)Math.Max((int)a, (int)b);
 }

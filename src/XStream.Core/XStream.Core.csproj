@@ -7,5 +7,10 @@
     <!-- Tests check byte layouts and parsers that aren't part of the public surface (the handheld power controls). -->
     <InternalsVisibleTo Include="XStream.Tests" />
   </ItemGroup>
+  <!-- The store page's IsThereAnyDeal key: release builds write Market/itad.key from the ITAD_API_KEY secret (never in
+       git); without it the store page asks for a key in Settings. -->
+  <ItemGroup Condition="Exists('Market/itad.key')">
+    <EmbeddedResource Include="Market/itad.key" LogicalName="XStream.Core.Market.itad.key" />
+  </ItemGroup>
   <!-- No external dependencies: the stability engine and Xbox session layer use only the .NET base library. -->
 </Project>

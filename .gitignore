@@ -22,3 +22,6 @@ results.json
 *.key
 
 .DS_Store
+
+# The store page's IsThereAnyDeal key (release builds write it from a secret)
+src/XStream.Core/Market/itad.key

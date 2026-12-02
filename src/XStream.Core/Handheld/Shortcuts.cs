@@ -5,16 +5,18 @@ namespace XStream.Core.Handheld;
 
 /// <summary>
 /// The quick menu's shortcuts (as in Armoury Crate's Command Center): a screenshot, the on-screen keyboard, the task
-/// manager and the desktop. Each returns null when it worked, else why not; <see cref="Has"/> says which this computer
+/// manager, the desktop, and the system's Wi-Fi and Bluetooth settings. Each returns null when it worked, else why not; <see cref="Has"/> says which this computer
 /// offers.
 /// </summary>
 public static class Shortcuts
 {
-    public enum Kind { Screenshot, Keyboard, TaskManager, Desktop }
+    public enum Kind { Screenshot, Keyboard, TaskManager, Desktop, Wifi, Bluetooth, SystemSettings }
 
     public static bool Has(Kind k) => k switch
     {
         Kind.Keyboard => OperatingSystem.IsWindows() || OperatingSystem.IsLinux(),
+        // Steam's Game Mode has no desktop to open settings on: Steam's own settings have Wi-Fi and Bluetooth there.
+        Kind.Wifi or Kind.Bluetooth => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || (OperatingSystem.IsLinux() && !InGameMode),
         _ => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux(),
     };
 
@@ -59,6 +61,45 @@ public static class Shortcuts
     {
         if (OperatingSystem.IsWindows()) { Keys(VkLWin, 0x44); return null; }
         return null;
+    }
+
+    private static bool InGameMode =>
+        string.Equals(Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"), "gamescope", StringComparison.OrdinalIgnoreCase)
+        || Environment.GetEnvironmentVariable("GAMESCOPE_WAYLAND_DISPLAY") is { Length: > 0 };
+
+    /// <summary>What the system's settings are called: Windows Settings, System Settings (Mac), Steam's in Game Mode.</summary>
+    public static string SystemSettingsName =>
+        OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : InGameMode ? "Steam" : "System";
+
+    /// <summary>The system's Wi-Fi or Bluetooth settings, or all of them.</summary>
+    public static string? Settings(Kind k)
+    {
+        if (k == Kind.SystemSettings)
+        {
+            if (OperatingSystem.IsWindows()) return Start("ms-settings:") ? null : "Couldn't open Windows Settings";
+            if (OperatingSystem.IsMacOS()) return HostShell.Run("open", ["-b", "com.apple.systempreferences"], 5000) is { Code: 0 } ? null : "Couldn't open System Settings";
+            // Game Mode: Steam's own settings (Wi-Fi, Bluetooth, display, sound live there).
+            if (InGameMode) return HostShell.Run("xdg-open", ["steam://open/settings"], 5000) is { Code: 0 } ? null : "Couldn't open Steam's settings";
+            foreach (var t in new[] { "systemsettings", "gnome-control-center", "xfce4-settings-manager", "cinnamon-settings" })
+                if (HostShell.Run("sh", ["-c", $"command -v {t} >/dev/null && ({t} >/dev/null 2>&1 &)"], 5000) is { Code: 0 }) return null;
+            return "No settings app found on this desktop";
+        }
+        bool wifi = k == Kind.Wifi;
+        string what = wifi ? "Wi-Fi" : "Bluetooth";
+        if (OperatingSystem.IsWindows()) return Start(wifi ? "ms-settings:network-wifi" : "ms-settings:bluetooth") ? null : $"Couldn't open {what} settings";
+        if (OperatingSystem.IsMacOS())
+            return HostShell.Run("open", [wifi ? "x-apple.systempreferences:com.apple.wifi-settings-extension" : "x-apple.systempreferences:com.apple.BluetoothSettings"], 5000)
+                is { Code: 0 } ? null : $"Couldn't open {what} settings";
+        // KDE (the Deck's desktop), then GNOME.
+        var tries = wifi
+            ? new[] { "systemsettings kcm_wifi", "systemsettings kcm_networkmanagement", "gnome-control-center wifi" }
+            : new[] { "systemsettings kcm_bluetooth", "gnome-control-center bluetooth" };
+        foreach (var t in tries)
+        {
+            string tool = t.Split(' ')[0];
+            if (HostShell.Run("sh", ["-c", $"command -v {tool} >/dev/null && ({t} >/dev/null 2>&1 &)"], 5000) is { Code: 0 }) return null;
+        }
+        return $"No {what} settings found on this desktop";
     }
 
     private static bool Start(string exe)

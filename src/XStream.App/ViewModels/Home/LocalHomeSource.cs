@@ -9,8 +9,9 @@ namespace XStream.App.ViewModels.Home;
 /// Home's installed games: what's installed on this computer from Steam, Epic, GOG, Heroic and the system's own apps
 /// (see <see cref="InstalledGames"/>), in an "Installed on this Mac/PC/Deck" row, and the apps you've added (Discord,
 /// Spotify…) in an "Apps" row. Found games you take off Home stay hidden (<see cref="HomeApps"/>). Played on this computer, not
-/// streamed: Play hands the game to its store. Scanned at start and every few minutes after (the stores' files are
-/// small); nothing is scanned while a demo shows sample games.
+/// streamed: Play hands the game to its store. Scanned fresh every time Vexel starts, whenever you come back to it
+/// (having just installed something in a store) and every few minutes after (the stores' files are small); nothing is
+/// scanned while a demo shows sample games.
 /// </summary>
 public sealed class LocalHomeSource : IRemovableHomeSource
 {
@@ -49,12 +50,14 @@ public sealed class LocalHomeSource : IRemovableHomeSource
     /// <summary>Scans again in the background; Home only hears about it when the list changed.</summary>
     public void Refresh()
     {
-        if (Interlocked.Exchange(ref _scanning, 1) == 1) return;
+        if (InDemo || Interlocked.Exchange(ref _scanning, 1) == 1) return;
         Task.Run(() =>
         {
             try
             {
                 var found = InstalledGames.Scan(log: StreamLauncher.Trace);
+                int added = found.Count(g => _found.All(f => f.Id != g.Id));
+                if (_signature.Length > 0 && added > 0) StreamLauncher.Trace($"Local games: {added} newly installed");
                 var sig = string.Join('\n', found.Select(g => $"{g.Id}|{g.Title}|{g.ArtPath}|{g.HeroPath}|{g.LastPlayed?.ToUnixTimeSeconds()}|{g.Playtime?.TotalMinutes}"));
                 Dispatcher.UIThread.Post(() =>
                 {

@@ -44,9 +44,14 @@ public sealed class GamepadNavigator : IDisposable
     public event Action? Refresh;
     /// <summary>X: options for the focused control (its DataContext).</summary>
     public event Action<object?>? Options;
-    /// <summary>The quick menu: the Xbox button, both sticks pressed in, or a handheld's own menu button (ROG Ally). Works
-    /// while a game is in front too, so Vexel can come forward over it.</summary>
+    /// <summary>The quick menu: a tap of the Xbox button, both sticks pressed in, or a short press of a handheld's own
+    /// menu button (ROG Ally). Works while a game is in front too, so Vexel can come forward over it.</summary>
     public event Action? QuickMenu;
+    /// <summary>The Xbox button or the handheld's button was held: that's the system's (the app switcher), not Vexel's.</summary>
+    public event Action? LongPress;
+    /// <summary>How long the Xbox button has to be held to count as held (Windows' own app switcher takes it then).</summary>
+    public const int HoldMs = 500;
+    private long _nexusDownAt = -1;
     /// <summary>True while Vexel is behind a game: then only the quick menu's buttons do anything here.</summary>
     public Func<bool>? Background { get; set; }
     private XStream.Core.Handheld.HandheldButtons? _handheldButtons;
@@ -90,6 +95,7 @@ public sealed class GamepadNavigator : IDisposable
             catch { Available = false; return; } // no SDL2 / XInput: keyboard and mouse still work
         }
         _held = GamepadButtons.None;
+        _nexusDownAt = -1;
         _timer.Start();
     }
 
@@ -103,7 +109,9 @@ public sealed class GamepadNavigator : IDisposable
         }
         if (_handheldButtons is null && XStream.Core.Handheld.HandheldButtons.Supported(XStream.Core.Handheld.HandheldDevice.Current))
             _handheldButtons = new XStream.Core.Handheld.HandheldButtons(StreamLauncher.Trace);
-        return _handheldButtons?.Poll() == true;
+        var press = _handheldButtons?.Poll() ?? XStream.Core.Handheld.ButtonPress.None;
+        if (press == XStream.Core.Handheld.ButtonPress.Long) { StreamLauncher.Trace("Handheld button held: left to the system"); LongPress?.Invoke(); }
+        return press == XStream.Core.Handheld.ButtonPress.Short;
     }
 
     /// <summary>Stop polling and release the controller (so the stream process has it to itself).</summary>
@@ -152,9 +160,18 @@ public sealed class GamepadNavigator : IDisposable
         var before = _held;
         _held = now;
 
-        // The quick menu: Xbox button, or both sticks pressed in (for pads and handhelds without one), or the handheld's own.
+        // The quick menu: a tap of the Xbox button (opened as it's let go: held, it's Windows' app switcher), or both
+        // sticks pressed in (for pads and handhelds without one), or the handheld's own.
         const GamepadButtons sticks = GamepadButtons.LeftThumb | GamepadButtons.RightThumb;
-        bool quick = pressed.HasFlag(GamepadButtons.Nexus) || ((now & sticks) == sticks && (before & sticks) != sticks);
+        bool tap = false;
+        if (pressed.HasFlag(GamepadButtons.Nexus)) _nexusDownAt = Environment.TickCount64;
+        else if (_nexusDownAt >= 0 && !now.HasFlag(GamepadButtons.Nexus))
+        {
+            bool held = Environment.TickCount64 - _nexusDownAt >= HoldMs;
+            _nexusDownAt = -1;
+            if (held) LongPress?.Invoke(); else tap = true;
+        }
+        bool quick = tap || ((now & sticks) == sticks && (before & sticks) != sticks);
         bool oem = PollHandheldButtons();
         if (quick || oem) { QuickMenu?.Invoke(); if (oem) HandheldButton?.Invoke(); return; }
         if (Background?.Invoke() == true) { _repeatButton = 0; return; }

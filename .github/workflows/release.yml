@@ -29,6 +29,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Store prices key (IsThereAnyDeal)
+        shell: bash
+        env:
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
+        run: if [ -n "$ITAD_API_KEY" ]; then printf '%s' "$ITAD_API_KEY" > src/XStream.Core/Market/itad.key; fi
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -153,6 +158,11 @@ jobs:
     runs-on: macos-latest   # Apple Silicon (macos-14 has been retired)
     steps:
       - uses: actions/checkout@v4
+      - name: Store prices key (IsThereAnyDeal)
+        shell: bash
+        env:
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
+        run: if [ -n "$ITAD_API_KEY" ]; then printf '%s' "$ITAD_API_KEY" > src/XStream.Core/Market/itad.key; fi
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -219,6 +229,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Store prices key (IsThereAnyDeal)
+        shell: bash
+        env:
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
+        run: if [ -n "$ITAD_API_KEY" ]; then printf '%s' "$ITAD_API_KEY" > src/XStream.Core/Market/itad.key; fi
 
       - name: Version
         run: |
@@ -264,6 +279,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Store prices key (IsThereAnyDeal)
+        shell: bash
+        env:
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
+        run: if [ -n "$ITAD_API_KEY" ]; then printf '%s' "$ITAD_API_KEY" > src/XStream.Core/Market/itad.key; fi
 
       - name: Version
         shell: bash

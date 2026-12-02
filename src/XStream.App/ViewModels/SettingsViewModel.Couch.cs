@@ -140,5 +140,13 @@ public sealed partial class SettingsViewModel
         SyncTheme();
         HandheldButtonMenu = s.HandheldButtonMenu;
         OverlayKeepsGameInFront = s.OverlayKeepsGameInFront;
+        StoreApiKey = s.StoreApiKey;
     }
+
+    // ---- Store ----
+
+    /// <summary>Your own IsThereAnyDeal key (empty: the built-in one).</summary>
+    [ObservableProperty] public partial string StoreApiKey { get; set; } = "";
+    partial void OnStoreApiKeyChanged(string value) { Save(s => s with { StoreApiKey = value.Trim() }); if (!_loading) StoreKeyChanged?.Invoke(); }
+    public event Action? StoreKeyChanged;
 }

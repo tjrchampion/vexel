@@ -122,13 +122,77 @@ static class HandheldTests
             }
             finally { Directory.Delete(root, true); }
         }),
+        ("Xbox app games: the publisher id, the .GamingRoot folders, and a MicrosoftGame.config", () =>
+        {
+            Eq("8wekyb3d8bbwe", XStream.Core.Local.XboxAppLibrary.PublisherId("CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"));
+            var root = new List<byte> { (byte)'R', (byte)'G', (byte)'B', (byte)'X', 2, 0, 0, 0 };
+            root.AddRange(System.Text.Encoding.Unicode.GetBytes("XboxGames\0Games\\Xbox\0"));
+            Eq("XboxGames|Games\\Xbox", string.Join('|', XStream.Core.Local.XboxAppLibrary.GamingRoot([.. root])));
+            Eq(0, XStream.Core.Local.XboxAppLibrary.GamingRoot([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).Count);
+
+            var dir = Path.Combine(Path.GetTempPath(), "vexel-xbox-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "SplashScreen.png"), "x");
+                const string xml = """
+                    <?xml version="1.0" encoding="utf-8"?>
+                    <Game configVersion="1">
+                      <Identity Name="Contoso.SpaceGame" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" Version="1.0.0.0" />
+                      <ExecutableList><Executable Name="SpaceGame.exe" Id="Game" /></ExecutableList>
+                      <ShellVisuals DefaultDisplayName="Space Game" SplashScreenImage="SplashScreen.png" StoreLogo="Missing.png" />
+                    </Game>
+                    """;
+                var g = XStream.Core.Local.XboxAppLibrary.Parse(xml, dir, "Space Game Folder")!;
+                Eq("xboxapp:Contoso.SpaceGame", g.Id);
+                Eq("Space Game", g.Title);
+                Eq(XStream.Core.Local.LocalStore.Xbox, g.Store);
+                Eq(@"shell:AppsFolder\Contoso.SpaceGame_8wekyb3d8bbwe!Game", g.Launch.Args![0]);
+                Eq(Path.Combine(dir, "SplashScreen.png"), g.HeroPath);
+                Eq<string?>(null, g.ArtPath); // missing files aren't used
+                // A name kept in the package's resources: the folder's name instead.
+                Eq("Space Game Folder", XStream.Core.Local.XboxAppLibrary.Parse(xml.Replace("Space Game\"", "ms-resource:Title\""), dir, "Space Game Folder")!.Title);
+                // Scanned from an XboxGames folder.
+                var games = Path.Combine(dir, "XboxGames");
+                Directory.CreateDirectory(Path.Combine(games, "Space Game", "Content"));
+                File.WriteAllText(Path.Combine(games, "Space Game", "Content", "MicrosoftGame.config"), xml);
+                Directory.CreateDirectory(Path.Combine(games, "Not a game"));
+                Eq("Space Game", XStream.Core.Local.XboxAppLibrary.Scan([games]).Single().Title);
+            }
+            finally { Directory.Delete(dir, true); }
+        }),
         ("ROG Ally buttons: report 0x5A with Armoury Crate or Command Center opens the menu; other keys don't", () =>
         {
             True(HandheldButtons.IsMenuPress([0x5A, 0x38, 0, 0]), "Armoury Crate");
             True(HandheldButtons.IsMenuPress([0x5A, 0xA6]), "Command Center");
-            True(!HandheldButtons.IsMenuPress([0x5A, 0xA7]), "M1");
+            True(!HandheldButtons.IsMenuPress([0x5A, 0xA7]), "ROG held");
             True(!HandheldButtons.IsMenuPress([0x5A, 0x00]), "release");
             True(!HandheldButtons.IsMenuPress([0x01, 0x38]), "another report");
+        }),
+        ("ROG Ally buttons: a short press opens the menu after a moment; a hold never does (the app switcher is left alone)", () =>
+        {
+            var t = new PressTiming();
+            Eq(ButtonPress.None, t.Feed(0x38, 1000));
+            Eq(ButtonPress.None, t.Tick(1000 + PressTiming.ShortWaitMs - 1));
+            Eq(ButtonPress.Short, t.Tick(1000 + PressTiming.ShortWaitMs));
+            Eq(ButtonPress.None, t.Tick(5000)); // only once
+            // Firmware that sends the short code then the hold: only the hold counts.
+            Eq(ButtonPress.None, t.Feed(0x38, 6000));
+            Eq(ButtonPress.Long, t.Feed(0xA7, 6200));
+            Eq(ButtonPress.None, t.Tick(7000));
+            Eq(ButtonPress.None, t.Feed(0xA8, 7100)); // let go
+            // Just the hold.
+            Eq(ButtonPress.Long, t.Feed(0xA7, 8000));
+            // Command Center: straight away.
+            Eq(ButtonPress.Short, t.Feed(0xA6, 9000));
+            Eq(ButtonPress.Long, PressTiming.Stronger(ButtonPress.Short, ButtonPress.Long));
+        }),
+        ("Quick settings battery: macOS's pmset output gives the charge and whether it's charging", () =>
+        {
+            Eq((87, false), SystemPower.ParsePmset("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1234)\t87%; discharging; 4:12 remaining present: true"));
+            Eq((54, true), SystemPower.ParsePmset("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1234)\t54%; charging; 1:02 remaining present: true"));
+            Eq((100, true), SystemPower.ParsePmset("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1234)\t100%; charged; 0:00 remaining present: true"));
+            Eq<(int, bool)?>(null, SystemPower.ParsePmset("Now drawing from 'AC Power'"));
         }),
         ("Boost: background apps are matched by their program, never by a name that only starts the same", () =>
         {
