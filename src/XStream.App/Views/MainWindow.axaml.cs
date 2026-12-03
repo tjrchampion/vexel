@@ -67,6 +67,8 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.CurrentPage)) ShowPage();
     }
 
+    public ScreensaverView Saver => Screensaver;
+
     /// <summary>F11: switch the launcher between full screen and a window (saved as a setting).</summary>
     public Action? ToggleFullscreen { get; set; }
 

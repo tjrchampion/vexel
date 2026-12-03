@@ -6,14 +6,37 @@
   <!-- "Add an app": every app on this computer, searchable; Browse for anything else; hidden games to show again. B closes. -->
   <Panel>
     <Border Background="#B3000000" PointerPressed="OnBackdrop" />
-    <Border Classes="card" Width="620" MaxHeight="760" Margin="24" Padding="28,24" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Border Classes="card" Width="700" MaxHeight="800" Margin="24" Padding="28,24" HorizontalAlignment="Center" VerticalAlignment="Center">
       <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
         <StackPanel Spacing="6">
-          <TextBlock Classes="h2" Text="Add an app" />
-          <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Put Discord, Spotify, a browser or any other app on Home, next to your games." />
+          <TextBlock Classes="h2" Text="Add a game or app" />
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4">
+            <Button Classes="ghost" Classes.primary="{Binding Games}" Content="A game" Command="{Binding ShowGamesCommand}" />
+            <Button Classes="ghost" Classes.primary="{Binding IsApps}" Content="An app" Command="{Binding ShowAppsCommand}" />
+          </StackPanel>
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Hint}" />
         </StackPanel>
-        <TextBox Grid.Row="1" Name="SearchBox" Classes="focus-first" Margin="0,16,0,8" Watermark="Search apps" Text="{Binding Search}" />
+        <StackPanel Grid.Row="1" Margin="0,14,0,8" Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox Name="SearchBox" Watermark="Search" Text="{Binding Search}" />
+            <Button Grid.Column="1" Classes="ghost" Margin="8,0,0,0" Content="Keyboard" Command="{Binding ToggleKeyboardCommand}" />
+          </Grid>
+          <StackPanel IsVisible="{Binding Keyboard}" Spacing="4">
+            <ItemsControl ItemsSource="{Binding Letters}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="13" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <Button Content="{Binding}" Margin="2" Padding="0,8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontWeight="SemiBold"
+                          Background="{StaticResource Surface2}" Command="{Binding $parent[UserControl].((vm:AddAppViewModel)DataContext).TypeCommand}" CommandParameter="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <UniformGrid Columns="2">
+              <Button Content="Space" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="{StaticResource Surface2}" Command="{Binding SpaceCommand}" />
+              <Button Content="Delete" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="{StaticResource Surface2}" Command="{Binding BackspaceCommand}" />
+            </UniformGrid>
+          </StackPanel>
+        </StackPanel>
         <TextBlock Grid.Row="2" Classes="caption" Foreground="{StaticResource Accent}" Text="{Binding Message}"
                    IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="2,0,0,8" />
         <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
@@ -27,6 +50,7 @@
           </StackPanel>
         </ScrollViewer>
         <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" Margin="0,16,0,0">
+          <Button Classes="ghost" Command="{Binding AddRomsCommand}" Content="Emulator games…" IsVisible="{Binding Games}" ToolTip.Tip="Add a folder of games for emulators" />
           <Button Classes="ghost" Command="{Binding BrowseCommand}" Content="Browse…" ToolTip.Tip="Pick a program that isn't listed" />
           <Button Classes="primary" Command="{Binding CloseCommand}">
             <TextBlock><Run Text="Done  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>

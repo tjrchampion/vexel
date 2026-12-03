@@ -356,8 +356,10 @@ public sealed partial class HomeViewModel : ObservableObject
     private Dictionary<string, DateTimeOffset?>? _when;
 
     /// <summary>Every game once, A to Z; those that can be played one way, when given. Ones to install only when asked for.</summary>
-    public IReadOnlyList<HomeGame> Library(GameSourceKind? kind, bool owned = false) =>
-        (owned || kind == GameSourceKind.Owned ? EverythingOwned() : Everything()).Where(g => !g.App && (kind is null || g.Source == kind)).GroupBy(g => GameLibrary.NameKey(g.Title) is { Length: > 0 } k ? k : g.Key)
+    /// <param name="only">Copies of it to count (one store's).</param>
+    /// <param name="split">Every copy, not once each.</param>
+    public IReadOnlyList<HomeGame> Library(GameSourceKind? kind, bool owned = false, Func<HomeGame, bool>? only = null, bool split = false) =>
+        (owned || kind == GameSourceKind.Owned ? EverythingOwned() : Everything()).Where(g => !g.App && (kind is null || g.Source == kind) && only?.Invoke(g) != false).GroupBy(g => split ? g.Key : GameLibrary.NameKey(g.Title) is { Length: > 0 } k ? k : g.Key)
             .Select(x => x.OrderBy(Rank).First()).OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     /// <summary>Cloud games you don't have anywhere else.</summary>
@@ -459,6 +461,15 @@ public sealed partial class HomeViewModel : ObservableObject
         t.CanRemove = _sources.OfType<IRemovableHomeSource>().Any(s => s.CanRemove(g));
         t.LoadArt();
         return t;
+    }
+
+    /// <summary>Wide pictures of your games that are already on disk (the screensaver): yours first, the cloud's if there are few.</summary>
+    public IReadOnlyList<string> Pictures()
+    {
+        IEnumerable<string> Of(Func<HomeGame, bool> which) => EverythingOwned().Where(g => !g.App && which(g)).Select(g => _tiles.GetValueOrDefault(g.Key)?.Game.HeroPath ?? g.HeroPath)
+            .OfType<string>().Where(File.Exists).Distinct().Take(120);
+        var mine = Of(g => g.Source != GameSourceKind.XboxCloud).ToList();
+        return mine.Count >= 8 ? mine : [.. mine, .. Of(g => g.Source == GameSourceKind.XboxCloud).Except(mine).Take(40)];
     }
 
     /// <summary>What a store is downloading, by name (set by the shell).</summary>

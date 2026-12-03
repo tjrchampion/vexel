@@ -52,6 +52,7 @@ public sealed partial class AddAppViewModel : ObservableObject
     {
         Search = "";
         Message = null;
+        Keyboard = Controllers?.Invoke() == true || XStream.Core.Handheld.HandheldDevice.Current is not null;
         IsOpen = true;
         Loading = true;
         int v = ++_version;
@@ -84,7 +85,7 @@ public sealed partial class AddAppViewModel : ObservableObject
             {
                 try
                 {
-                    if (AppCatalog.IconFor(item.App, _iconCache) is not { } path) return null;
+                    if (Services.AppIcons.For(item.App, _iconCache) is not { } path) return null;
                     using var f = File.OpenRead(path);
                     return Bitmap.DecodeToWidth(f, 64);
                 }
@@ -107,23 +108,52 @@ public sealed partial class AddAppViewModel : ObservableObject
             return;
         }
         var app = item.App;
-        if (app.ArtPath is null && AppCatalog.IconFor(app, _iconCache) is { } icon) app = app with { ArtPath = icon };
-        _local.Add(app);
+        AddNow(app);
         item.Added = true;
-        Message = $"Added {item.Title} to Home.";
     }
 
     [RelayCommand]
     private async Task Browse()
     {
         if (Storage?.Invoke() is not { } storage) return;
-        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Add an app to Home", AllowMultiple = false });
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = Games ? "Choose a game's program" : "Choose an app", AllowMultiple = false });
         if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
         if (AppCatalog.FromPath(path) is not { } app) { Message = $"Vexel can't start {Path.GetFileName(path)}."; return; }
-        if (AppCatalog.IconFor(app, _iconCache) is { } icon) app = app with { ArtPath = icon };
-        _local.Add(app);
-        Message = $"Added {app.Title} to Home.";
+        AddNow(Games ? app with { Title = AppCatalog.GameTitle(app.Title) } : app);
     }
+
+    /// <summary>A game goes with your games, gets artwork and its own settings; an app goes in the Apps row.</summary>
+    private void AddNow(InstalledGame app)
+    {
+        if (Games)
+        {
+            string? dir = app.Launch.File is { } f && Path.IsPathFullyQualified(f) && Path.GetExtension(f).ToLowerInvariant() is ".exe" or ".appimage" or "" ? Path.GetDirectoryName(app.Launch.File) : app.Launch.Args is [var bundle] && bundle.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ? bundle : null;
+            app = app with { AddedGame = true, InstallDir = dir is { Length: > 8 } ? dir : null };
+        }
+        else if (app.ArtPath is null && Services.AppIcons.For(app, _iconCache) is { } icon) app = app with { ArtPath = icon };
+        _local.Add(app);
+        Message = Games ? $"Added {app.Title} to your games. Press X on it to rename it or change its picture." : $"Added {app.Title} to Home.";
+    }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsApps), nameof(Hint))] public partial bool Games { get; set; } = true;
+    public bool IsApps => !Games;
+    public string Hint => Games ? "Pick the game from your programs, or browse for it. Games from your stores are found by themselves." : "Put Discord, Spotify, a browser or any other app on Home, next to your games.";
+    [RelayCommand] private void ShowGames() => Games = true;
+    [RelayCommand] private void ShowApps() => Games = false;
+
+    /// <summary>Set by the shell: adds a folder of games for emulators.</summary>
+    public Func<Task>? AddFolder { get; set; }
+    [RelayCommand] private async Task AddRoms() { if (AddFolder is { } add) await add(); }
+
+    // ---- Typing without a keyboard ----
+    /// <summary>Set by the shell: a controller's connected, so the keyboard's shown from the start.</summary>
+    public Func<bool>? Controllers { get; set; }
+    [ObservableProperty] public partial bool Keyboard { get; set; }
+    [RelayCommand] private void ToggleKeyboard() => Keyboard = !Keyboard;
+    public IReadOnlyList<string> Letters { get; } = [.. "QWERTYUIOPASDFGHJKLZXCVBNM".Select(c => c.ToString())];
+    [RelayCommand] private void Type(string? key) { if (key is { Length: > 0 } && Search.Length < 40) Search += key.ToLowerInvariant(); }
+    [RelayCommand] private void Space() { if (Search.Length > 0) Search += " "; }
+    [RelayCommand] private void Backspace() { if (Search.Length > 0) Search = Search[..^1]; }
 
     [RelayCommand] public void Close() { IsOpen = false; _version++; }
 }

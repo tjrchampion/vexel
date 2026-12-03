@@ -43,6 +43,8 @@ public sealed partial class FriendsViewModel
     private CancellationTokenSource? _messageCts;
     private DateTime _messagesAt;
     private readonly HashSet<string> _dismissedInvites = [];
+    /// <summary>Invites put away before a restart.</summary>
+    private readonly XStream.Core.Config.SeenStore _invitesSeen = new(Path.Combine(XStream.Core.Config.AppPaths.Root, "invites-seen.json"));
 
     public bool IsMessagesTab => Tab == "Messages";
     public bool ShowConversations => IsMessagesTab && SelectedConversation is null;
@@ -127,10 +129,10 @@ public sealed partial class FriendsViewModel
         Conversations.Clear();
         foreach (var t in panel.Threads) Conversations.Add(new ConversationViewModel(t, open));
         Invites.Clear();
-        foreach (var i in panel.Invites) Invites.Add(i);
+        foreach (var i in panel.Invites.Where(i => _invitesSeen.Of(i.Id) != XStream.Core.Config.SeenStore.State.Gone)) Invites.Add(i);
         MessagesSummary = panel.Threads.Count == 0 ? "" : panel.Unread switch { 0 => "All read", 1 => "1 unread", var n => $"{n} unread" };
         MessagesLoaded = true;
-        UnreadMessages = panel.Unread + panel.Invites.Count;
+        UnreadMessages = panel.Unread + Invites.Count;
         OnPropertyChanged(nameof(NoMessages)); OnPropertyChanged(nameof(HasInvites));
         InboxShown?.Invoke();
     }
@@ -161,6 +163,7 @@ public sealed partial class FriendsViewModel
     {
         if (invite is null) return;
         _dismissedInvites.Add(invite.Id);
+        _invitesSeen.Set(XStream.Core.Config.SeenStore.State.Gone, invite.Id);
         Invites.Remove(invite);
         InboxShown?.Invoke();
         UnreadMessages = Math.Max(0, UnreadMessages - 1);

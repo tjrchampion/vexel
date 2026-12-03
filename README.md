@@ -56,6 +56,10 @@ It's made for a controller, and works just as well with a mouse and keyboard. It
 - **Games you own but haven't installed** sit in your library beside the rest (you can hide them), from Steam, Epic, GOG Galaxy, Heroic and Amazon Games, read from what their own apps keep on your computer. One press opens the store to install; uninstalling goes through the store too.
 - **Artwork your way:** choose a picture from Steam, SteamGridDB (with your own free key) or your own files.
 - **Downloads:** see what's downloading or updating on the game's tile and page, and in one list in the menu, with a notification when it's ready to play. Steam, Battle.net and Heroic show how far they've got; so does the Xbox app where Windows allows it. Epic shows that it's installing. Pausing and cancelling stay in the store. GOG Galaxy, Amazon Games, the EA app and Ubisoft Connect don't leave anything dependable to read.
+- **Change buttons while you play:** open quick settings over a game, choose **Buttons**, press the button to change and then what it should do. It's saved to that game and works straight away, with turbo and toggle too.
+- **Add your own games:** any program as a game, with artwork found for it, beside your stores' games. Filter the library by store.
+- **Emulators, set up for you if you like:** install RetroArch, PCSX2, PPSSPP and more from winget, Flathub or Homebrew, and get the RetroArch cores your games need. Vexel includes no emulators, games or system files.
+- **Screensaver:** your games' art drifting by, or a moving background, with the time. Any button, key or touch brings Vexel back. Choose it, how long it waits, or turn it off in **Settings › Look**.
 - **Emulators:** games in your own folders, by system with box art, played with the emulators you have (RetroArch, Dolphin, PCSX2, PPSSPP, DuckStation, Cemu and more). EmuDeck, RetroDECK and RetroBat folders are found for you. Vexel comes with no emulators and no games.
 - **Achievements** from Xbox, Steam, GOG Galaxy (and platforms connected to it) and RetroAchievements (with your own key).
 - **Pick a game:** three suggestions from your own library, and why, worked out on your computer. With your own free IGDB key, how long games take too.
@@ -438,6 +442,8 @@ Or let Vexel do it: **Settings → Vexel → Add to Steam** adds Vexel itself, a
   - the Microsoft Store image service and the Game Pass catalogue, for game names and art (also before you sign in, for the games Home shows then; only your language and country are sent)
   - the update feed
   - **Artwork:** for installed games with no picture of their own, the game's name is looked up in Steam's public store search (turn it off in **Settings › System**); box art for emulated games comes from the libretro thumbnails collection on GitHub, by file name; pictures for games you own come from their store. SteamGridDB only with your key, when you choose artwork.
+  - **Emulators:** only when you press Install or Get them: winget, Flathub or Homebrew for the emulator you chose, and RetroArch's own server for its cores.
+  - **Notifications:** which ones you've seen or dismissed is kept on your device as fingerprints, with no names or messages, for two months.
   - **RetroAchievements and IGDB:** only with your own keys (kept in the secret store), for the game whose page is open or that's being suggested.
   - **Wishlist:** kept on your device. While it has games, IsThereAnyDeal is asked for their prices every six hours. Bringing your Steam wishlist over asks Steam for your public wishlist, once, when you press it.
   - the Discord app on your own device, if it's running and the Discord setting is on

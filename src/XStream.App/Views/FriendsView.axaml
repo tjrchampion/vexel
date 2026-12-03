@@ -283,6 +283,10 @@
               <Button Classes="ghost" Content="Copy code" Command="{Binding CopyCodeCommand}" />
               <TextBlock Classes="muted" Text="{Binding StateText}" VerticalAlignment="Center" />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <TextBlock Classes="muted" Text="{Binding SeenAs}" VerticalAlignment="Center" />
+              <Button Classes="ghost" Content="Use my Xbox name" IsVisible="{Binding CanUseGamertag}" Command="{Binding UseGamertagCommand}" />
+            </StackPanel>
             <TextBox Text="{Binding Name}" Watermark="The name friends see" MaxLength="24" Width="280" HorizontalAlignment="Left" AutomationProperties.Name="The name friends see" />
             <StackPanel Orientation="Horizontal" Spacing="14">
               <ToggleSwitch IsChecked="{Binding Hidden}" OnContent="Appear offline" OffContent="Appear offline" />

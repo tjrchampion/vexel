@@ -78,6 +78,33 @@ public sealed partial class LibraryViewModel : ObservableObject
         Fill();
     }
 
+    // ---- By store ----
+    /// <summary>The store showing (null: all). Beside whichever filter is on.</summary>
+    public string? Store { get; private set; }
+    public string StoreText => Store ?? "All stores";
+    public bool HasStores => Stores().Count > 0;
+    public IReadOnlyList<string> Stores() => _home.Library(null, owned: true, split: true).Select(StoreOf).OfType<string>().Distinct().OrderBy(s => s, StringComparer.CurrentCultureIgnoreCase).ToList();
+    public Action? ChooseStore { get; set; }
+    [RelayCommand] private void PickStore() => ChooseStore?.Invoke();
+    public void SetStore(string? name)
+    {
+        Store = name;
+        OnPropertyChanged(nameof(StoreText));
+        _shown = Page;
+        Fill();
+    }
+
+    /// <summary>Which store a copy of a game is from ("Steam"), from its key; null: not from one on this computer. Public for tests.</summary>
+    public static string? StoreOf(HomeGame g)
+    {
+        if (g.App || g.Source is not (GameSourceKind.Local or GameSourceKind.Owned)) return null;
+        return g.Key.Split(':') is [_, var s, ..] ? s switch
+        {
+            "steam" => "Steam", "epic" => "Epic Games", "gog" => "GOG", "heroic" => "Heroic", "xboxapp" => "Xbox app", "ubisoft" => "Ubisoft Connect",
+            "ea" => "EA app", "battlenet" => "Battle.net", "amazon" => "Amazon Games", "rom" => null, _ => "Other",
+        } : null;
+    }
+
     public bool HideOwned => _settings.Current.LibraryHideOwned;
     public void ToggleOwned()
     {
@@ -130,7 +157,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     private void Fill()
     {
         var f = On;
-        IEnumerable<HomeGame> games = f.Favourites || f.Collection is not null ? _home.Library(null, owned: true) : _home.Library(f.Kind, owned: f.Kind is null && !HideOwned);
+        if (Store is not null && !Stores().Contains(Store)) { Store = null; OnPropertyChanged(nameof(StoreText)); }
+        OnPropertyChanged(nameof(HasStores));
+        Func<HomeGame, bool>? from = Store is { } store ? g => StoreOf(g) == store : null;
+        IEnumerable<HomeGame> games = f.Favourites || f.Collection is not null ? _home.Library(null, owned: true, only: from) : _home.Library(f.Kind, owned: f.Kind is null && !HideOwned, only: from);
         if (f.Roms) games = games.Where(g => g.Key.StartsWith("local:rom:", StringComparison.Ordinal));
         if (f.Favourites) games = games.Where(g => _home.Shelf.IsFavourite(HomeViewModel.ShelfKey(g)));
         if (f.Collection is { } c) games = games.Where(g => c.Games.Contains(HomeViewModel.ShelfKey(g)));
@@ -139,7 +169,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         HasMore = all.Count > _shown;
         IsEmpty = all.Count == 0;
         InCollection = f.Collection is not null;
-        EmptyText = f.Favourites ? "No favourites yet. Press X on a game (or right-click it) and choose Add to favourites."
+        EmptyText = Store is not null ? $"Nothing from {Store} here." : f.Favourites ? "No favourites yet. Press X on a game (or right-click it) and choose Add to favourites."
             : f.Collection is not null ? "Nothing in this collection yet. Press X on a game (or right-click it) and choose Collections."
             : f.Roms ? "Emulated games show here. Add your folders of games in Settings › Vexel › Emulators; EmuDeck's, RetroDECK's and RetroBat's are found by themselves."
             : f.Kind == GameSourceKind.Owned ? "Games you own but haven't installed show here, from the stores on this computer that keep a list: Steam, Epic Games, GOG Galaxy, Heroic and Amazon Games."

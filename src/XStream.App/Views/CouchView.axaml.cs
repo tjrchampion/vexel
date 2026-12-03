@@ -120,7 +120,13 @@ public partial class CouchView : UserControl
     {
         if (size.Width <= 0 || size.Height <= 0) return;
         // A small window gets a smaller canvas, so things stay big enough to read and fewer fit across.
-        double design = size.Width < 1500 ? 1560 : DesignWidth, high = size.Width < 1500 ? 880 : MinDesignHeight;
+        // Except on a handheld's own screen (held close, so more fits) and the TV it's plugged into (the same whatever its scaling).
+        var (design, high) = Services.UiSize.Screen switch
+        {
+            Services.UiScreen.Handheld => (1840.0, 960.0),
+            Services.UiScreen.Tv => (1720.0, 900.0),
+            _ => size.Width < 1500 ? (1560.0, 880.0) : (DesignWidth, MinDesignHeight),
+        };
         (design, high) = (design / Services.UiSize.Scale, high / Services.UiSize.Scale); // larger text: fewer fit, nothing overlaps
         double k = _k = Math.Min(size.Width / design, size.Height / high);
         TopBar.Margin = new Thickness(96, Math.Max(40, _topInset / k + 8), 96, 8);

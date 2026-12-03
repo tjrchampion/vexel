@@ -122,8 +122,8 @@ public sealed record AppSettings
     public string Locale { get; init; } = "en-GB";
     /// <summary>Hide the launcher while a stream is running.</summary>
     public bool HideLauncherWhileStreaming { get; init; } = true;
-    /// <summary>Open the launcher full screen. On by default on handhelds (ROG Ally, Steam Deck…); a window elsewhere.</summary>
-    public bool LauncherFullscreen { get; init; } = Handheld.HandheldDevice.Current is not null || Native.SteamDeck.IsDeckOrGameMode;
+    /// <summary>Open the launcher full screen (everywhere, unless you choose a window).</summary>
+    public bool LauncherFullscreen { get; init; } = true;
     /// <summary>Move around the launcher with a controller (D-pad/stick, A select, B back, LB/RB switch page).</summary>
     public bool ControllerNavigation { get; init; } = true;
     /// <summary>Couch mode: the launcher as a full-screen, controller-first layout for a TV (big rows, big type).</summary>
@@ -145,6 +145,11 @@ public sealed record AppSettings
     public bool UiSounds { get; init; } = true;
     /// <summary>The launcher's text size: small, medium or large.</summary>
     public string UiSize { get; init; } = "medium";
+    /// <summary>The same, for a TV or monitor a handheld's plugged into.</summary>
+    public string UiSizeTv { get; init; } = "medium";
+    /// <summary>The screensaver: "art" (your games), a moving background's name, or "off"; and after how many minutes.</summary>
+    public string Screensaver { get; init; } = "art";
+    public int ScreensaverMinutes { get; init; } = 5;
     /// <summary>Buying opens the store's own app where it's installed (off: always the browser).</summary>
     public bool BuyInStoreApp { get; init; } = true;
     /// <summary>Your folders of games for emulators, and whether EmuDeck's, RetroDECK's and RetroBat's are looked in too.</summary>
@@ -462,7 +467,7 @@ public sealed record AppSettings
         }
     }
 
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
 
     /// <summary>
     /// Every setting is written to the file, so a changed default never reached anyone who already had one. Settings
@@ -486,7 +491,7 @@ public sealed record AppSettings
             s = s with { Resolution = StreamResolution.Max }; // the console ignored 1080p at home and sent its top tier anyway
         if (s.SettingsVersion < 6 && s.MouseSensitivity == 1) // 0.5.1: a lower default on macOS (no change elsewhere)
             s = s with { MouseSensitivity = DefaultMouseSensitivity };
-        if (s.SettingsVersion < 7 && (Handheld.HandheldDevice.Current is not null || Native.SteamDeck.IsDeckOrGameMode)) // 0.14.0: handhelds that had a window saved from before full screen was their default
+        if (s.SettingsVersion < 8) // 0.18.0: full screen is the default everywhere (a window was saved without being chosen)
             s = s with { LauncherFullscreen = true };
         return s with { SettingsVersion = CurrentVersion };
     }

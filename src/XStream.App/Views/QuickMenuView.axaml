@@ -151,15 +151,19 @@
               <Button Classes="tab" Classes.on="{Binding IsQuickTab}" Command="{Binding SelectTabCommand}" CommandParameter="0" AutomationProperties.Name="Quick">
                 <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource Icon.Grid}" Width="13" Height="13" /><TextBlock Text="Quick" FontSize="13" FontWeight="SemiBold" /></StackPanel>
               </Button>
-              <Button Classes="tab" Classes.on="{Binding IsPerformanceTab}" Command="{Binding SelectTabCommand}" CommandParameter="1"
+              <Button Classes="tab" Classes.on="{Binding IsControlsTab}" Command="{Binding SelectTabCommand}" CommandParameter="1"
+                      IsVisible="{Binding HasControlsTab}" AutomationProperties.Name="Buttons">
+                <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Buttons" FontSize="13" FontWeight="SemiBold" /></StackPanel>
+              </Button>
+              <Button Classes="tab" Classes.on="{Binding IsPerformanceTab}" Command="{Binding SelectTabCommand}" CommandParameter="2"
                       IsVisible="{Binding HasPerformanceTab}" AutomationProperties.Name="Performance">
                 <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource Icon.Speed}" Width="13" Height="13" /><TextBlock Text="Power" FontSize="13" FontWeight="SemiBold" /></StackPanel>
               </Button>
-              <Button Classes="tab" Classes.on="{Binding IsDisplayTab}" Command="{Binding SelectTabCommand}" CommandParameter="2"
+              <Button Classes="tab" Classes.on="{Binding IsDisplayTab}" Command="{Binding SelectTabCommand}" CommandParameter="3"
                       IsVisible="{Binding HasDisplayTab}" AutomationProperties.Name="Display">
                 <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource Icon.Pc}" Width="13" Height="13" /><TextBlock Text="Display" FontSize="13" FontWeight="SemiBold" /></StackPanel>
               </Button>
-              <Button Classes="tab" Classes.on="{Binding IsDeviceTab}" Command="{Binding SelectTabCommand}" CommandParameter="3"
+              <Button Classes="tab" Classes.on="{Binding IsDeviceTab}" Command="{Binding SelectTabCommand}" CommandParameter="4"
                       IsVisible="{Binding HasDeviceTab}" AutomationProperties.Name="Device">
                 <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource Icon.Gamepad}" Width="13" Height="13" /><TextBlock Text="Device" FontSize="13" FontWeight="SemiBold" /></StackPanel>
               </Button>
@@ -175,6 +179,58 @@
                     IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock FontSize="13" Foreground="{StaticResource Accent}" Text="{Binding Message}" TextWrapping="Wrap" />
             </Border>
+
+            <!-- ================= Buttons: changed while you play ================= -->
+            <StackPanel Spacing="14" IsVisible="{Binding IsControlsTab}">
+            <StackPanel Spacing="14" DataContext="{Binding Pad}" x:DataType="vm:PadChangesViewModel" Name="PadPanel">
+              <TextBlock Classes="section" Text="{Binding Title}" />
+              <TextBlock Classes="sub" TextWrapping="Wrap" Text="{Binding Problem}" IsVisible="{Binding HasProblem}" />
+              <Border Background="{StaticResource Surface2}" CornerRadius="12" Padding="14,12">
+                <TextBlock FontSize="15" FontWeight="SemiBold" Text="{Binding Live}" TextWrapping="Wrap" />
+              </Border>
+              <Border Background="{StaticResource AccentSoft}" CornerRadius="12" Padding="14,12" IsVisible="{Binding Choosing}">
+                <StackPanel Spacing="10">
+                  <TextBlock FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding Prompt}" TextWrapping="Wrap" />
+                  <TextBlock Classes="sub" Text="Or wait a moment to leave it as it is." />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="ghost" Content="Do nothing" IsVisible="{Binding ChoosingTo}" Command="{Binding NothingCommand}" />
+                    <Button Classes="ghost" Content="Cancel" Command="{Binding CancelCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <StackPanel Spacing="12" IsVisible="{Binding Resting}">
+                <Button Classes="primary focus-first" Content="Change a button" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding AddCommand}" />
+                <UniformGrid Rows="1">
+                  <Button Classes="tile" Command="{Binding FromCommand}" CommandParameter="Paddle1"><TextBlock Classes="tilename" Text="Back 1" /></Button>
+                  <Button Classes="tile" Command="{Binding FromCommand}" CommandParameter="Paddle2"><TextBlock Classes="tilename" Text="Back 2" /></Button>
+                  <Button Classes="tile" Command="{Binding FromCommand}" CommandParameter="Paddle3"><TextBlock Classes="tilename" Text="Back 3" /></Button>
+                  <Button Classes="tile" Command="{Binding FromCommand}" CommandParameter="Paddle4"><TextBlock Classes="tilename" Text="Back 4" /></Button>
+                </UniformGrid>
+                <ItemsControl ItemsSource="{Binding Changes}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PadChange">
+                      <Border Background="{StaticResource Surface2}" CornerRadius="12" Padding="12,8">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                          <Button Background="Transparent" Padding="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                  Command="{Binding #PadPanel.((vm:PadChangesViewModel)DataContext).EditCommand}" CommandParameter="{Binding}">
+                            <TextBlock><Run Text="{Binding FromText, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  →  " /><Run Text="{Binding ToText, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
+                          </Button>
+                          <Button Grid.Column="1" Classes="ghost" Content="{Binding ModeText}" IsVisible="{Binding CanMode}"
+                                  Command="{Binding #PadPanel.((vm:PadChangesViewModel)DataContext).ModeCommand}" CommandParameter="{Binding}" />
+                          <Button Grid.Column="2" Classes="ghost" Margin="6,0,0,0" ToolTip.Tip="Put it back" AutomationProperties.Name="Put it back"
+                                  Command="{Binding #PadPanel.((vm:PadChangesViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}">
+                            <PathIcon Data="{StaticResource Icon.Close}" Width="12" Height="12" />
+                          </Button>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Classes="ghost" Content="Put every button back" Command="{Binding ResetCommand}" IsVisible="{Binding HasChanges}" />
+              </StackPanel>
+            </StackPanel>
+            </StackPanel>
 
             <!-- ================= Quick ================= -->
             <StackPanel Spacing="14" IsVisible="{Binding IsQuickTab}">

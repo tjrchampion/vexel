@@ -51,22 +51,39 @@ public sealed partial class SettingsViewModel
 
     /// <summary>Small, medium or large text (with everything round it).</summary>
     public System.Collections.ObjectModel.ObservableCollection<ChoiceItem> UiSizes { get; } = [];
-    private string _uiSize = "medium";
+    /// <summary>A handheld keeps two: its own screen's, and the TV's.</summary>
+    public string UiSizeTitle => Services.UiSize.Screen switch { Services.UiScreen.Handheld => "Text size on this screen", Services.UiScreen.Tv => "Text size on the TV", _ => "Text size" };
+
+    // ---- Screensaver ----
+    public System.Collections.ObjectModel.ObservableCollection<ChoiceItem> Screensavers { get; } = [];
+    public System.Collections.ObjectModel.ObservableCollection<ChoiceItem> ScreensaverTimes { get; } = [];
+    private string _saver = "art";
+    private int _saverMinutes = 5;
+    public bool HasScreensaver => _saver != "off";
+    public Action? PreviewScreensaver { get; set; }
+    [RelayCommand] private void TryScreensaver() => PreviewScreensaver?.Invoke();
+    [RelayCommand] private void SetScreensaver(string? key) { if (key is null) return; _saver = key; Save(s => s with { Screensaver = key }); SyncTheme(); }
+    [RelayCommand] private void SetScreensaverTime(string? key) { if (!int.TryParse(key, out int m)) return; _saverMinutes = m; Save(s => s with { ScreensaverMinutes = m }); SyncTheme(); }
 
     [RelayCommand]
     private void SetUiSize(string? key)
     {
         if (key is null) return;
-        _uiSize = key;
-        Services.UiSize.Set(key);
-        Save(s => s with { UiSize = key });
+        bool tv = Services.UiSize.Screen == Services.UiScreen.Tv;
+        Save(s => tv ? s with { UiSizeTv = key } : s with { UiSize = key });
         SyncTheme();
     }
 
     private void SyncTheme()
     {
         UiSizes.Clear();
-        foreach (var c in Services.UiSize.Choices) UiSizes.Add(new ChoiceItem(c.Name, c.Key, c.Key == _uiSize));
+        foreach (var c in Services.UiSize.Choices) UiSizes.Add(new ChoiceItem(c.Name, c.Key, c.Key == Services.UiSize.Key));
+        OnPropertyChanged(nameof(UiSizeTitle));
+        Screensavers.Clear();
+        foreach (var (key, name) in XStream.App.Controls.AnimatedBackdrop.Kinds.Prepend(("art", "Game art")).Append(("off", "Off"))) Screensavers.Add(new ChoiceItem(name, key, key == _saver));
+        ScreensaverTimes.Clear();
+        foreach (int m in new[] { 2, 5, 10, 20 }) ScreensaverTimes.Add(new ChoiceItem($"{m} minutes", m.ToString(System.Globalization.CultureInfo.InvariantCulture), m == _saverMinutes));
+        OnPropertyChanged(nameof(HasScreensaver));
         CouchBackgrounds.Clear();
         CouchBackgrounds.Add(new ChoiceItem("Game art", "art", _couchBackground == "art"));
         foreach (var (key, name) in XStream.App.Controls.AnimatedBackdrop.Kinds) CouchBackgrounds.Add(new ChoiceItem(name, key, _couchBackground == key));
@@ -158,7 +175,7 @@ public sealed partial class SettingsViewModel
     public bool CanReplaceDesktop => OperatingSystem.IsWindows();
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStartupStatus))] public partial string StartupStatus { get; set; } = "";
     public bool HasStartupStatus => StartupStatus.Length > 0;
-    private bool _loadingStartup;
+    private bool _loadingStartup, _watchingSize;
 
     private void LoadCouch(AppSettings s)
     {
@@ -169,7 +186,9 @@ public sealed partial class SettingsViewModel
         BootIntro = s.BootIntro;
         UiSounds = s.UiSounds;
         UiSoundVolume = s.UiSoundVolume;
-        _uiSize = s.UiSize;
+        _saver = s.Screensaver;
+        _saverMinutes = s.ScreensaverMinutes;
+        if (!_watchingSize) { _watchingSize = true; Services.UiSize.Changed += SyncTheme; }
         _accent = s.ThemeAccent;
         _background = s.ThemeBackground;
         _couchBackground = s.CouchBackground;
@@ -205,8 +224,63 @@ public sealed partial class SettingsViewModel
     /// <summary>The section is being looked at: what's installed.</summary>
     private async void FindEmulators()
     {
-        var names = await Task.Run(() => new XStream.Core.Local.Emulators().Names);
+        var found = await Task.Run(() => new XStream.Core.Local.Emulators());
+        var names = found.Names;
+        _emulators = found;
+        if (EmulatorItems.Count == 0)
+            foreach (var o in XStream.Core.Local.EmulatorSetup.Offers()) EmulatorItems.Add(new EmulatorItem(o));
+        foreach (var i in EmulatorItems) i.Installed = found.Has(i.Offer.Id);
+        ShowCores();
         EmulatorsFound = names.Count == 0 ? "No emulators found on this computer." : "Found: " + string.Join(", ", names) + ".";
+    }
+
+    private XStream.Core.Local.Emulators? _emulators;
+    public System.Collections.ObjectModel.ObservableCollection<EmulatorItem> EmulatorItems { get; } = [];
+    public string EmulatorSource => XStream.Core.Local.EmulatorSetup.ManagerName is { } m ? $"Vexel can install these for you from {m}, with each emulator's own licence. Some ask for permission. Emulators need your own games, and some need system files from your own console." : "Get opens each emulator's own site.";
+    [ObservableProperty] public partial string EmulatorNote { get; set; } = "";
+    [ObservableProperty] public partial string CoresText { get; set; } = "";
+    [ObservableProperty] public partial bool HasCoresToGet { get; set; }
+    private IReadOnlyList<string> _cores = [];
+    private bool _gettingCores;
+
+    private void ShowCores()
+    {
+        _cores = _emulators is { } e ? XStream.Core.Local.EmulatorSetup.Missing(Local?.RomSystems ?? [], e) : [];
+        HasCoresToGet = _cores.Count > 0 && !_gettingCores;
+        CoresText = _cores.Count == 1 ? "RetroArch needs 1 core for your games" : $"RetroArch needs {_cores.Count} cores for your games";
+    }
+
+    [RelayCommand]
+    private async Task GetCores()
+    {
+        if (_gettingCores || _emulators is not { } e || _cores.Count == 0) return;
+        _gettingCores = true;
+        HasCoresToGet = false;
+        var want = _cores;
+        var (got, problem) = await Task.Run(() => XStream.Core.Local.EmulatorSetup.GetCoresAsync(want, e, s => Avalonia.Threading.Dispatcher.UIThread.Post(() => EmulatorNote = s)));
+        EmulatorNote = (got == 0 ? "" : got == 1 ? "Got 1 core. " : $"Got {got} cores. ") + (problem is null ? "Your games are ready." : "Not all of them: " + problem);
+        _gettingCores = false;
+        Local?.RescanRoms();
+        FindEmulators();
+    }
+
+    [RelayCommand]
+    private async Task GetEmulator(EmulatorItem? item)
+    {
+        if (item is null || item.Busy || item.Installed) return;
+        if (item.Offer.Package is null)
+        {
+            try { XStream.Core.Local.InstalledGames.Start(XStream.Core.Local.LocalLaunch.Link(item.Offer.Site)); } catch (Exception e) { EmulatorNote = e.Message; }
+            return;
+        }
+        if (EmulatorItems.Any(i => i.Busy)) { EmulatorNote = "One at a time: the last one's still installing."; return; }
+        item.Busy = true;
+        EmulatorNote = $"Installing {item.Offer.Name}. This can take a few minutes.";
+        string? problem = await Task.Run(() => XStream.Core.Local.EmulatorSetup.Install(item.Offer, StreamLauncher.Trace));
+        item.Busy = false;
+        EmulatorNote = problem is null ? $"{item.Offer.Name} is installed." : $"{item.Offer.Name} wasn't installed: {problem}";
+        Local?.RescanRoms();
+        FindEmulators();
     }
 
     [RelayCommand]
@@ -244,4 +318,16 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] public partial string StoreApiKey { get; set; } = "";
     partial void OnStoreApiKeyChanged(string value) { Save(s => s with { StoreApiKey = value.Trim() }); if (!_loading) StoreKeyChanged?.Invoke(); }
     public event Action? StoreKeyChanged;
+}
+
+/// <summary>An emulator Vexel can get for you.</summary>
+public sealed partial class EmulatorItem(XStream.Core.Local.EmulatorSetup.Offer offer) : ObservableObject
+{
+    public XStream.Core.Local.EmulatorSetup.Offer Offer { get; } = offer;
+    public string Name => Offer.Name;
+    public string Plays => Offer.Plays;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Text), nameof(CanGet))] public partial bool Installed { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Text), nameof(CanGet))] public partial bool Busy { get; set; }
+    public string Text => Installed ? "Installed" : Busy ? "Installing…" : Offer.Package is null ? "Get from its site" : "Install";
+    public bool CanGet => !Installed && !Busy;
 }

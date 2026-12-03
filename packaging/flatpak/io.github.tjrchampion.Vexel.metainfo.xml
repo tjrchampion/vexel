@@ -89,6 +89,23 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.18.0" date="2026-12-03">
+      <description>
+        <p>Buttons changed while you play, your own games, and emulators set up for you:</p>
+        <ul>
+          <li>Change a game's buttons while you play it: quick settings, then Buttons. Saved to that game, with turbo and toggle.</li>
+          <li>Add any program as a game, with artwork, and rename it. An on-screen keyboard to search, and app icons on Windows.</li>
+          <li>Filter the library by store.</li>
+          <li>Install emulators from winget, Flathub or Homebrew, and get the RetroArch cores your games need. Ryujinx, Eden, Citron and Azahar are recognised if you have them.</li>
+          <li>A screensaver: your games' art or a moving background.</li>
+          <li>Vexel opens full screen by default. F11 or the menu changes it, and it's remembered.</li>
+          <li>Handhelds fit more on their own screen, and use a larger size on a TV. Each keeps its own text size.</li>
+          <li>Notifications you've seen or dismissed don't come back after a restart.</li>
+          <li>Steam downloads show progress as they go, estimated from Steam's own log.</li>
+          <li>Updating Vexel says what it's doing, or why it couldn't.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.17.0" date="2026-12-03">
       <description>
         <p>Downloads, and your whole library in one place:</p>

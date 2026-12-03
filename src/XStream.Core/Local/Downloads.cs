@@ -12,9 +12,10 @@ public enum DownloadState { Queued, Downloading, Installing, Paused }
 /// <param name="Id">As <see cref="InstalledGame.Id"/>, where the store's installed games are known the same way.</param>
 /// <param name="Done">Bytes so far, when the store says (null: it only says that it's under way).</param>
 /// <param name="Percent">0 to 1, when known.</param>
+/// <param name="About">How far is worked out, not said.</param>
 /// <param name="Speed">Bytes a second, when the store says.</param>
 public sealed record GameDownload(string Id, string Title, LocalStore Store, DownloadState State, bool Update,
-    double? Percent = null, long? Done = null, long? Total = null, double? Speed = null, TimeSpan? Left = null)
+    double? Percent = null, long? Done = null, long? Total = null, double? Speed = null, TimeSpan? Left = null, bool About = false)
 {
     /// <summary>Opens the store's own downloads, where it's paused or cancelled.</summary>
     public LocalLaunch Open => LocalLaunch.Link(Store switch
@@ -53,9 +54,25 @@ public static partial class Downloads
         foreach (var dir in paths.EpicManifestDirs) Add("Epic", () => Epic(dir, () => Runs("EpicGamesLauncher.exe", "EpicGamesLauncher", "EpicGamesLauncher-Mac-Shipping")));
         if (BattleNetDb is { } bn) Add("Battle.net", () => BattleNet(File.ReadAllBytes(bn), () => Runs("Agent.exe", "Agent", "Battle.net.exe", "Battle.net")));
         foreach (var dir in paths.HeroicDirs) Add("Heroic", () => Heroic(Text(Path.Combine(dir, "store", "download-manager.json")), HeroicLog(dir), DateTime.Now));
-        if (OperatingSystem.IsWindows()) Add("the Microsoft Store", () => WindowsStoreQueue.Read(installed));
+        if (OperatingSystem.IsWindows()) all.AddRange(StoreQueue(installed, log));
         return all.DistinctBy(d => d.Id).OrderBy(d => d.State is DownloadState.Downloading or DownloadState.Installing ? 0 : d.State == DownloadState.Queued ? 1 : 2)
             .ThenBy(d => d.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    private static Task<IReadOnlyList<GameDownload>>? _queue;
+    private static IReadOnlyList<GameDownload> _queueLast = [];
+    /// <summary>Windows' queue, waited for only briefly: if its service is slow, the other stores aren't held up.</summary>
+    private static IReadOnlyList<GameDownload> StoreQueue(IReadOnlyList<InstalledGame> installed, Action<string>? log)
+    {
+        _queue ??= Task.Run(() => WindowsStoreQueue.Read(installed));
+        try
+        {
+            if (!_queue.Wait(1500)) return _queueLast;
+            _queueLast = _queue.Result;
+        }
+        catch (AggregateException e) { log?.Invoke("Downloads: couldn't read the Microsoft Store: " + e.InnerException?.Message); _queueLast = []; }
+        _queue = null;
+        return _queueLast;
     }
 
     /// <summary>The program's own name, from its path or command line.</summary>
@@ -98,6 +115,10 @@ public static partial class Downloads
                 if (update && (said is { Over: true } || said is null && (flags & (Running | Started | Paused)) == 0)) continue;
                 long total = app.Long("BytesToDownload") ?? 0, done = app.Long("BytesDownloaded") ?? 0, stage = app.Long("BytesToStage") ?? 0, staged = app.Long("BytesStaged") ?? 0;
                 if (said is { Download: > 0 } s && total == 0) total = s.Download;
+                // Steam writes a manifest only now and then, so a download under way is followed by the speeds in its log.
+                bool about = false;
+                if (said is { Over: false, State: DownloadState.Downloading } && total > 0 && log.Estimate(id, now) is { } est && est > done)
+                    (done, about) = (Math.Min(est, (long)(total * 0.97)), true);
                 done = total > 0 ? Math.Min(done, total) : done;
                 var state = !running() ? DownloadState.Paused
                     : said is { Over: false } x ? x.State
@@ -106,7 +127,7 @@ public static partial class Downloads
                 double? percent = state == DownloadState.Installing && done >= total && stage > 0 ? Math.Clamp((double)staged / stage, 0, 1)
                     : total > 0 ? (double)done / total : null;
                 double? speed = state == DownloadState.Downloading && log.Speed is { } sp && now - log.SpeedAt is { TotalMinutes: >= 0 and < 2 } ? sp : null;
-                yield return new("steam:" + id, name, LocalStore.Steam, state, update, percent, total > 0 ? done : null, total > 0 ? total : null, speed);
+                yield return new("steam:" + id, name, LocalStore.Steam, state, update, percent, total > 0 ? done : null, total > 0 ? total : null, speed, About: about && state == DownloadState.Downloading);
             }
         }
     }
@@ -117,6 +138,24 @@ public static partial class Downloads
         /// <param name="Over">Nothing under way: installed, uninstalled, or only due an update.</param>
         public sealed record Said(DownloadState State, bool Over, long Download);
         private readonly Dictionary<string, (string State, string Doing, long Download)> _apps = [];
+        private readonly Dictionary<string, (DateTime At, long Had)> _started = [];
+        private readonly List<(DateTime At, double Speed)> _speeds = [];
+
+        /// <summary>Bytes so far, from when it began and each speed Steam wrote down since (about one a minute). Null: no telling.</summary>
+        public long? Estimate(string id, DateTime now)
+        {
+            if (!_started.TryGetValue(id, out var s) || now < s.At || now - s.At > TimeSpan.FromDays(2)) return null;
+            var since = _speeds.Where(x => x.At > s.At && x.At <= now).ToList();
+            // Nothing written yet: the last speed seen, if that was today's.
+            if (since.Count == 0)
+                return _speeds.LastOrDefault(x => x.At <= s.At && x.Speed > 0) is { Speed: > 0 } before && s.At - before.At < TimeSpan.FromHours(12)
+                    ? s.Had + (long)(before.Speed * Math.Min((now - s.At).TotalSeconds, 90)) : null;
+            double bytes = s.Had;
+            var last = s.At;
+            foreach (var (at, speed) in since) { bytes += speed * Math.Min((at - last).TotalSeconds, 180); last = at; }
+            bytes += since[^1].Speed * Math.Min((now - last).TotalSeconds, 90); // up to now, at the last speed
+            return (long)bytes;
+        }
         public double? Speed { get; private set; }
         public DateTime SpeedAt { get; private set; }
 
@@ -131,13 +170,21 @@ public static partial class Downloads
                     var a = log._apps.GetValueOrDefault(id, ("", "", 0L));
                     if (what == "state changed") a.Item1 = rest;
                     else if (what == "App update changed") a.Item2 = rest;
-                    else if (Bytes().Match(rest) is { Success: true } b) a.Item3 = long.Parse(b.Groups[1].Value, CultureInfo.InvariantCulture);
+                    else if (Bytes().Match(rest) is { Success: true } b)
+                    {
+                        a.Item3 = long.Parse(b.Groups[2].Value, CultureInfo.InvariantCulture);
+                        if (Stamp().Match(line) is { Success: true } st && DateTime.TryParse(st.Groups[1].Value, CultureInfo.InvariantCulture, out var began))
+                            log._started[id] = (began, long.Parse(b.Groups[1].Value, CultureInfo.InvariantCulture));
+                    }
                     else continue;
                     log._apps[id] = a;
                 }
                 else if (Rate().Match(line) is { Success: true } r && DateTime.TryParse(r.Groups[1].Value, CultureInfo.InvariantCulture, out var at)
                          && double.TryParse(r.Groups[2].Value, CultureInfo.InvariantCulture, out var mbps))
+                {
                     (log.Speed, log.SpeedAt) = (mbps > 0 ? mbps * 1e6 / 8 : null, at);
+                    log._speeds.Add((at, mbps * 1e6 / 8));
+                }
             }
             return log;
         }
@@ -154,8 +201,9 @@ public static partial class Downloads
             return new(DownloadState.Queued, true, a.Download);
         }
 
+        [GeneratedRegex(@"^\[([\d\- :]+)\]")] private static partial Regex Stamp();
         [GeneratedRegex(@"AppID (\d+) (state changed|App update changed|update started) : (.*)")] private static partial Regex App();
-        [GeneratedRegex(@"^download \d+/(\d+)")] private static partial Regex Bytes();
+        [GeneratedRegex(@"^download (\d+)/(\d+)")] private static partial Regex Bytes();
         [GeneratedRegex(@"^\[([\d\- :]+)\] Current download rate: ([\d.]+) Mbps")] private static partial Regex Rate();
     }
 
@@ -341,7 +389,7 @@ public static partial class Downloads
     /// <summary>"Downloading 42%", "Paused at 42%", "Updating 42%", "Installing".</summary>
     public static string Short(GameDownload d)
     {
-        string pc = d.Percent is { } p ? (d.State == DownloadState.Paused ? " at " : " ") + (int)Math.Floor(p * 100) + "%" : "";
+        string pc = d.Percent is { } p ? (d.State == DownloadState.Paused ? " at " : d.About ? " about " : " ") + (int)Math.Floor(p * 100 + 1e-6) + "%" : "";
         return d.State switch
         {
             DownloadState.Queued => "Waiting to " + (d.Update ? "update" : "download"),

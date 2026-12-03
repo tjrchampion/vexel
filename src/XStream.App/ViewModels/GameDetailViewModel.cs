@@ -116,6 +116,10 @@ public sealed partial class GameDetailViewModel(HomeViewModel home, PlayTimes ti
     /// <summary>Its store's count for a game that isn't installed (set by the shell).</summary>
     public Func<string, TimeSpan>? OwnedTime { get; set; }
 
+    /// <summary>Opens the store that's downloading it (set by the shell).</summary>
+    public Action<DownloadItem>? OpenDownload { get; set; }
+    [RelayCommand] private void ManageDownload() { if (Download is { } d) OpenDownload?.Invoke(d); }
+
     public Igdb? Igdb { get; set; }
     /// <summary>How long it takes to finish ("20 h"), when IGDB says.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTakes))] public partial string Takes { get; set; } = "";

@@ -63,24 +63,31 @@ public sealed partial class QuickMenuViewModel : ObservableObject
 
     // ---- Tabs: Quick, Performance, Display, Device (LB / RB switch) ----
 
-    public static readonly string[] TabNames = ["Quick", "Performance", "Display", "Device"];
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsQuickTab), nameof(IsPerformanceTab), nameof(IsDisplayTab), nameof(IsDeviceTab))]
+    public static readonly string[] TabNames = ["Quick", "Controls", "Performance", "Display", "Device"];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsQuickTab), nameof(IsControlsTab), nameof(IsPerformanceTab), nameof(IsDisplayTab), nameof(IsDeviceTab))]
     public partial int Tab { get; set; }
     public bool IsQuickTab => Tab == 0;
-    public bool IsPerformanceTab => Tab == 1;
-    public bool IsDisplayTab => Tab == 2;
-    public bool IsDeviceTab => Tab == 3;
+    public bool IsControlsTab => Tab == 1;
+    public bool IsPerformanceTab => Tab == 2;
+    public bool IsDisplayTab => Tab == 3;
+    public bool IsDeviceTab => Tab == 4;
+    /// <summary>Changing the game's buttons, here and now (set by the shell).</summary>
+    public PadChangesViewModel? Pad { get; set; }
+    public bool HasControlsTab => TabHasAnything(1);
+    partial void OnTabChanged(int value) => ShowPad();
+    private void ShowPad() => Pad?.Show(IsOpen && IsControlsTab);
     /// <summary>Tabs with nothing in them on this computer are skipped.</summary>
     private bool TabHasAnything(int t) => t switch
     {
-        1 => HasModes || HasPower || PowerUnavailable || HasCpuBoost || CanMaxFan || HasFrameLimit,
-        2 => HasBrightness || HasSizes || HasRates || HasAfmf || HasRsr || DisplayHint is not null,
-        3 => HasControllerMode || HasLights || HasOemButton || HasGameProfile,
+        1 => Pad is not null && (HasGame || OverStream),
+        2 => HasModes || HasPower || PowerUnavailable || HasCpuBoost || CanMaxFan || HasFrameLimit,
+        3 => HasBrightness || HasSizes || HasRates || HasAfmf || HasRsr || DisplayHint is not null,
+        4 => HasControllerMode || HasLights || HasOemButton || HasGameProfile,
         _ => true,
     };
-    public bool HasPerformanceTab => TabHasAnything(1);
-    public bool HasDisplayTab => TabHasAnything(2);
-    public bool HasDeviceTab => TabHasAnything(3);
+    public bool HasPerformanceTab => TabHasAnything(2);
+    public bool HasDisplayTab => TabHasAnything(3);
+    public bool HasDeviceTab => TabHasAnything(4);
 
     [RelayCommand] private void SelectTab(string? t) { if (int.TryParse(t, out int i)) Tab = i; }
 
@@ -650,12 +657,13 @@ public sealed partial class QuickMenuViewModel : ObservableObject
         _headerTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => { if (IsOpen) TickHeader(); });
         _headerTimer.Start();
         IsOpen = true;
-        foreach (var n in new[] { nameof(OverStream), nameof(ShowPlaces), nameof(Sounds) }) OnPropertyChanged(n);
-        if (InOverlay) Tab = 0;
+        foreach (var n in new[] { nameof(HasControlsTab), nameof(OverStream), nameof(ShowPlaces), nameof(Sounds) }) OnPropertyChanged(n);
+        if (InOverlay || !TabHasAnything(Tab)) Tab = 0;
     }
 
     partial void OnIsOpenChanged(bool value)
     {
+        ShowPad();
         if (value) return;
         _headerTimer?.Stop();
         Confirming = null;
@@ -706,7 +714,7 @@ public sealed partial class QuickMenuViewModel : ObservableObject
                          nameof(PerformanceNeedsSetup), nameof(PerformanceHint), nameof(HasPerformanceHint), nameof(IsQuiet), nameof(IsBalanced),
                          nameof(IsFast), nameof(ModeText), nameof(HasOemButton), nameof(OemButtonName),
                          nameof(HasDisplay), nameof(DisplayReady), nameof(DisplayHint), nameof(ResolutionText), nameof(RateText),
-                         nameof(HasPerformanceTab), nameof(HasDisplayTab), nameof(HasDeviceTab), nameof(PowerShort), nameof(ModeShort),
+                         nameof(HasControlsTab), nameof(HasPerformanceTab), nameof(HasDisplayTab), nameof(HasDeviceTab), nameof(PowerShort), nameof(ModeShort),
                          nameof(HasControllerMode), nameof(HasAmd), nameof(HasAfmf), nameof(HasRsr), nameof(HasFrameLimit), nameof(HasVolume), nameof(HasMic), nameof(HasCpuBoost), nameof(CpuBoostReady), nameof(HasLights), nameof(HasKeyboard),
                          nameof(HasWifiSettings), nameof(HasSignOut),
                      })

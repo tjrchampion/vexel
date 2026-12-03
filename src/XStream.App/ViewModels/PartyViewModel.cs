@@ -98,7 +98,14 @@ public sealed partial class PartyViewModel : ObservableObject
     public bool CanInvite => _stream.CanShare;
     private string MyName => PartyClient.Clean(Name, 24) is { Length: > 0 } n ? n : "Player";
 
-    partial void OnNameChanged(string value) => _settings.Update(s => s with { TogetherName = PartyClient.Clean(value, 24) });
+    partial void OnNameChanged(string value) { _settings.Update(s => s with { TogetherName = PartyClient.Clean(value, 24) }); OnPropertyChanged(nameof(SeenAs)); OnPropertyChanged(nameof(CanUseGamertag)); }
+    /// <summary>How you show to friends here: the name you typed, never anything from an account unless you press the button.</summary>
+    public string SeenAs => "Friends see you as " + MyName;
+    /// <summary>Set by the shell: your Xbox name, if one's connected.</summary>
+    public Func<string?>? Gamertag { get; set; }
+    public bool CanUseGamertag => Gamertag?.Invoke() is { Length: > 0 } g && PartyClient.Clean(g, 24) != Name;
+    public void GamertagKnown() => OnPropertyChanged(nameof(CanUseGamertag));
+    [RelayCommand] private void UseGamertag() { if (Gamertag?.Invoke() is { Length: > 0 } g) Name = PartyClient.Clean(g, 24); }
     partial void OnHiddenChanged(bool value) { _settings.Update(s => s with { PartyHidden = value }); Allow(); _ = _client?.FriendsChangedAsync(); }
 
     [RelayCommand]

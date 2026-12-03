@@ -31,6 +31,8 @@ public static partial class Emulation
         new("GameCube", ["gc", "gamecube", "ngc", "Nintendo - GameCube"], [".iso", ".rvz", ".gcz", ".gcm", ".ciso", ".m3u"], "Nintendo_-_GameCube", ["dolphin"], ["dolphin"]),
         new("Wii", ["wii", "Nintendo - Wii"], [".iso", ".rvz", ".wbfs", ".wad", ".gcz", ".m3u"], "Nintendo_-_Wii", ["dolphin"], ["dolphin"]),
         new("Wii U", ["wiiu", "Nintendo - Wii U"], [".wua", ".wud", ".wux", ".rpx"], "Nintendo_-_Wii_U", [], ["cemu"]),
+        new("Nintendo Switch", ["switch", "nx", "Nintendo - Nintendo Switch"], [".nsp", ".xci"], "Nintendo_-_Nintendo_Switch", [], ["ryujinx", "eden", "citron"]),
+        new("Nintendo 3DS", ["n3ds", "3ds", "Nintendo - Nintendo 3DS"], [".3ds", ".cci", ".cxi"], "Nintendo_-_Nintendo_3DS", [], ["azahar"]),
         new("Game Boy", ["gb", "gameboy", "Nintendo - Game Boy"], [".gb", .. Zips], "Nintendo_-_Game_Boy", ["gambatte", "mgba", "sameboy"], ["mgba"]),
         new("Game Boy Color", ["gbc", "Nintendo - Game Boy Color"], [".gbc", .. Zips], "Nintendo_-_Game_Boy_Color", ["gambatte", "mgba", "sameboy"], ["mgba"]),
         new("Game Boy Advance", ["gba", "Nintendo - Game Boy Advance"], [".gba", .. Zips], "Nintendo_-_Game_Boy_Advance", ["mgba", "vbam", "gpsp"], ["mgba"]),
@@ -201,12 +203,33 @@ public sealed class Emulators
         new("flycast", "Flycast", ["{rom}"], ["flycast/flycast.exe", "Flycast/flycast.exe"], ["Flycast.app/Contents/MacOS/Flycast"], ["flycast"], "org.flycast.Flycast"),
         new("mgba", "mGBA", ["-f", "{rom}"], ["mGBA/mGBA.exe"], ["mGBA.app/Contents/MacOS/mGBA"], ["mgba-qt"], "io.mgba.mGBA"),
         new("melonds", "melonDS", ["-f", "{rom}"], ["melonDS/melonDS.exe"], ["melonDS.app/Contents/MacOS/melonDS"], ["melonDS"], "net.kuribo64.melonDS"),
+        // Recognised when you have them; Vexel doesn't offer to get them.
+        new("ryujinx", "Ryujinx", ["--fullscreen", "{rom}"], ["Ryujinx/Ryujinx.exe", "publish/Ryujinx.exe", "Ryujinx/publish/Ryujinx.exe"], ["Ryujinx.app/Contents/MacOS/Ryujinx"], ["Ryujinx", "ryujinx", "publish/Ryujinx", "publish/Ryujinx.sh"], "io.github.ryubing.Ryujinx"),
+        new("eden", "Eden", ["-f", "-g", "{rom}"], ["Eden/eden.exe", "eden/eden.exe"], ["eden.app/Contents/MacOS/eden"], ["eden"], "dev.eden_emu.eden"),
+        new("citron", "Citron", ["-f", "-g", "{rom}"], ["Citron/citron.exe", "citron/citron.exe"], ["citron.app/Contents/MacOS/citron"], ["citron"], "org.citron_emu.citron"),
+        new("azahar", "Azahar", ["-f", "{rom}"], ["Azahar/azahar.exe", "azahar/azahar.exe"], ["azahar.app/Contents/MacOS/azahar", "Azahar.app/Contents/MacOS/azahar"], ["azahar"], "org.azahar_emu.Azahar"),
     ];
 
     /// <summary>Found: the kind, the program, and what comes before its arguments ("flatpak run …").</summary>
     private readonly Dictionary<string, (Kind Kind, string File, string[] Before)> _found = [];
     private readonly List<string> _cores;
     private readonly string _coreEnding;
+
+    /// <summary>It's installed (by its short name).</summary>
+    public bool Has(string id) => _found.ContainsKey(id);
+    public bool HasRetroArch => Has("retroarch");
+    /// <summary>Where RetroArch keeps its cores, to put more there (null: can't tell).</summary>
+    public string? CoreHome
+    {
+        get
+        {
+            if (!_found.TryGetValue("retroarch", out var ra)) return null;
+            if (OperatingSystem.IsWindows()) return Path.Combine(Path.GetDirectoryName(ra.File)!, "cores");
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (OperatingSystem.IsMacOS()) return Path.Combine(home, "Library", "Application Support", "RetroArch", "cores");
+            return ra.Before.Length > 0 ? Path.Combine(home, ".var", "app", "org.libretro.RetroArch", "config", "retroarch", "cores") : Path.Combine(home, ".config", "retroarch", "cores");
+        }
+    }
 
     /// <summary>What's installed, by name.</summary>
     public IReadOnlyList<string> Names => _found.Values.Select(f => f.Kind.Name).ToList();
@@ -222,6 +245,9 @@ public sealed class Emulators
         {
             string[] names = OperatingSystem.IsWindows() ? k.Windows : OperatingSystem.IsMacOS() ? k.Mac : k.Linux;
             string? file = places.SelectMany(p => names.Select(n => Path.Combine(p, n.Replace('/', Path.DirectorySeparatorChar)))).FirstOrDefault(File.Exists);
+            if (file is null && OperatingSystem.IsMacOS()) file = Versioned(places, names);
+            if (file is null && OperatingSystem.IsWindows()) // a package folder has the program itself at its top
+                file = places.Where(p => p.Contains(@"\WinGet\Packages\", StringComparison.OrdinalIgnoreCase)).SelectMany(p => names.Select(n => Path.Combine(p, n[(n.LastIndexOf('/') + 1)..]))).FirstOrDefault(File.Exists);
             if (file is not null) _found[k.Id] = (k, Host(file), []);
             else if (OperatingSystem.IsLinux() && AppImage(places, k) is { } image) _found[k.Id] = (k, image, []);
             else if (OperatingSystem.IsLinux() && flatpak(k.Flatpak)) _found[k.Id] = (k, "flatpak", ["run", k.Flatpak]);
@@ -262,6 +288,23 @@ public sealed class Emulators
     /// <summary>Public for tests.</summary>
     public static bool InRetroDeck(string rom) => rom.Contains("/retrodeck/roms/", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>"PCSX2-v2.2.app": a Mac app with its version in its name.</summary>
+    private static string? Versioned(IReadOnlyList<string> places, string[] names)
+    {
+        foreach (var p in places.Where(Directory.Exists))
+            foreach (var n in names.Where(n => n.Contains(".app/", StringComparison.Ordinal)))
+            {
+                string app = n[..n.IndexOf(".app/", StringComparison.Ordinal)], rest = n[(app.Length + 5)..];
+                try
+                {
+                    foreach (var dir in Directory.GetDirectories(p, app + "*.app").Order(StringComparer.Ordinal).Reverse())
+                        if (Path.GetFileNameWithoutExtension(dir) is var name && name.Length > app.Length && name[app.Length] is '-' or ' ' or '_' && Path.Combine(dir, rest) is var file && File.Exists(file)) return file;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        return null;
+    }
+
     /// <summary>EmuDeck's way on Linux: pcsx2-Qt.AppImage, DuckStation-x64.AppImage… Public for tests.</summary>
     public static bool IsAppImageOf(string file, string name, string id)
     {
@@ -295,6 +338,10 @@ public sealed class Emulators
             list.AddRange([Path.Combine(roaming, "EmuDeck", "Emulators"), roaming, local, Path.Combine(local, "Programs"), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)]);
             foreach (var d in new[] { "C:\\", "D:\\", "E:\\" }) list.AddRange([d, Path.Combine(d, "Emulators"), Path.Combine(d, "Emulation", "tools"), Path.Combine(d, "RetroBat", "emulators")]);
             list.Add(Path.Combine(home, "scoop", "apps"));
+            // winget's programs without an installer: …\WinGet\Packages\<package>\ with the program inside, or a folder down.
+            string packages = Path.Combine(local, "Microsoft", "WinGet", "Packages");
+            try { if (Directory.Exists(packages)) foreach (var p in Directory.GetDirectories(packages)) list.AddRange([p, .. Directory.GetDirectories(p)]); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         else if (OperatingSystem.IsMacOS()) list.AddRange(["/Applications", Path.Combine(home, "Applications")]);
         else list.AddRange([InSandbox("/usr/bin"), InSandbox("/usr/local/bin"), InSandbox("/usr/games"), Path.Combine(home, ".local", "bin"), Path.Combine(home, "Applications")]);

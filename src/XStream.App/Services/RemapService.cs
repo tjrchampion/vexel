@@ -23,12 +23,16 @@ public sealed class RemapService : IDisposable
         _say = say;
         if (OperatingSystem.IsWindows()) _ = Task.Run(() => { try { HidHide.Show(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }); // after a crash
         power.Changed += () => Sync(power);
-        settings.Changed += s => { if (_want is { } k) _ = ApplyAsync(k, announce: false); }; // edited while it's on
+        settings.Changed += s => { if (_want is { } k) _ = ApplyAsync(k, announce: true); }; // edited while it's on
     }
 
     public static string Key(string gameId) => "local:" + gameId;
     /// <summary>Vexel's menu is over the game.</summary>
     public bool Paused { set => _remap.Paused = value; }
+    /// <summary>The controller as it really is while its buttons are being changed (only a ROG Ally's own layout gets in the way).</summary>
+    public void Plain(bool on) => _ = Task.Run(() => _remap.Plain(on));
+    /// <summary>Why a game's buttons can't be changed here (null: they can).</summary>
+    public static string? Problem(string key, ControllerProfile p) => key.StartsWith("local:", StringComparison.Ordinal) ? LocalRemap.Unavailable(LocalRemap.Wanted(p) ? p : p with { ButtonMapping = "A=B", OwnLayout = null }) : null;
 
     private ControllerProfile? Profile(string key) => _settings.Current.GameProfile(key) is not null && _settings.Current.ControllerFor(key) is var p && LocalRemap.Wanted(p) ? p : null;
 

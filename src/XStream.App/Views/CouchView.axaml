@@ -399,9 +399,12 @@
         <!-- An update is ready -->
         <Border DockPanel.Dock="Top" Margin="96,10,96,0" Padding="28,14" CornerRadius="18" Background="{StaticResource AccentSoft}" IsVisible="{Binding HasUpdate}">
           <Grid ColumnDefinitions="*,Auto,Auto">
-            <TextBlock Text="{Binding Main.UpdateText}" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="{Binding Main.UpdateText}" FontSize="26" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Main.UpdateNote}" FontSize="22" TextWrapping="Wrap" Foreground="{StaticResource Muted}" IsVisible="{Binding Main.HasUpdateNote}" />
+            </StackPanel>
             <Button Grid.Column="1" Classes="cchip no-default" Content="Later" Margin="0,0,12,0" Command="{Binding Main.DismissUpdateCommand}" />
-            <Button Grid.Column="2" Classes="cchip on no-default" Content="Restart now" Command="{Binding Main.RestartToUpdateCommand}" IsEnabled="{Binding !Stream.IsRunning}" />
+            <Button Grid.Column="2" Classes="cchip on no-default" Content="Restart now" Command="{Binding Main.RestartToUpdateCommand}" IsEnabled="{Binding !Main.Updating}" />
           </Grid>
         </Border>
 
@@ -605,6 +608,12 @@
               <TextBlock Text="{Binding CountText}" FontSize="24" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" />
               <Button Classes="cchip no-default" Command="{Binding EditCommand}" IsVisible="{Binding InCollection}" ToolTip.Tip="Rename or delete this collection" AutomationProperties.Name="Rename or delete this collection">
                 <PathIcon Data="{StaticResource Icon.Pencil}" Width="24" Height="24" />
+              </Button>
+              <Button Classes="cchip no-default" Command="{Binding PickStoreCommand}" IsVisible="{Binding HasStores}" AutomationProperties.Name="Store">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <PathIcon Data="{StaticResource Icon.Tag}" Width="24" Height="24" />
+                  <TextBlock Text="{Binding StoreText}" VerticalAlignment="Center" />
+                </StackPanel>
               </Button>
               <Button Classes="cchip no-default" Command="{Binding PickSortCommand}" AutomationProperties.Name="Sort">
                 <StackPanel Orientation="Horizontal" Spacing="12">
@@ -1224,6 +1233,7 @@
                 <StackPanel Spacing="12" IsVisible="{Binding IsDownloading}">
                   <TextBlock Text="{Binding Download.Line, FallbackValue=''}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                   <ProgressBar Value="{Binding Download.Percent, FallbackValue=0}" Minimum="0" Maximum="100" Height="8" MinHeight="8" CornerRadius="4" Background="{StaticResource Surface3}" Foreground="{StaticResource Accent}" IsVisible="{Binding Download.HasPercent, FallbackValue=False}" />
+                  <Button Classes="cchip no-default" HorizontalAlignment="Left" Content="{Binding Download.OpenText, FallbackValue=''}" Command="{Binding ManageDownloadCommand}" />
                 </StackPanel>
                 <ItemsControl ItemsSource="{Binding Options}" VerticalAlignment="Top">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

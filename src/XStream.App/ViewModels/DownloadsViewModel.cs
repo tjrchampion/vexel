@@ -21,6 +21,8 @@ public sealed partial class DownloadItem(GameDownload d) : ObservableObject
     public string State => Downloads.Short(Game);
     /// <summary>"Steam · 3.1 of 12 GB · 24 MB/s · about 6 min left".</summary>
     public string Detail => string.Join(" · ", new[] { InstalledGames.StoreName(Game.Store), Downloads.Detail(Game) }.Where(s => s.Length > 0));
+    /// <summary>The button on a game's page: "Open in Steam".</summary>
+    public string OpenText => "Pause or cancel in " + InstalledGames.StoreName(Game.Store);
     /// <summary>On a game's page.</summary>
     public string Line => State + " · " + Detail;
     public bool HasPercent => Game.Percent is not null;
@@ -42,6 +44,8 @@ public sealed partial class DownloadsViewModel : ObservableObject
     private readonly DispatcherTimer _timer;
     private readonly Dictionary<string, (GameDownload Game, DateTime Until)> _finishing = [];
     private bool _looking;
+    /// <summary>Something's just been asked for: look often until it shows up.</summary>
+    private DateTime _eager;
 
     public DownloadsViewModel(LocalHomeSource local, HomeViewModel home)
     {
@@ -51,6 +55,7 @@ public sealed partial class DownloadsViewModel : ObservableObject
         home.Download = title => Find(title);
         if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_DOWNLOADS") is { Length: > 0 } demo) { DispatcherTimer.RunOnce(() => Demo(demo), TimeSpan.FromSeconds(2)); return; }
         if (LocalHomeSource.InDemo) return;
+        local.Installing += () => { _eager = DateTime.UtcNow.AddMinutes(3); _timer.Interval = Busy; _ = LookAsync(); };
         local.Changed += () => _ = LookAsync();
         _timer.Start();
     }
@@ -115,7 +120,7 @@ public sealed partial class DownloadsViewModel : ObservableObject
             if (at != i && i < Items.Count) Items.Move(at, i);
         }
         for (int i = 0; i < Items.Count; i++) Items[i].IsFirst = i == 0;
-        var every = Items.Any(i => !i.Dim) || _finishing.Count > 0 || IsOpen ? Busy : Quiet;
+        var every = Items.Any(i => !i.Dim) || _finishing.Count > 0 || IsOpen || DateTime.UtcNow < _eager ? Busy : Quiet;
         if (_timer.Interval != every) _timer.Interval = every;
         if (had != Any) OnPropertyChanged(nameof(Any));
         if (had || Any) { _home.ShowDownloads(); Changed?.Invoke(); }

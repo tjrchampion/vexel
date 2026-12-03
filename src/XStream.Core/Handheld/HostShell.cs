@@ -36,6 +36,10 @@ internal static class HostShell
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
     }
 
+    /// <summary>The same, always outside Vexel's Flatpak (flatpak itself is out there too).</summary>
+    public static (int Code, string Output)? RunOnHost(string file, IEnumerable<string> args, int timeoutMs) =>
+        InFlatpak ? Run("flatpak-spawn", ["--host", file, .. args], timeoutMs) : Run(file, args, timeoutMs);
+
     /// <summary>Writes a value to a system file (sysfs). Null when it worked, else why not.</summary>
     public static string? Write(string path, string value)
     {

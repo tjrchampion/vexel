@@ -71,6 +71,14 @@ public partial class App : Application
             // Controller navigation (paused while streaming: the stream reads the pad itself).
             _pad = new GamepadNavigator(window);
             _pad.Back += vm.Back;
+            // The screensaver: Vexel in front, nothing playing, nobody there.
+            var idle = new IdleWatch(window,
+                () => settings.Current.Screensaver == "off" ? null : TimeSpan.FromMinutes(Math.Clamp(settings.Current.ScreensaverMinutes, 1, 120)),
+                () => window.IsActive && window.WindowState != WindowState.Minimized && !vm.Stream.IsRunning && !vm.Accounts.IsFirstRun && vm.ShellEnabled && !vm.Party.MicButton.Choosing && GamepadNavigator.Hold?.Invoke() != true);
+            _pad.Watch = idle.Pad;
+            idle.Changed += on => { if (on) window.Saver.Start(settings.Current.Screensaver, vm.Home.Pictures()); else window.Saver.Stop(); };
+            vm.SettingsPage.PreviewScreensaver = () => DispatcherTimer.RunOnce(idle.Start, TimeSpan.FromMilliseconds(400));
+            if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SAVER") is { Length: > 0 } saver) DispatcherTimer.RunOnce(() => window.Saver.Start(saver, vm.Home.Pictures()), TimeSpan.FromSeconds(3));
             // Navigation sounds (Settings): the controller's moves make theirs in the navigator; panels, here as they open.
             void ApplySounds(XStream.Core.Config.AppSettings s)
             {
@@ -81,8 +89,24 @@ public partial class App : Application
             XStream.Core.Handheld.AllyHid.Log = StreamLauncher.Trace;
             ApplySounds(settings.Current);
             settings.Changed += ApplySounds;
-            UiSize.Set(Environment.GetEnvironmentVariable("XSTREAM_DEMO_UISIZE") ?? settings.Current.UiSize);
-            settings.Changed += s => UiSize.Set(s.UiSize);
+            string? demoSize = Environment.GetEnvironmentVariable("XSTREAM_DEMO_UISIZE");
+            UiSize.Set(demoSize ?? settings.Current.UiSize, demoSize ?? settings.Current.UiSizeTv);
+            settings.Changed += s => UiSize.Set(s.UiSize, s.UiSizeTv);
+            // A handheld: its own screen, or the TV it's plugged into? Looked at again whenever the screens or the window change.
+            void LookAtScreen()
+            {
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SCREEN") is { Length: > 0 } ds && Enum.TryParse<UiScreen>(ds, true, out var fake)) { UiSize.On(fake); return; }
+                if (XStream.Core.Handheld.HandheldDevice.Current is null && !XStream.Core.Native.SteamDeck.IsDeckOrGameMode) return;
+                var on = window.Screens.ScreenFromWindow(window);
+                bool? own = XStream.Core.Native.ScreenKind.IsBuiltIn(window.TryGetPlatformHandle()?.Handle ?? 0, on?.DisplayName);
+                // Can't tell: no handheld's own screen is as big as a 4K TV.
+                UiSize.On(own ?? Math.Max(on?.Bounds.Width ?? 0, on?.Bounds.Height ?? 0) <= 2600 ? UiScreen.Handheld : UiScreen.Tv);
+            }
+            void LookSoon() => DispatcherTimer.RunOnce(LookAtScreen, TimeSpan.FromMilliseconds(400));
+            window.Opened += (_, _) => { LookAtScreen(); LookSoon(); };
+            window.Screens.Changed += (_, _) => LookSoon();
+            window.PositionChanged += (_, _) => LookSoon();
+            window.Resized += (_, _) => LookSoon();
             bool panelWas = false;
             void PanelSound()
             {
@@ -562,12 +586,17 @@ public partial class App : Application
             var updateTimer = new DispatcherTimer(TimeSpan.FromHours(6), DispatcherPriority.Background, async (_, _) => await vm.Updates.CheckAsync());
             updateTimer.Start();
             DispatcherTimer.RunOnce(() => _ = vm.Updates.CheckAsync(), TimeSpan.FromSeconds(3));
-            vm.RestartRequested += () =>
+            vm.RestartRequested += async () =>
             {
                 if (vm.Stream.IsRunning) return;
                 launcher.DropStandby();
-                if (vm.Updates.ApplyAndRestart()) desktop.Shutdown();
-                else vm.SettingsPage.UpdateStatus = vm.Updates.Status;
+                vm.Updating = true;
+                vm.UpdateNote = "Installing…";
+                // Checking and copying it takes a moment: not on the window's own thread, so it can say so.
+                bool done = await Task.Run(vm.Updates.ApplyAndRestart);
+                if (done) { desktop.Shutdown(); return; }
+                vm.Updating = false;
+                vm.UpdateNote = vm.SettingsPage.UpdateStatus = vm.Updates.Status;
             };
 
             // Discord: "Playing <game> via Vexel" while the picture is up. What's running is looked up when the

@@ -2,13 +2,16 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using XStream.App.Services;
+using XStream.Core.Config;
 
 namespace XStream.App.ViewModels;
 
 /// <summary>One thing in the notifications panel. A press opens it; invites can be accepted or turned down there too.</summary>
-public sealed class Notification(string key, string icon, string title, string detail, Action open, string? accept = null, Action? onAccept = null, string decline = "", Action? onDecline = null)
+public sealed class Notification(string key, string icon, string title, string detail, Action open, string? accept = null, Action? onAccept = null, string decline = "", Action? onDecline = null, string stamp = "")
 {
     public string Key { get; } = key;
+    /// <summary>What's remembered about it once it's been seen or put away (a newer message from the same friend is a new one).</summary>
+    internal string Memory { get; } = key + "|" + stamp;
     public string Icon { get; } = icon;
     public string Title { get; } = title;
     public string Detail { get; } = detail;
@@ -33,6 +36,9 @@ public sealed partial class NotificationsViewModel : ObservableObject
     private readonly MainViewModel _main;
     private readonly Dictionary<string, DateTimeOffset> _messages = [];
     private readonly HashSet<string> _xboxInvites = [];
+    private readonly SeenStore _seen = new(Demoing ? Path.Combine(Path.GetTempPath(), $"vexel-seen-{Environment.ProcessId}.json") : null);
+    private static bool Demoing => Environment.GetEnvironmentVariable("XSTREAM_DEMO_COUCH") is { Length: > 0 };
+    private static readonly TimeSpan AskAgain = TimeSpan.FromDays(7);
     private bool _inboxSeen;
     private int _toastVersion;
 
@@ -46,19 +52,19 @@ public sealed partial class NotificationsViewModel : ObservableObject
         main.LocalHome.NewGames += games =>
         {
             if (games.Count is 0 or > 10) return; // a drive or launcher came back: not new games
-            foreach (var g in games) Add(new("game:" + g.Id, "Icon.Grid", g.Title, "Installed and ready to play", () => main.Go("Library")), quiet: true);
+            foreach (var g in games) Add(new("game:" + g.Id, "Icon.Grid", g.Title, "Installed and ready to play", () => main.Go("Library"), stamp: Day), quiet: true);
         };
         main.Downloads.Finished += (g, update) =>
         {
             void Play() { if (main.Home.Find(g.Title, 1).FirstOrDefault() is { } t) main.Home.ShowDetails?.Invoke(t); else main.Go("Library"); }
-            Add(new("game:" + g.Id, "Icon.Download", g.Title, update ? "Updated and ready to play" : "Installed and ready to play", Play, "Open"), quiet: update);
+            Add(new("game:" + g.Id, "Icon.Download", g.Title, update ? "Updated and ready to play" : "Installed and ready to play", Play, "Open", stamp: Day), quiet: update);
         };
         main.Store.PriceDropped = (g, d) => Add(new("price:" + g.Id, "Icon.Tag", g.Title, $"{XStream.Core.Market.Money.Format(d.Price)} at {d.Shop.Name}, {d.Cut}% off",
-            () => { main.Go("Store"); main.Store.OpenWished(g); }, "See prices"));
+            () => { main.Go("Store"); main.Store.OpenWished(g); }, "See prices", stamp: d.Price.ToString() ?? ""));
         main.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.UpdateText) && main.UpdateText.Length > 0)
-                Add(new("update", "Icon.Rocket", main.UpdateText, "Restart Vexel to install it", () => main.RestartToUpdateCommand.Execute(null), "Restart now", null), quiet: true);
+                Add(new("update", "Icon.Rocket", main.UpdateText, "Restart Vexel to install it", () => main.RestartToUpdateCommand.Execute(null), "Restart now", stamp: main.UpdateText), quiet: true);
         };
         SyncParty();
     }
@@ -85,12 +91,15 @@ public sealed partial class NotificationsViewModel : ObservableObject
 
     public void Add(Notification n, bool quiet = false)
     {
+        // Put away before (perhaps before a restart): it stays away. A friend request may ask again in a week.
+        var was = _seen.Of(n.Memory, n.Key.StartsWith("request:", StringComparison.Ordinal) ? AskAgain : null);
+        if (was == SeenStore.State.Gone) return;
         foreach (var old in Items.Where(i => i.Key == n.Key).ToList()) Remove(old);
         Items.Insert(n.IsInvite ? 0 : Items.Count(i => i.IsInvite), n); // invites stay on top
         while (Items.Count > Most) Remove(Items.LastOrDefault(i => !i.IsInvite && i != n) ?? Items[^1]);
-        _unseen.Add(n);
+        if (was == SeenStore.State.New || n.IsInvite) _unseen.Add(n);
         Count();
-        if (quiet) return;
+        if (quiet || was == SeenStore.State.Seen) return;
         XStream.Core.Audio.UiSounds.Play(XStream.Core.Audio.UiSound.Notify);
         if (OverGames && ShowOverGame?.Invoke(n) == true) return;
         ShowToast(n);
@@ -104,6 +113,8 @@ public sealed partial class NotificationsViewModel : ObservableObject
         if (v == _toastVersion) Toast = null;
     }
 
+    /// <summary>Put away from somewhere else.</summary>
+    public void Put(string key, string stamp) { _seen.Set(SeenStore.State.Gone, key + "|" + stamp); Remove(key); }
     public void Remove(string key) { if (Items.FirstOrDefault(i => i.Key == key) is { } n) Remove(n); }
 
     private void Remove(Notification n)
@@ -122,25 +133,29 @@ public sealed partial class NotificationsViewModel : ObservableObject
     }
 
     /// <summary>The panel closed: everything in it has been seen. Invites keep the bell lit until they're answered.</summary>
-    public void Seen() { Toast = null; _unseen.RemoveWhere(n => !n.IsInvite); Count(); }
+    public void Seen() { Toast = null; _seen.Set(SeenStore.State.Seen, Items.Where(n => !n.IsInvite).Select(n => n.Memory)); _unseen.RemoveWhere(n => !n.IsInvite); Count(); }
 
     [RelayCommand]
     private void Accept(Notification? n)
     {
         if (n is null) return;
+        _seen.Set(SeenStore.State.Gone, n.Memory);
         Remove(n);
         Chosen?.Invoke();
         n.Accept();
     }
 
-    [RelayCommand] private void Decline(Notification? n) { if (n is null) return; Remove(n); n.Decline?.Invoke(); }
+    [RelayCommand] private void Decline(Notification? n) { if (n is null) return; _seen.Set(SeenStore.State.Gone, n.Memory); Remove(n); n.Decline?.Invoke(); }
 
     [RelayCommand]
-    private void Clear() { foreach (var n in Items.Where(i => !i.IsInvite).ToList()) Remove(n); }
+    private void Clear() { _seen.Set(SeenStore.State.Gone, Items.Where(i => !i.IsInvite).Select(i => i.Memory)); foreach (var n in Items.Where(i => !i.IsInvite).ToList()) Remove(n); }
 
     // ---- Where they come from ----
 
-    private static string KeyOf(PartyInvite i) => (i.IsRequest ? "request:" : i.Voice ? "party:" : "stream:") + i.From + ":" + i.Code.GetHashCode();
+    // Installed (or updated) again another day is news again.
+    private static string Day => DateTime.Today.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string KeyOf(PartyInvite i) => (i.IsRequest ? "request:" : i.Voice ? "party:" : "stream:") + i.From + ":" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(i.Code)), 0, 8); // the same after a restart
 
     private void SyncParty()
     {
@@ -164,7 +179,7 @@ public sealed partial class NotificationsViewModel : ObservableObject
         {
             if (_messages.TryGetValue(c.Xuid, out var at) && at >= c.Thread.At) continue;
             _messages[c.Xuid] = c.Thread.At;
-            Add(new("msg:" + c.Xuid, "Icon.Message", c.Name, c.Preview, () => { OpenFriends("Messages"); f.OpenConversationCommand.Execute(c); }), quiet: !_inboxSeen);
+            Add(new("msg:" + c.Xuid, "Icon.Message", c.Name, c.Preview, () => { OpenFriends("Messages"); f.OpenConversationCommand.Execute(c); }, stamp: c.Thread.At.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture)), quiet: !_inboxSeen);
         }
         _inboxSeen = true; // what was waiting when Vexel opened is listed without a fuss
     }

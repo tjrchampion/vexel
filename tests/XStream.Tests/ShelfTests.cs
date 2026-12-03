@@ -254,11 +254,11 @@ static class ShelfTests
             Directory.CreateDirectory(Path.Combine(d, "steamapps")); Directory.CreateDirectory(Path.Combine(d, "logs"));
             void App(string id, string name, int flags, long total = 0, long done = 0, long stage = 0, long staged = 0) => File.WriteAllText(Path.Combine(d, "steamapps", $"appmanifest_{id}.acf"),
                 $"\"AppState\"\n{{\n\"appid\" \"{id}\"\n\"name\" \"{name}\"\n\"StateFlags\" \"{flags}\"\n\"BytesToDownload\" \"{total}\"\n\"BytesDownloaded\" \"{done}\"\n\"BytesToStage\" \"{stage}\"\n\"BytesStaged\" \"{staged}\"\n}}\n");
-            App("10", "Live", 1026, 1000, 250); App("20", "Waiting", 2); App("30", "Scheduled", 6, 500); App("40", "Whole", 4, 500, 500);
+            App("10", "Live", 1026, 1_000_000_000, 0); App("20", "Waiting", 2); App("30", "Scheduled", 6, 500); App("40", "Whole", 4, 500, 500);
             App("50", "Unpacking", 1030, 800, 800, 400, 100); App("60", "Held", 1538, 100, 30); App("70", "Stopped", 1026, 100, 90); App("80", "Finished", 1030, 10, 10);
             File.WriteAllText(Path.Combine(d, "logs", "content_log.txt"), string.Join("\r\n",
                 "[2026-12-03 10:00:00] AppID 10 state changed : Update Required,Update Queued,Update Running,Update Started,",
-                "[2026-12-03 10:00:01] AppID 10 update started : download 0/1000, store 0/0, reuse 0/0, delta 0/0, stage 0/2000 ",
+                "[2026-12-03 10:00:01] AppID 10 update started : download 0/1000000000, store 0/0, reuse 0/0, delta 0/0, stage 0/2000 ",
                 "[2026-12-03 10:00:01] AppID 10 App update changed : Running Update,Downloading,Staging,",
                 "[2026-12-03 10:00:02] AppID 30 state changed : Update Required,Fully Installed, (Update delayed for 483143 secs)",
                 "[2026-12-03 10:00:02] AppID 50 state changed : Update Required,Fully Installed,Update Queued,Update Running,Update Started,",
@@ -268,9 +268,10 @@ static class ShelfTests
                 "[2026-12-03 10:00:05] Current download rate: 80.000 Mbps", ""));
             var at = new DateTime(2026, 12, 3, 10, 0, 30);
             string Say(bool on, DateTime when) => string.Join(",", Downloads.Steam(d, () => on, when).OrderBy(x => x.Id).Select(x => $"{x.Title}:{Downloads.Short(x)}"));
-            Eq("Live:Downloading 25%,Waiting:Waiting to download,Unpacking:Updating 25%,Held:Paused at 30%,Stopped:Paused at 90%", Say(true, at));
-            True(Say(false, at).StartsWith("Live:Paused at 25%,Waiting:Paused"), "Steam isn't running");
+            Eq("Live:Downloading about 29%,Waiting:Waiting to download,Unpacking:Updating 25%,Held:Paused at 30%,Stopped:Paused at 90%", Say(true, at));
+            Eq("Paused", Downloads.Short(Downloads.Steam(d, () => false, at).First(x => x.Id == "steam:10"))[..6]); Eq("Paused", Downloads.Short(Downloads.Steam(d, () => false, at).First(x => x.Id == "steam:20")));
             Eq(10_000_000.0, Downloads.Steam(d, () => true, at).First(x => x.Id == "steam:10").Speed!.Value);
+            Eq("Live:Downloading about 94%", Say(true, at.AddMinutes(5)).Split(',')[0]); // 4 s and then 90 at the last speed: no further without news
             True(Downloads.Steam(d, () => true, at.AddMinutes(5)).First(x => x.Id == "steam:10").Speed is null, "an old speed isn't shown");
         })),
         ("Downloads: Battle.net's database, Epic's manifests, Heroic's queue and log, Windows' queue", () =>
@@ -301,6 +302,43 @@ static class ShelfTests
             True(WindowsStoreQueue.Item("Pub.Forza_8wek", true, false, 6, 1, 1, 100, [have]) is null, "done");
             Eq("Halo Infinite", WindowsStoreQueue.Name("Microsoft.HaloInfinite")); Eq("A game from the Xbox app", WindowsStoreQueue.Name("Microsoft.624F8B84B80"));
         }),
+        ("Notifications: seen and put away are remembered across a restart, as fingerprints only", () => In(d =>
+        {
+            string f = Path.Combine(d, "seen.json");
+            var s = new XStream.Core.Config.SeenStore(f);
+            Eq(XStream.Core.Config.SeenStore.State.New, s.Of("msg:Sam|1"));
+            s.Set(XStream.Core.Config.SeenStore.State.Seen, "msg:Sam|1"); s.Set(XStream.Core.Config.SeenStore.State.Gone, "xinvite:9|");
+            s.Set(XStream.Core.Config.SeenStore.State.Seen, "xinvite:9|"); // put away stays put away
+            var again = new XStream.Core.Config.SeenStore(f);
+            Eq("Seen,New,Gone,New", $"{again.Of("msg:Sam|1")},{again.Of("msg:Sam|2")},{again.Of("xinvite:9|")},{again.Of("xinvite:9|", TimeSpan.Zero)}");
+            True(!File.ReadAllText(f).Contains("Sam"), "no names kept");
+            File.WriteAllText(f, "{not json"); Eq(XStream.Core.Config.SeenStore.State.New, new XStream.Core.Config.SeenStore(f).Of("msg:Sam|1"));
+        })),
+        ("Screens: built in or plugged in, by name or by what's lit; full screen is the default everywhere", () => In(d =>
+        {
+            void Port(string n, bool on) { var p = Directory.CreateDirectory(Path.Combine(d, n)).FullName; File.WriteAllText(Path.Combine(p, "enabled"), on ? "enabled\n" : "disabled\n"); File.WriteAllText(Path.Combine(p, "status"), "connected\n"); }
+            Port("card0-eDP-1", true); Port("card0-HDMI-A-1", false); Directory.CreateDirectory(Path.Combine(d, "card0"));
+            Eq<bool?>(true, XStream.Core.Native.ScreenKind.Linux(null, d));
+            Port("card0-HDMI-A-1", true); Eq<bool?>(null, XStream.Core.Native.ScreenKind.Linux(null, d)); Eq<bool?>(false, XStream.Core.Native.ScreenKind.Linux("HDMI-A-1", d)); Eq<bool?>(true, XStream.Core.Native.ScreenKind.Linux("eDP-1", d));
+            Port("card0-eDP-1", false); Eq<bool?>(false, XStream.Core.Native.ScreenKind.Linux("Samsung 55", d));
+            True(XStream.Core.Native.ScreenKind.Internal(0x80000000) && XStream.Core.Native.ScreenKind.Internal(11) && !XStream.Core.Native.ScreenKind.Internal(5) && !XStream.Core.Native.ScreenKind.Internal(10), "HDMI and DisplayPort aren't built in");
+            var s = XStream.Core.Config.AppSettings.Migrate(new XStream.Core.Config.AppSettings { SettingsVersion = 7, LauncherFullscreen = false });
+            True(s.LauncherFullscreen && new XStream.Core.Config.AppSettings().LauncherFullscreen, "once, for everyone");
+            True(!XStream.Core.Config.AppSettings.Migrate(s with { LauncherFullscreen = false }).LauncherFullscreen, "a window chosen since is kept");
+        })),
+        ("Emulator setup: official packages only, one file from a core's archive, and nothing for consoles still on sale", () => In(d =>
+        {
+            Eq("remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo|install --user --noninteractive -y flathub org.ppsspp.PPSSPP", string.Join("|", EmulatorSetup.Steps("flatpak", "org.ppsspp.PPSSPP", false, false).Select(s => string.Join(' ', s.Args))));
+            True(EmulatorSetup.Steps("winget", "Cemu.Cemu", true, false).Single().Args.Contains("--exact"), "that package, not one like it");
+            Eq("https://buildbot.libretro.com/nightly/windows/x86_64/latest/snes9x_libretro.dll.zip", EmulatorSetup.CoreUrl("snes9x", true, false, System.Runtime.InteropServices.Architecture.X64)!);
+            True(EmulatorSetup.CoreUrl("snes9x", true, false, System.Runtime.InteropServices.Architecture.Arm64) is null, "none for it");
+            True(EmulatorSetup.Offers().All(o => o.Id is not ("ryujinx" or "eden" or "citron" or "azahar")), "recognised, not offered");
+            Eq("Nintendo Switch", Emulation.SystemOf("/r/switch")!.Name);
+            Eq("Hollow Knight", AppCatalog.GameTitle("HollowKnight-Win64-Shipping")); Eq("Celeste", AppCatalog.GameTitle("Celeste")); Eq("Portal 2", AppCatalog.GameTitle("portal 2").Replace("portal", "Portal"));
+            var apps = new HomeApps(Path.Combine(d, "a.json"));
+            apps.Add(new InstalledGame("added:x", "game-x", LocalStore.App, new LocalLaunch(File: "/x"), AddedGame: true)); apps.Rename("added:x", " Game X ");
+            var again = new HomeApps(Path.Combine(d, "a.json")).Added.Single(); True(again is { Title: "Game X", AddedGame: true }, "kept");
+        })),
         ("Emulators on Linux: AppImages by name, RetroDECK's folders, programs outside Vexel's Flatpak", () =>
         {
             foreach (var (f, name, id) in new[] { ("/h/Applications/pcsx2-Qt.AppImage", "PCSX2", "pcsx2"), ("/h/DuckStation-x64.AppImage", "DuckStation", "duckstation"), ("/h/Cemu.AppImage", "Cemu", "cemu"), ("/h/mGBA.AppImage", "mGBA", "mgba") })

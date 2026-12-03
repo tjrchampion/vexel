@@ -43,6 +43,10 @@ public sealed class GamepadNavigator : IDisposable
     private GamepadButtons _repeatButton;
     private DateTime _repeatAt;
 
+    /// <summary>Sees the controllers each poll first; true: they only woke the screensaver.</summary>
+    public WatchPads? Watch { get; set; }
+    public delegate bool WatchPads(ReadOnlySpan<GamepadState> states, ReadOnlySpan<bool> connected);
+
     public event Action? Back;
     public event Action<int>? SwitchPage;   // -1 = previous, +1 = next
     public event Action? Start;
@@ -226,6 +230,7 @@ public sealed class GamepadNavigator : IDisposable
         if (count != Connected || kind != Kind) { Connected = count; Kind = kind; ConnectedChanged?.Invoke(); }
         Latest = first >= 0 ? _states[first] : null;
         PollMic(mic);
+        if (Watch?.Invoke(_states, _connected) == true) { _settle = true; _repeatButton = 0; _nexusDownAt = -1; return; }
         if (ListenOnly && !Capturing) { _held = GamepadButtons.None; _nexusDownAt = -1; return; }
         if (Hold?.Invoke() == true)
         {

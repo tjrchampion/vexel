@@ -31,6 +31,9 @@ public sealed partial class CouchViewModel
         Library.ChooseSort = () => Choose("Sort and show", LibraryViewModel.Sorts.Select(s =>
             new CouchAction(s.Name, s.Key == Library.Sort ? "Icon.Check" : s.Icon, () => { CloseOverlays(); Library.SetSort(s.Key); }))
             .Append(new CouchAction(Library.HideOwned ? "Show games that aren't installed" : "Hide games that aren't installed", "Icon.Download", () => { CloseOverlays(); Library.ToggleOwned(); })).ToList());
+        Library.ChooseStore = () => Choose("Show games from", Library.Stores().Select(s =>
+            new CouchAction(s, s == Library.Store ? "Icon.Check" : "Icon.Tag", () => { CloseOverlays(); Library.SetStore(s); }))
+            .Prepend(new CouchAction("All stores", Library.Store is null ? "Icon.Check" : "Icon.Grid", () => { CloseOverlays(); Library.SetStore(null); })).ToList());
         Library.EditCollection = c => Choose(c.Name,
         [
             new("Rename", "Icon.Pencil", () => Ask("Rename " + c.Name, c.Name, name => { if (!Shelf.Rename(c, name)) Consoles.Say("There's already a collection called that."); })),
@@ -67,6 +70,13 @@ public sealed partial class CouchViewModel
                 _main.Go("Mapping");
                 _main.Mapping.SelectKey(t.Game.Key, t.Title);
             });
+            if (Home.InstalledFor(t.Title) is { Store: LocalStore.Steam } steam)
+                yield return new("Update or manage in Steam", "Icon.Download", () =>
+                {
+                    CloseOverlays();
+                    try { InstalledGames.Start(LocalLaunch.Link("steam://nav/games/details/" + steam.Id["steam:".Length..])); }
+                    catch (Exception e) { Consoles.Say($"Couldn't open it: {e.Message}"); }
+                });
             if (Home.InstalledFor(t.Title) is { } g && Uninstall.For(g) is { } off)
                 yield return new(off.Text, "Icon.Trash", () =>
                 {
@@ -75,6 +85,8 @@ public sealed partial class CouchViewModel
                     catch (Exception e) { Consoles.Say($"Couldn't open it: {e.Message}"); }
                 });
         }
+        if (_main.LocalHome.IsAddedGame(t.Game.Key))
+            yield return new("Rename", "Icon.Pencil", () => Ask("Rename " + t.Title, t.Title, name => _main.LocalHome.Rename(t.Game.Key, name), ideas: false));
         if (t.CanRemove && t.RemoveCommand is { } remove) yield return new("Remove from Home", "Icon.Close", () => Run(remove, t));
     }
 
@@ -101,13 +113,13 @@ public sealed partial class CouchViewModel
     [ObservableProperty] public partial IReadOnlyList<string> PromptIdeas { get; set; } = [];
     private Action<string>? _asked;
 
-    private void Ask(string title, string text, Action<string> done)
+    private void Ask(string title, string text, Action<string> done, bool ideas = true)
     {
         CloseOverlays();
         _asked = done;
         PromptTitle = title;
         PromptText = text;
-        PromptIdeas = new[] { "Playing now", "Up next", "Finished", "With friends", "Short games", "Relaxing" }.Where(i => Shelf.Collection(i) is null).ToList();
+        PromptIdeas = !ideas ? [] : new[] { "Playing now", "Up next", "Finished", "With friends", "Short games", "Relaxing" }.Where(i => Shelf.Collection(i) is null).ToList();
         PromptOpen = true;
     }
 

@@ -47,7 +47,8 @@ public sealed class LocalRemap : IDisposable
         {
             if (AllyRemap.Can(p))
             {
-                if (AllyHid.Write(AllyRemap.Packets(p.ButtonMapping), "the layout") is { } no) return no;
+                _mapping = p.ButtonMapping;
+                if (AllyHid.Write(AllyRemap.Packets(_plain ? "" : p.ButtonMapping), "the layout") is { } no) return no;
                 _ally = true;
                 Current = key;
                 _log?.Invoke("Layout: " + key + " in the controller");
@@ -98,6 +99,16 @@ public sealed class LocalRemap : IDisposable
 
     /// <summary>Vexel's menu is over the game: it gets nothing meanwhile.</summary>
     public bool Paused { get => _paused; set { if (_paused == value) return; _paused = value; if (value) _pad?.Send(_neutral); } }
+
+    private bool _plain;
+    private string _mapping = "";
+    /// <summary>A ROG Ally: its own usual buttons for now, and the layout again after.</summary>
+    public void Plain(bool on)
+    {
+        if (on == _plain) return;
+        _plain = on;
+        if (_ally) AllyHid.Write(AllyRemap.Packets(on ? "" : _mapping), on ? "the usual layout" : "the layout");
+    }
 
     /// <summary>Everything as it was.</summary>
     public void Stop()

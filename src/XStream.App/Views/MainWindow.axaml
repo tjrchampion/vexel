@@ -93,6 +93,9 @@
       </StackPanel>
     </Grid>
 
+    <!-- Nobody there for a while (Settings › Look) -->
+    <v:ScreensaverView Name="Screensaver" />
+
     <!-- The startup animation and sound, over everything for two seconds (Settings › Launcher turns it off) -->
     <v:BootIntroView Name="Intro" IsVisible="False" />
   </Panel>

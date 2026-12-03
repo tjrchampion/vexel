@@ -13,7 +13,7 @@ public partial class QuickMenuView : UserControl
         Size();
     }
 
-    private void Size() => Scaler.LayoutTransform = new Avalonia.Media.ScaleTransform(Services.UiSize.Scale, Services.UiSize.Scale);
+    private void Size() => Scaler.LayoutTransform = new Avalonia.Media.ScaleTransform(Services.UiSize.Panel, Services.UiSize.Panel);
 
     /// <summary>A click outside the panel closes it.</summary>
     private void OnBackdrop(object? sender, PointerPressedEventArgs e) => (DataContext as QuickMenuViewModel)?.Close();

@@ -51,6 +51,15 @@ public static class AppCatalog
     private static InstalledGame Added(string path, string name, LocalLaunch launch, string? art = null) =>
         new("added:" + path, name, LocalStore.App, launch, art);
 
+    /// <summary>A name fit to show, from a program's: "HollowKnight-Win64-Shipping" → "Hollow Knight". Public for tests.</summary>
+    public static string GameTitle(string name)
+    {
+        string t = System.Text.RegularExpressions.Regex.Replace(name, @"[-_ ]?(Win(64|32|dows)?|Shipping|x64|x86|x86_64|Launcher|Setup|Final|Release)(?=[-_ ]|$)", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        t = System.Text.RegularExpressions.Regex.Replace(t.Replace('_', ' ').Replace('-', ' '), "(?<=[a-z])(?=[A-Z])", " ");
+        t = string.Join(' ', t.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return t.Length > 1 ? t : name;
+    }
+
     private static IEnumerable<InstalledGame> MacList()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -147,6 +156,14 @@ public sealed class HomeApps
     public void Remove(string id)
     {
         if (_saved.Added.RemoveAll(a => a.Id == id) == 0) _saved.Hidden.Add(id);
+        Save();
+    }
+
+    public void Rename(string id, string title)
+    {
+        int i = _saved.Added.FindIndex(a => a.Id == id);
+        if (i < 0 || title.Trim().Length == 0) return;
+        _saved.Added[i] = _saved.Added[i] with { Title = title.Trim() };
         Save();
     }
 

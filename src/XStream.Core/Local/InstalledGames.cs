@@ -33,6 +33,7 @@ public sealed record LocalLaunch(string? Url = null, string? File = null, IReadO
 /// <param name="Playtime">How long the store says it's been played in all.</param>
 /// <param name="InstallDir">The folder it's installed in (a Mac app's bundle): a program running from there means the game is
 /// being played (see <see cref="XStream.Core.Handheld.RunningGames"/>).</param>
+/// <param name="AddedGame">Added by hand as a game (not an app): it's with the games.</param>
 /// <param name="System">What an emulated game ran on ("Super Nintendo").</param>
 public sealed record InstalledGame(
     string Id,
@@ -44,7 +45,8 @@ public sealed record InstalledGame(
     DateTimeOffset? LastPlayed = null,
     TimeSpan? Playtime = null,
     string? InstallDir = null,
-    string? System = null);
+    string? System = null,
+    bool AddedGame = false);
 
 /// <summary>Where to look. <see cref="ForThisComputer"/> gives the real places; tests point each at a temporary folder.</summary>
 public sealed record LocalPaths(

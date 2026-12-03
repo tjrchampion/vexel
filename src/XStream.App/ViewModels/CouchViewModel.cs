@@ -307,7 +307,7 @@ public sealed partial class CouchViewModel : ObservableObject
         }
         MenuGroups =
         [
-            new("Play", [Do("Pick a game", "Icon.Dice", Pick.Open), .. Downloads.Any ? [Do("Downloads", "Icon.Download", Downloads.Open)] : Array.Empty<CouchAction>(), Page("Devices", "Icon.Devices"), Page("Play together", "Icon.Together"), Do("Party", "Icon.Mic", ToggleParty), Do("Add an app", "Icon.Grid", _main.AddApp.Open), Page("Sessions", "Icon.History")]),
+            new("Play", [Do("Pick a game", "Icon.Dice", Pick.Open), .. Downloads.Any ? [Do("Downloads", "Icon.Download", Downloads.Open)] : Array.Empty<CouchAction>(), Page("Devices", "Icon.Devices"), Page("Play together", "Icon.Together"), Do("Party", "Icon.Mic", ToggleParty), Do("Add a game or app", "Icon.Grid", _main.AddApp.Open), Page("Sessions", "Icon.History")]),
             new("Set up", [Page("Settings", "Icon.Settings"), Do("Accounts", "Icon.Account", () => _main.OpenAccountsCommand.Execute(null)), Page("Mapping", "Icon.Gamepad", "Controls")]),
             new("Vexel", vexel),
         ];

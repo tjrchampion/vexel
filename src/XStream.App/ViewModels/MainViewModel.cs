@@ -57,6 +57,13 @@ public sealed partial class MainViewModel : ObservableObject
         Stream.SaveSettings = change => settings.Update(change);
         Party = new PartyViewModel(settings, Stream, Consoles.Say);
         Friends.Party = Party;
+        string? gamertag = null;
+        Party.Gamertag = () => IsSignedIn ? gamertag : null;
+        Friends.PropertyChanged += async (_, e) =>
+        {
+            if (e.PropertyName != nameof(FriendsViewModel.Tab) || !IsSignedIn || _demoSignedIn || gamertag is not null) return;
+            try { gamertag = await xbox.GamertagAsync(); Party.GamertagKnown(); } catch { /* not now */ }
+        };
         Sessions = new SessionsViewModel { Check = Consoles.Check, RunTest = Consoles.TestLastAsync };
         SettingsPage = new SettingsViewModel(settings) { Stream = Stream, MicButton = Party.MicButton };
         SettingsPage.Updates = Updates;
@@ -83,14 +90,26 @@ public sealed partial class MainViewModel : ObservableObject
         LocalHome = localHome;
         Home.AddSource(localHome);
         AddApp = new AddAppViewModel(localHome) { Storage = () => Services.Platform.MainWindow?.StorageProvider };
+        AddApp.AddFolder = async () => { AddApp.Close(); await SettingsPage.AddRomFolderCommand.ExecuteAsync(null); };
+        AddApp.Controllers = () => Controllers > 0;
         Home.AddAppRequested += AddApp.Open;
         AddApp.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AddAppViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
         // Quick settings (brightness, power limit, per-game profiles): watches the installed games Home found.
-        Power = new Services.PowerService(() => localHome.RomPlaying is { InstallDir: not null } rom ? [.. localHome.Found, rom] : localHome.Found, () => localHome.AddedApps);
+        Power = new Services.PowerService(() => localHome.RomPlaying is { InstallDir: not null } rom ? [.. localHome.Found, .. localHome.AddedGames, rom] : [.. localHome.Found, .. localHome.AddedGames], () => localHome.AddedApps.Where(a => !a.AddedGame).ToList());
         Remap = new Services.RemapService(settings, Power, Consoles.Say);
         localHome.BeforePlay = Remap.BeforePlayAsync;
-        Mapping.LocalGames = () => localHome.Found.Select(g => (Services.RemapService.Key(g.Id), g.Title, g.ArtPath ?? g.HeroPath));
-        QuickMenu = new QuickMenuViewModel(Power, settings);
+        Mapping.LocalGames = () => localHome.Found.Concat(localHome.AddedGames).Select(g => (Services.RemapService.Key(g.Id), g.Title, g.ArtPath ?? g.HeroPath));
+        QuickMenu = new QuickMenuViewModel(Power, settings)
+        {
+            Pad = new PadChangesViewModel(settings)
+            {
+                Game = () => Power.Active?.Local is { } l ? (Services.RemapService.Key(l.Game.Id), l.Game.Title)
+                    : Stream.IsStreaming && Stream.ServerId.StartsWith(PlayerHost.CloudPrefix, StringComparison.Ordinal) ? ("cloud:" + Stream.ServerId[PlayerHost.CloudPrefix.Length..], Stream.StartingGame)
+                    : Stream.IsStreaming && !Stream.ServerId.Contains(':') && Mapping.Playing is { } now ? now : ("", ""),
+                Unavailable = Services.RemapService.Problem,
+                Plain = Remap.Plain,
+            },
+        };
         QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuickMenuViewModel.IsOpen)) Remap.Paused = QuickMenu.IsOpen; };
         QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuickMenuViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
         Home.AddSource(xboxHome);
@@ -106,7 +125,7 @@ public sealed partial class MainViewModel : ObservableObject
         xboxHome.Changed += _preview.Update;
         cloudHome.Changed += _preview.Update;
         Home.Catalogue = cloudHome.All;
-        Home.Installed = () => [.. localHome.Found, .. localHome.Roms];
+        Home.Installed = () => [.. localHome.Found, .. localHome.AddedGames, .. localHome.Roms];
         localHome.RomFolders = () => (settings.Current.RomFolders ?? [], settings.Current.FindEmulation);
         SettingsPage.Local = localHome;
         Home.Owned = () => localHome.Owned;
@@ -124,6 +143,7 @@ public sealed partial class MainViewModel : ObservableObject
         _playClock.Start();
         Game.Igdb = Igdb;
         Game.OwnedTime = localHome.OwnedTime;
+        Game.OpenDownload = d => Downloads.OpenStoreCommand.Execute(d);
         Game.FindDownload = Downloads.Find;
         Downloads.Changed += Game.SyncDownload;
         Home.NeedsSignIn = t => (t.IsXbox || t.IsCloud) && !IsSignedIn;
@@ -233,8 +253,19 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnControllerKindChanged(XStream.Core.Input.PadKind value) => PadGlyphs.Current.Kind = value;
     partial void OnControllersChanged(int value) => Stream.NoController = value == 0;
 
-    [RelayCommand] private void RestartToUpdate() { if (!Stream.IsRunning) RestartRequested?.Invoke(); }
-    [RelayCommand] private void DismissUpdate() => UpdateDismissed = true;
+    [RelayCommand]
+    private void RestartToUpdate()
+    {
+        if (Updating) return;
+        UpdateDismissed = false;
+        if (Stream.IsRunning) { UpdateNote = "End the stream first, then it can restart."; return; }
+        RestartRequested?.Invoke();
+    }
+    [RelayCommand] private void DismissUpdate() { UpdateDismissed = true; Notifications.Put("update", UpdateText); }
+    /// <summary>What the update's doing, or why it couldn't ("Installing…"), in its bar.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasUpdateNote))] public partial string UpdateNote { get; set; } = "";
+    public bool HasUpdateNote => UpdateNote.Length > 0;
+    [ObservableProperty] public partial bool Updating { get; set; }
     public StreamViewModel Stream { get; }
     /// <summary>"Sign in with your phone": the QR code dialog every sign-in uses.</summary>
     public PhoneSignInViewModel PhoneSignIn { get; }

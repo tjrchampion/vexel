@@ -515,7 +515,7 @@
             </ItemsControl>
           </StackPanel>
           <StackPanel Spacing="8">
-            <TextBlock FontWeight="SemiBold" Text="Text size" />
+            <TextBlock FontWeight="SemiBold" Text="{Binding UiSizeTitle}" />
             <ItemsControl ItemsSource="{Binding UiSizes}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
@@ -548,6 +548,41 @@
             </ItemsControl>
           </StackPanel>
           <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel>
+                <TextBlock FontWeight="SemiBold" Text="Screensaver" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="Plays when nothing's been pressed for a while. Any button, key or touch brings Vexel back." />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="ghost" Content="Try it" VerticalAlignment="Center" Command="{Binding TryScreensaverCommand}" IsVisible="{Binding HasScreensaver}" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Screensavers}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ChoiceItem">
+                  <Button Classes="swatch" Classes.on="{Binding IsOn}" Margin="0,0,8,0" Padding="8,9" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" BorderThickness="2" Background="{StaticResource Surface2}" AutomationProperties.Name="{Binding Label}"
+                          Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).SetScreensaverCommand}" CommandParameter="{Binding Value}">
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel IsVisible="{Binding HasScreensaver}">
+            <ItemsControl ItemsSource="{Binding ScreensaverTimes}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ChoiceItem">
+                  <Button Classes="swatch" Classes.on="{Binding IsOn}" Margin="0,0,8,0" Padding="8,9" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" BorderThickness="2" Background="{StaticResource Surface2}" AutomationProperties.Name="{Binding Label}"
+                          Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).SetScreensaverTimeCommand}" CommandParameter="{Binding Value}">
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Spacing="8">
             <TextBlock FontWeight="SemiBold" Text="Background" />
             <ItemsControl ItemsSource="{Binding ThemeBackgrounds}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -572,7 +607,7 @@
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Open full screen" />
-              <TextBlock Classes="caption" Text="Best on the ROG Ally and other handhelds. F11 switches at any time." />
+              <TextBlock Classes="caption" Text="F11 switches at any time, or Full screen in the menu." />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding LauncherFullscreen}" />
           </Grid>
@@ -702,6 +737,26 @@
           <TextBlock Classes="h2" Text="Emulators" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="Games for emulators you have installed, shown by system with their box art. Put each system's games in a folder named for it (snes, psx, gba…). Vexel comes with no emulators and no games." />
           <TextBlock Classes="caption" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Text="{Binding EmulatorsFound}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding EmulatorSource}" />
+          <ItemsControl ItemsSource="{Binding EmulatorItems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:EmulatorItem">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
+                    <TextBlock Classes="caption" Text="{Binding Plays}" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="ghost" Content="{Binding Text}" IsEnabled="{Binding CanGet}"
+                          Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).GetEmulatorCommand}" CommandParameter="{Binding}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasCoresToGet}">
+            <TextBlock Text="{Binding CoresText}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="ghost" Content="Get them" Command="{Binding GetCoresCommand}" />
+          </Grid>
+          <TextBlock Classes="caption" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Text="{Binding EmulatorNote}" />
           <ItemsControl ItemsSource="{Binding RomFolders}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">

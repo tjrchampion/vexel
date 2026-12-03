@@ -62,6 +62,8 @@ public sealed partial class MicButtonViewModel : ObservableObject
         _syncing = false;
     }
 
+    private bool _holds;
+
     [RelayCommand]
     private void Choose()
     {
@@ -71,7 +73,7 @@ public sealed partial class MicButtonViewModel : ObservableObject
         _startedAt = Environment.TickCount64;
         Choosing = true;
         Text = "Hold the buttons, then let go…";
-        GamepadNavigator.Hold = () => Choosing;
+        if (!_holds) { _holds = true; var other = GamepadNavigator.Hold; GamepadNavigator.Hold = () => Choosing || other?.Invoke() == true; }
         GamepadNavigator.Capturing = true;
         _timer.Start();
     }

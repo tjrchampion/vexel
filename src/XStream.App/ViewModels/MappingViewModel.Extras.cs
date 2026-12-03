@@ -326,6 +326,7 @@ public sealed partial class MappingViewModel
 
     // ---- Recording a macro from the controller ------------------------------------------------------------
     private MacroRecorder? _recorder;
+    private bool _holds;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RecordLabel))] public partial bool Recording { get; set; }
     public string RecordLabel => Recording ? "Stop recording" : "Record from controller";
 
@@ -336,7 +337,7 @@ public sealed partial class MappingViewModel
         var pad = Services.GamepadNavigator.Latest;
         if (pad is null) { StepsInfo = "Connect a controller to record from it."; return; }
         _recorder = new MacroRecorder(MacroRecorder.Bits(pad.Value), Environment.TickCount64);
-        Services.GamepadNavigator.Hold = () => Recording;
+        if (!_holds) { _holds = true; var other = Services.GamepadNavigator.Hold; Services.GamepadNavigator.Hold = () => Recording || other?.Invoke() == true; }
         Recording = true;
         StepsInfo = "Recording: press the buttons. It stops 2 seconds after you let go, or at 10 seconds.";
     }

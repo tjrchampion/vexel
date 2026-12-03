@@ -163,6 +163,9 @@ public sealed partial class MappingViewModel : ObservableObject
     /// <summary>Set by the shell: games on this computer (key local:ID, name, art path or null).</summary>
     public Func<IEnumerable<(string Key, string Name, string? Art)>>? LocalGames { get; set; }
 
+    /// <summary>What's being played on the console (its key and name).</summary>
+    public (string Key, string Name)? Playing => _art.Current is { } n ? (n.TitleId, n.Name) : null;
+
     /// <summary>Refill the tiles: All games, what's playing now, recent console games, games with layouts, cloud games.</summary>
     public void RefreshGames()
     {

@@ -38,6 +38,8 @@ public sealed class LocalHomeSource : IRemovableHomeSource
     /// <summary>The one started last, with its emulator's folder, so it can be seen running.</summary>
     public InstalledGame? RomPlaying => _romPlaying;
     public Emulators? Emulators { get; private set; }
+    /// <summary>The systems you have games for.</summary>
+    public IEnumerable<EmulatedSystem> RomSystems => _roms.Select(r => r.System).Distinct();
     private IReadOnlyList<HomeGame> _owned = [];
     private DateTime _ownedAt;
     /// <summary>Owned but perhaps not installed, from the stores' own lists (see <see cref="OwnedGames"/>).</summary>
@@ -123,7 +125,7 @@ public sealed class LocalHomeSource : IRemovableHomeSource
         var hidden = _apps.Hidden;
         Games = _found.Where(g => !hidden.Contains(g.Id)).Select(g => ToHome(g, null))
             .Concat(_roms.Select(r => (Rom: r, Game: _romGames[RomId(r)])).Where(r => !hidden.Contains(r.Game.Id)).Select(r => ToHome(r.Rom, r.Game)))
-            .Concat(_apps.Added.Select(a => ToHome(a, "Apps"))).ToList();
+            .Concat(_apps.Added.Select(a => ToHome(a, a.AddedGame ? null : "Apps"))).ToList();
         Changed?.Invoke();
     }
 
@@ -137,6 +139,18 @@ public sealed class LocalHomeSource : IRemovableHomeSource
 
     /// <summary>Apps already on Home, by id (the picker marks them).</summary>
     public bool IsAdded(string id) => _apps.Added.Any(a => a.Id == id);
+
+    private static string IconCache => Path.Combine(XStream.Core.Config.AppPaths.Root, "local-art");
+    private async Task<(string? Art, string? Hero)> FindArtOrIcon(InstalledGame g)
+    {
+        var (art, hero) = await FindArt(g.Title, null);
+        return art is null && hero is null && g.AddedGame ? (await Task.Run(() => AppIcons.For(g, IconCache)), null) : (art, hero);
+    }
+
+    /// <summary>Games you added by hand.</summary>
+    public IEnumerable<InstalledGame> AddedGames => _apps.Added.Where(a => a.AddedGame);
+    public bool IsAddedGame(string key) => key.StartsWith("local:", StringComparison.Ordinal) && AddedGames.Any(a => "local:" + a.Id == key);
+    public void Rename(string key, string title) { _apps.Rename(key["local:".Length..], title); Publish(); }
 
     public void Add(InstalledGame app)
     {
@@ -165,7 +179,7 @@ public sealed class LocalHomeSource : IRemovableHomeSource
         return new HomeGame("local:" + g.Id, g.Title, GameSourceKind.Local, device, g.LastPlayed, g.ArtPath, g.HeroPath,
             Ready: true, Status: null, Play: () => Play(g), Row: row ?? "Installed on " + device[0].ToString().ToLowerInvariant() + device[1..],
             Detail: row is null ? Detail(g) : "App", App: row is not null,
-            FindArt: row is null && g.ArtPath is null && g.HeroPath is null ? () => FindArt(g.Title, null) : null);
+            FindArt: g.HeroPath is not null || g.ArtPath is not null && !g.AddedGame ? null : row is null ? () => FindArtOrIcon(g) : () => Task.Run<(string?, string?)>(() => (AppIcons.For(g, IconCache), null)));
     }
 
     // ---- Emulated games ----
@@ -219,6 +233,7 @@ public sealed class LocalHomeSource : IRemovableHomeSource
                 StreamLauncher.Trace($"App: installing {g.Id}");
                 InstalledGames.Start(g.Install);
                 _say($"Opening {store} to install {g.Title}…");
+                Installing?.Invoke();
                 return Task.CompletedTask;
             },
             Detail: store, FindArt: g.ArtPath is null && g.HeroPath is null ? () => FindArt(g.Title, g.ArtUrls) : null);
@@ -240,6 +255,8 @@ public sealed class LocalHomeSource : IRemovableHomeSource
         return $"{store} · {played}";
     }
 
+    /// <summary>A store's been asked to install something.</summary>
+    public event Action? Installing;
     public void Say(string text) => _say(text);
     /// <summary>Set by the shell: a game is about to start (its controller layout goes on first).</summary>
     public Func<string, Task>? BeforePlay { get; set; }

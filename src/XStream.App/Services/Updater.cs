@@ -97,7 +97,9 @@ public sealed class Updater(SettingsStore settings)
     {
         try
         {
-            if (Environment.ProcessPath is { } self && File.Exists(self + ".old")) File.Delete(self + ".old");
+            if (Environment.ProcessPath is { } self)
+                foreach (var f in Directory.GetFiles(Path.GetDirectoryName(self)!, Path.GetFileName(self) + "*.old"))
+                    try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // still running: next time
             if (MacBundle is { } app && Directory.Exists(app + ".old")) Directory.Delete(app + ".old", recursive: true);
             if (AppImage is { } image && File.Exists(image + ".new")) File.Delete(image + ".new");
             if (Directory.Exists(Path.Combine(UpdatesDir, "unpack"))) Directory.Delete(Path.Combine(UpdatesDir, "unpack"), recursive: true);
@@ -229,10 +231,20 @@ public sealed class Updater(SettingsStore settings)
         string old = self + ".old";
         try
         {
-            if (File.Exists(old)) File.Delete(old);
+            // Another copy (the one that asks for administrator's rights, a stream still closing) may be running from the last
+            // one put aside: Windows won't delete that, so this one goes aside under another name.
+            try { if (File.Exists(old)) File.Delete(old); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { old = $"{self}.{DateTime.UtcNow.Ticks:x}.old"; }
             File.Move(self, old);                 // a running exe can be renamed, not overwritten
-            try { File.Copy(newExe, self); }
-            catch { File.Move(old, self); throw; } // put it back: never leave the user without an exe
+            try
+            {
+                for (int i = 0; ; i++)
+                {
+                    try { File.Copy(newExe, self, overwrite: true); break; }
+                    catch (Exception e) when (i < 4 && e is (IOException or UnauthorizedAccessException)) { Thread.Sleep(400); } // a virus scanner having a look
+                }
+            }
+            catch { if (File.Exists(self)) File.Delete(self); File.Move(old, self); throw; } // put it back: never leave the user without an exe
             SingleInstance.Stop(); // the new version must not hand itself over to this one
             Process.Start(new ProcessStartInfo(self) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(self)! });
             return true;
