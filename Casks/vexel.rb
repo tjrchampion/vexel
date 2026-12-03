@@ -1,6 +1,6 @@
 cask "vexel" do
-  version "0.15.0"
-  sha256 "be7aa453048a89361154277570f8d0fd2289eeed176ab38d8fe0bf78ce8d8793"
+  version "0.16.0"
+  sha256 "c1fde5040a67c4c7d8fd60775250ee305f44a057f4bdd1c1cab59abcca160a33"
 
   url "https://github.com/tjrchampion/vexel/releases/download/v#{version}/Vexel.dmg"
   name "Vexel"
