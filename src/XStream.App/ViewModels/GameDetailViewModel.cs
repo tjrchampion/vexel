@@ -85,11 +85,12 @@ public sealed partial class GameDetailViewModel(HomeViewModel home, PlayTimes ti
         IsFavourite = home.Shelf.IsFavourite(HomeViewModel.ShelfKey(tile.Game));
         var options = home.OptionsFor(tile);
         var first = options.FirstOrDefault(o => o.Ready) ?? options[0];
+        SyncDownload();
         Options.Clear();
         foreach (var o in options) Options.Add(new PlayOptionViewModel(o, o == first));
         // Steam counts its own; everything else is what Vexel timed.
         var local = home.InstalledFor(tile.Title);
-        var played = (local?.Playtime ?? TimeSpan.Zero) + times.For(tile.Title);
+        var played = (local is not null ? local.Playtime ?? TimeSpan.Zero : OwnedTime?.Invoke(tile.Title) ?? TimeSpan.Zero) + times.For(tile.Title);
         LastPlayed = options.Select(o => home.When(o.Game)).Max() is { } at ? Capital(CouchViewModel.Ago(at)) : "Not yet";
         // Played somewhere that doesn't say for how long: a dash, not "Not yet".
         TimePlayed = played.TotalMinutes < 1 && LastPlayed != "Not yet" ? "–" : Hours(played);
@@ -105,6 +106,15 @@ public sealed partial class GameDetailViewModel(HomeViewModel home, PlayTimes ti
     }
 
     private static bool Demo => Environment.GetEnvironmentVariable("XSTREAM_DEMO_COUCH") is { Length: > 0 };
+
+    /// <summary>What a store is downloading for this game (set by the shell).</summary>
+    public Func<string, DownloadItem?>? FindDownload { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsDownloading))] public partial DownloadItem? Download { get; set; }
+    public bool IsDownloading => Download is not null;
+    public void SyncDownload() => Download = _tile is { Game.App: false } ? FindDownload?.Invoke(Title) : null;
+
+    /// <summary>Its store's count for a game that isn't installed (set by the shell).</summary>
+    public Func<string, TimeSpan>? OwnedTime { get; set; }
 
     public Igdb? Igdb { get; set; }
     /// <summary>How long it takes to finish ("20 h"), when IGDB says.</summary>

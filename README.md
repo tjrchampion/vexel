@@ -53,8 +53,9 @@ It's made for a controller, and works just as well with a mouse and keyboard. It
 - **Home:** what you played last on any device, then a row for each device, with the game you're on filling the screen.
 - **Library and search:** every game, filtered by where it is and sorted by name, last played, most played or newest, and one search across all of them with an on-screen keyboard.
 - **Favourites and collections:** star the games you love and make your own collections. Press <kbd>X</kbd> (or right-click) on a game.
-- **Games you own but haven't installed**, from Steam, Epic, GOG Galaxy, Heroic and Amazon Games, read from what their own apps keep on your computer. One press opens the store to install; uninstalling goes through the store too.
+- **Games you own but haven't installed** sit in your library beside the rest (you can hide them), from Steam, Epic, GOG Galaxy, Heroic and Amazon Games, read from what their own apps keep on your computer. One press opens the store to install; uninstalling goes through the store too.
 - **Artwork your way:** choose a picture from Steam, SteamGridDB (with your own free key) or your own files.
+- **Downloads:** see what's downloading or updating on the game's tile and page, and in one list in the menu, with a notification when it's ready to play. Steam, Battle.net and Heroic show how far they've got; so does the Xbox app where Windows allows it. Epic shows that it's installing. Pausing and cancelling stay in the store. GOG Galaxy, Amazon Games, the EA app and Ubisoft Connect don't leave anything dependable to read.
 - **Emulators:** games in your own folders, by system with box art, played with the emulators you have (RetroArch, Dolphin, PCSX2, PPSSPP, DuckStation, Cemu and more). EmuDeck, RetroDECK and RetroBat folders are found for you. Vexel comes with no emulators and no games.
 - **Achievements** from Xbox, Steam, GOG Galaxy (and platforms connected to it) and RetroAchievements (with your own key).
 - **Pick a game:** three suggestions from your own library, and why, worked out on your computer. With your own free IGDB key, how long games take too.

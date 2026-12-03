@@ -114,14 +114,18 @@ public sealed partial class MainViewModel : ObservableObject
         ArtPicker = new ArtPickerViewModel(Home.Shelf, localHome.Art) { Storage = () => Services.Platform.MainWindow?.StorageProvider };
         Cloud.LibraryChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(Home.Refresh);
         PlayTimes = new XStream.Core.Local.PlayTimes(Path.Combine(XStream.Core.Config.AppPaths.Root, "play-times.json"));
-        Library = new LibraryViewModel(Home, settings, title => (Home.InstalledFor(title)?.Playtime ?? TimeSpan.Zero) + PlayTimes.For(title));
+        Library = new LibraryViewModel(Home, settings, title => (Home.InstalledFor(title) is { } here ? here.Playtime ?? TimeSpan.Zero : localHome.OwnedTime(title)) + PlayTimes.For(title));
         Igdb = new XStream.Core.Local.Igdb(() => (Services.ServiceKeys.Get(Services.ServiceKeys.IgdbId), Services.ServiceKeys.Get(Services.ServiceKeys.IgdbSecret)), Path.Combine(XStream.Core.Config.AppPaths.Root, "time-to-beat.json"));
-        Pick = new PickViewModel(Home, title => (Home.InstalledFor(title)?.Playtime ?? TimeSpan.Zero) + PlayTimes.For(title), Igdb);
+        Pick = new PickViewModel(Home, title => (Home.InstalledFor(title) is { } here ? here.Playtime ?? TimeSpan.Zero : localHome.OwnedTime(title)) + PlayTimes.For(title), Igdb);
+        Downloads = new DownloadsViewModel(localHome, Home);
         Game = new GameDetailViewModel(Home, PlayTimes, () => IsSignedIn && !_demoSignedIn, xbox, settings);
         _playClock = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(30), Avalonia.Threading.DispatcherPriority.Background,
             (_, _) => PlayTimes.Tick(Power.Active is { } a && a.Local?.Game.Id.StartsWith("steam:", StringComparison.Ordinal) != true ? a.Title : null, DateTimeOffset.UtcNow));
         _playClock.Start();
         Game.Igdb = Igdb;
+        Game.OwnedTime = localHome.OwnedTime;
+        Game.FindDownload = Downloads.Find;
+        Downloads.Changed += Game.SyncDownload;
         Home.NeedsSignIn = t => (t.IsXbox || t.IsCloud) && !IsSignedIn;
         Home.ConfirmSwitch = next => SwitchPrompt.AskAsync(next, Stream.ConsoleName);
         Home.SignInRequested += () => { if (Accounts.Xbox.ConnectCommand.CanExecute(null)) Accounts.Xbox.ConnectCommand.Execute(null); };
@@ -245,6 +249,7 @@ public sealed partial class MainViewModel : ObservableObject
     public XStream.Core.Local.Igdb Igdb { get; }
     /// <summary>"What should I play?".</summary>
     public PickViewModel Pick { get; }
+    public DownloadsViewModel Downloads { get; }
     public XStream.Core.Local.PlayTimes PlayTimes { get; }
     private readonly Avalonia.Threading.DispatcherTimer _playClock;
     public FriendsViewModel Friends { get; }

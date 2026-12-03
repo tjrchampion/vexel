@@ -202,7 +202,7 @@ public sealed partial class CouchViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool MenuOpen { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay), nameof(HasOptions))] public partial string OptionsTitle { get; set; } = "";
     public bool HasOptions => OptionsTitle.Length > 0;
-    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen || BoostOpen || NotificationsOpen || PartyOpen || PromptOpen || ArtPicker is { IsOpen: true } || Pick is { IsOpen: true } || Game is { IsOpen: true };
+    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen || BoostOpen || NotificationsOpen || PartyOpen || PromptOpen || ArtPicker is { IsOpen: true } || Pick is { IsOpen: true } || Downloads is { IsOpen: true } || Game is { IsOpen: true };
     public ObservableCollection<CouchAction> Options { get; } = [];
     public IReadOnlyList<CouchMenuGroup> MenuGroups { get; private set; } = [];
 
@@ -273,6 +273,7 @@ public sealed partial class CouchViewModel : ObservableObject
         PromptOpen = false;
         ArtPicker.IsOpen = false;
         Pick.IsOpen = false;
+        Downloads.IsOpen = false;
         OptionsTitle = "";
         Options.Clear();
     }
@@ -306,7 +307,7 @@ public sealed partial class CouchViewModel : ObservableObject
         }
         MenuGroups =
         [
-            new("Play", [Do("Pick a game", "Icon.Dice", Pick.Open), Page("Devices", "Icon.Devices"), Page("Play together", "Icon.Together"), Do("Party", "Icon.Mic", ToggleParty), Do("Add an app", "Icon.Grid", _main.AddApp.Open), Page("Sessions", "Icon.History")]),
+            new("Play", [Do("Pick a game", "Icon.Dice", Pick.Open), .. Downloads.Any ? [Do("Downloads", "Icon.Download", Downloads.Open)] : Array.Empty<CouchAction>(), Page("Devices", "Icon.Devices"), Page("Play together", "Icon.Together"), Do("Party", "Icon.Mic", ToggleParty), Do("Add an app", "Icon.Grid", _main.AddApp.Open), Page("Sessions", "Icon.History")]),
             new("Set up", [Page("Settings", "Icon.Settings"), Do("Accounts", "Icon.Account", () => _main.OpenAccountsCommand.Execute(null)), Page("Mapping", "Icon.Gamepad", "Controls")]),
             new("Vexel", vexel),
         ];

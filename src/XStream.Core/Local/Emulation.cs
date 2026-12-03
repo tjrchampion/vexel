@@ -126,7 +126,8 @@ public static partial class Emulation
         return files.Where(f => !part.Contains(Path.GetFullPath(f))).Where(f => !BiosFile().IsMatch(Path.GetFileName(f)))
             .GroupBy(f => Xbox.GameLibrary.NameKey(Title(f)) is { Length: > 0 } k ? k : f)
             .Select(g => g.OrderBy(Preference).ThenBy(f => f, StringComparer.OrdinalIgnoreCase).First())
-            .Select(f => new RomGame(f, Title(f), system, launch?.Launch(f), launch?.Name));
+            .Select(f => (File: f, By: launch ?? emulators.RetroDeck(f)))
+            .Select(f => new RomGame(f.File, Title(f.File), system, f.By?.Launch(f.File), f.By?.Name));
     }
 
     /// <summary>The files a .m3u, .cue or .gdi names. Public for tests.</summary>
@@ -221,9 +222,11 @@ public sealed class Emulators
         {
             string[] names = OperatingSystem.IsWindows() ? k.Windows : OperatingSystem.IsMacOS() ? k.Mac : k.Linux;
             string? file = places.SelectMany(p => names.Select(n => Path.Combine(p, n.Replace('/', Path.DirectorySeparatorChar)))).FirstOrDefault(File.Exists);
-            if (file is not null) _found[k.Id] = (k, file, []);
+            if (file is not null) _found[k.Id] = (k, Host(file), []);
+            else if (OperatingSystem.IsLinux() && AppImage(places, k) is { } image) _found[k.Id] = (k, image, []);
             else if (OperatingSystem.IsLinux() && flatpak(k.Flatpak)) _found[k.Id] = (k, "flatpak", ["run", k.Flatpak]);
         }
+        _retroDeck = OperatingSystem.IsLinux() && flatpak(RetroDeckId);
         _cores = [.. cores ?? CoreFolders(_found.TryGetValue("retroarch", out var ra) ? ra.File : null)];
     }
 
@@ -236,7 +239,7 @@ public sealed class Emulators
         if (!_found.TryGetValue("retroarch", out var ra)) return null;
         foreach (var core in s.Cores)
             foreach (var dir in _cores)
-                if (Path.Combine(dir, core + _coreEnding) is var path && File.Exists(path))
+                if (Path.Combine(dir, core + _coreEnding) is var here && File.Exists(here) && Host(here) is var path)
                     return new("RetroArch", rom => new LocalLaunch(File: ra.File, Args: [.. ra.Before, "-f", "-L", path, rom], WorkDir: ra.Before.Length == 0 ? Path.GetDirectoryName(ra.File) : null));
         return null;
     }
@@ -248,6 +251,39 @@ public sealed class Emulators
         if (s.Cores.Length > 0) names.Add($"RetroArch (with its {s.Cores[0]} core)");
         return string.Join(" or ", names);
     }
+
+    private const string RetroDeckId = "net.retrodeck.retrodeck";
+    private readonly bool _retroDeck;
+
+    /// <summary>RetroDECK, which brings its own emulators, for a game in its own folders.</summary>
+    public Emulator? RetroDeck(string rom) => _retroDeck && InRetroDeck(rom)
+        ? new("RetroDECK", r => new LocalLaunch(File: "flatpak", Args: ["run", RetroDeckId, r])) : null;
+
+    /// <summary>Public for tests.</summary>
+    public static bool InRetroDeck(string rom) => rom.Contains("/retrodeck/roms/", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>EmuDeck's way on Linux: pcsx2-Qt.AppImage, DuckStation-x64.AppImage… Public for tests.</summary>
+    public static bool IsAppImageOf(string file, string name, string id)
+    {
+        if (!file.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase)) return false;
+        string n = Path.GetFileNameWithoutExtension(file);
+        return new[] { name, id }.Any(x => n.StartsWith(x, StringComparison.OrdinalIgnoreCase) && (n.Length == x.Length || !char.IsLetter(n[x.Length])));
+    }
+
+    private static string? AppImage(IReadOnlyList<string> places, Kind k)
+    {
+        foreach (var p in places)
+        {
+            if (p.StartsWith("/usr/", StringComparison.Ordinal) || p.StartsWith("/run/host/", StringComparison.Ordinal)) continue; // programs, not downloads
+            try { if (Directory.Exists(p) && Directory.EnumerateFiles(p).Where(f => IsAppImageOf(f, k.Name, k.Id)).Order(StringComparer.Ordinal).LastOrDefault() is { } f) return f; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return null;
+    }
+
+    /// <summary>Inside Vexel's Flatpak the system's own files are under /run/host, but programs are started outside it. Public for tests.</summary>
+    public static string Host(string path) => path.StartsWith("/run/host/usr/", StringComparison.Ordinal) ? path["/run/host".Length..] : path;
+    private static string InSandbox(string path) => LocalPaths.InFlatpak ? "/run/host" + path : path;
 
     private static List<string> Places()
     {
@@ -261,7 +297,7 @@ public sealed class Emulators
             list.Add(Path.Combine(home, "scoop", "apps"));
         }
         else if (OperatingSystem.IsMacOS()) list.AddRange(["/Applications", Path.Combine(home, "Applications")]);
-        else list.AddRange(["/usr/bin", "/usr/local/bin", "/usr/games", Path.Combine(home, ".local", "bin"), Path.Combine(home, "Applications")]);
+        else list.AddRange([InSandbox("/usr/bin"), InSandbox("/usr/local/bin"), InSandbox("/usr/games"), Path.Combine(home, ".local", "bin"), Path.Combine(home, "Applications")]);
         foreach (var root in Steam.SteamShortcuts.SteamRoots()) foreach (var lib in SteamLibrary.LibraryFolders(root)) list.Add(Path.Combine(lib, "steamapps", "common"));
         return list;
     }
@@ -275,11 +311,11 @@ public sealed class Emulators
         if (!OperatingSystem.IsLinux()) yield break;
         yield return Path.Combine(home, ".var", "app", "org.libretro.RetroArch", "config", "retroarch", "cores");
         yield return Path.Combine(home, ".config", "retroarch", "cores");
-        yield return "/usr/lib/libretro";
-        yield return "/usr/lib/x86_64-linux-gnu/libretro";
-        yield return "/usr/lib64/libretro";
+        foreach (var d in new[] { "/usr/lib/libretro", "/usr/lib/x86_64-linux-gnu/libretro", "/usr/lib64/libretro" }) yield return InSandbox(d);
     }
 
-    private static bool HasFlatpak(string id) => Directory.Exists("/var/lib/flatpak/app/" + id)
+    // Its menu entry is what Vexel's own Flatpak can see of it.
+    private static bool HasFlatpak(string id) => Directory.Exists("/var/lib/flatpak/app/" + id) || File.Exists($"/var/lib/flatpak/exports/share/applications/{id}.desktop")
+        || File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "flatpak", "exports", "share", "applications", id + ".desktop"))
         || Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "flatpak", "app", id));
 }

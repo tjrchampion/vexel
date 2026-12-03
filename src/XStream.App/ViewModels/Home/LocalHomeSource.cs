@@ -42,6 +42,9 @@ public sealed class LocalHomeSource : IRemovableHomeSource
     private DateTime _ownedAt;
     /// <summary>Owned but perhaps not installed, from the stores' own lists (see <see cref="OwnedGames"/>).</summary>
     public IReadOnlyList<HomeGame> Owned => _owned;
+    private Dictionary<string, TimeSpan> _ownedTime = [];
+    /// <summary>How long its store says you've played a game that isn't installed now.</summary>
+    public TimeSpan OwnedTime(string title) => _ownedTime.GetValueOrDefault(XStream.Core.Xbox.GameLibrary.NameKey(title));
 
     public LocalHomeSource(Action<string> say, HomeApps? apps = null)
     {
@@ -56,7 +59,7 @@ public sealed class LocalHomeSource : IRemovableHomeSource
     }
 
     /// <summary>A demo's sample games are on show (only taking a picture of the real window, XSTREAM_DEMO_SHOT, still scans).</summary>
-    private static bool InDemo => Environment.GetEnvironmentVariables().Keys.Cast<string>()
+    internal static bool InDemo => Environment.GetEnvironmentVariables().Keys.Cast<string>()
         .Any(k => k.StartsWith("XSTREAM_DEMO_", StringComparison.Ordinal) && k is not ("XSTREAM_DEMO_SHOT" or "XSTREAM_DEMO_SHOT_DELAY"
             or "XSTREAM_DEMO_SIZE" or "XSTREAM_DEMO_SCROLL" or "XSTREAM_DEMO_HOME_SCROLL" or "XSTREAM_DEMO_ADDAPP" or "XSTREAM_DEMO_QUICK" or "XSTREAM_DEMO_BOOST" or "XSTREAM_DEMO_STARTUP"));
 
@@ -87,9 +90,12 @@ public sealed class LocalHomeSource : IRemovableHomeSource
                 if (sig != _signature || DateTime.UtcNow - _ownedAt > TimeSpan.FromMinutes(30))
                 {
                     _ownedAt = DateTime.UtcNow;
-                    var owned = OwnedGames.Scan(log: StreamLauncher.Trace).Where(o => found.All(f => f.Id != o.Id)).Select(ToHome).ToList();
+                    var mine = OwnedGames.Scan(log: StreamLauncher.Trace).Where(o => found.All(f => f.Id != o.Id)).ToList();
+                    var owned = mine.Select(ToHome).ToList();
+                    var time = mine.Where(o => o.Playtime is not null).GroupBy(o => XStream.Core.Xbox.GameLibrary.NameKey(o.Title)).ToDictionary(x => x.Key, x => x.Max(o => o.Playtime!.Value));
                     Dispatcher.UIThread.Post(() =>
                     {
+                        _ownedTime = time;
                         bool same = owned.Count == _owned.Count && owned.Zip(_owned).All(p => p.First.Key == p.Second.Key);
                         if (same) return;
                         _owned = owned;
@@ -234,6 +240,7 @@ public sealed class LocalHomeSource : IRemovableHomeSource
         return $"{store} · {played}";
     }
 
+    public void Say(string text) => _say(text);
     /// <summary>Set by the shell: a game is about to start (its controller layout goes on first).</summary>
     public Func<string, Task>? BeforePlay { get; set; }
 

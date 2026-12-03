@@ -32,6 +32,14 @@ finish-args:
   - --filesystem=/run/media:ro                                                       # Steam libraries on SD cards and USB drives
   - --filesystem=xdg-config/heroic:ro                                                # Heroic (Epic, GOG, Amazon)
   - --filesystem=~/.var/app/com.heroicgameslauncher.hgl/config/heroic:ro             # ...for Heroic's Flatpak
+  - --filesystem=~/.local/state/Heroic:ro                                               # how far its downloads have got
+  - --filesystem=~/.var/app/com.heroicgameslauncher.hgl/.local/state/Heroic:ro
+  # Emulated games: EmuDeck's and RetroDECK's folders, and which emulators and RetroArch cores there are. Anywhere else, you choose the folder.
+  - --filesystem=~/Emulation:ro
+  - --filesystem=~/retrodeck:ro
+  - --filesystem=~/Applications:ro                                                   # EmuDeck's AppImages
+  - --filesystem=xdg-config/retroarch:ro
+  - --filesystem=~/.var/app/org.libretro.RetroArch/config/retroarch:ro
   - --filesystem=xdg-data/applications:ro                                            # games in the application menu
   - --filesystem=xdg-data/icons:ro
   - --filesystem=xdg-data/flatpak/exports/share:ro

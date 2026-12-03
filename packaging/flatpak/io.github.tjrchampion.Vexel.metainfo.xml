@@ -89,6 +89,18 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.17.0" date="2026-12-03">
+      <description>
+        <p>Downloads, and your whole library in one place:</p>
+        <ul>
+          <li>Downloads: see what Steam, Battle.net, Heroic, Epic and the Xbox app are downloading or updating, on the game and in one list, with a notification when a new game is ready.</li>
+          <li>Games you own but haven't installed are in your library beside the rest. You can hide them from the sort button.</li>
+          <li>Time played counts Steam's hours for games that aren't installed.</li>
+          <li>Emulators work in the Flatpak: EmuDeck and RetroDECK folders, emulators and RetroArch cores are found.</li>
+          <li>Emulators saved as AppImages are found on Linux, and RetroDECK can start its own games.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.16.0" date="2026-12-03">
       <description>
         <p>Your whole library, a wishlist, emulators and controls your way:</p>

@@ -57,6 +57,9 @@ public sealed partial class HomeTileViewModel : ObservableObject
     public bool HasArt => Art is not null;
     /// <summary>One of your favourites (a star on the tile).</summary>
     [ObservableProperty] public partial bool IsFavourite { get; set; }
+    /// <summary>A store is downloading or updating it.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsDownloading))] public partial DownloadItem? Download { get; set; }
+    public bool IsDownloading => Download is not null;
     /// <summary>The picture you chose for it.</summary>
     public string? ChosenArt { get; set; }
     [ObservableProperty] public partial bool IsFeatured { get; set; }
@@ -451,11 +454,18 @@ public sealed partial class HomeViewModel : ObservableObject
         if (!_tiles.TryGetValue(g.Key, out var t)) _tiles[g.Key] = t = new HomeTileViewModel(g, PlayCommand) { RemoveCommand = RemoveCommand };
         else if (!ReferenceEquals(t.Game, g)) t.Game = g.ArtPath is null && g.HeroPath is null ? g with { ArtPath = t.Game.ArtPath, HeroPath = t.Game.HeroPath } : g;
         t.IsFavourite = Shelf.IsFavourite(ShelfKey(g));
+        t.Download = DownloadFor(g);
         t.ChosenArt = Shelf.Art(ShelfKey(g));
         t.CanRemove = _sources.OfType<IRemovableHomeSource>().Any(s => s.CanRemove(g));
         t.LoadArt();
         return t;
     }
+
+    /// <summary>What a store is downloading, by name (set by the shell).</summary>
+    public Func<string, DownloadItem?>? Download { get; set; }
+    public void ShowDownloads() { foreach (var t in _tiles.Values) t.Download = DownloadFor(t.Game); }
+    // Only on the copy that's being downloaded, not the same game on a console or in the cloud.
+    private DownloadItem? DownloadFor(HomeGame g) => !g.App && g.Source is (GameSourceKind.Local or GameSourceKind.Owned) ? Download?.Invoke(g.Title) : null;
 
     private void Rebuild()
     {

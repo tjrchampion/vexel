@@ -154,6 +154,8 @@ public sealed record AppSettings
     public bool FindArtOnline { get; init; } = true;
     /// <summary>How the Library is sorted: name, recent, played or new.</summary>
     public string LibrarySort { get; init; } = "name";
+    /// <summary>Leave games you own but haven't installed out of the Library's All (they keep their own filter).</summary>
+    public bool LibraryHideOwned { get; init; }
     public double UiSoundVolume { get; init; } = 50;
     /// <summary>
     /// A handheld's own buttons (ROG Ally: Armoury Crate, Command Center) open Vexel's quick menu, and the maker's app

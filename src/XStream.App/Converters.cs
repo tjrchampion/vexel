@@ -13,6 +13,9 @@ public static class Conv
     /// <summary>true -> 1, false -> 0 (fade something in once it's ready).</summary>
     public static readonly IValueConverter BoolToOpacity = new FuncValueConverter<bool, double>(b => b ? 1 : 0);
 
+    /// <summary>true -> fainter (something that isn't moving).</summary>
+    public static readonly IValueConverter DimOpacity = new FuncValueConverter<bool, double>(b => b ? 0.45 : 1);
+
     /// <summary>"Icon.Console" resource key -> geometry.</summary>
     public static readonly IValueConverter Icon = new FuncValueConverter<string?, object?>(key =>
         key is not null && Avalonia.Application.Current!.TryFindResource(key, out var g) ? g : null);

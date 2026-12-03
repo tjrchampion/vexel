@@ -249,6 +249,66 @@ static class ShelfTests
             Eq("7", Igdb.Match("""[{"id":9,"name":"Portal"},{"id":7,"name":"Portal 2"}]""", XStream.Core.Xbox.GameLibrary.NameKey("PORTAL 2")));
             Eq(8.5, Igdb.Time("""[{"id":1,"hastily":10000,"normally":30600}]""")!.Value); True(Igdb.Time("[]") is null, "not known");
         }),
+        ("Downloads: Steam's log and manifests, live, queued, paused, over; only scheduled updates aren't listed", () => In(d =>
+        {
+            Directory.CreateDirectory(Path.Combine(d, "steamapps")); Directory.CreateDirectory(Path.Combine(d, "logs"));
+            void App(string id, string name, int flags, long total = 0, long done = 0, long stage = 0, long staged = 0) => File.WriteAllText(Path.Combine(d, "steamapps", $"appmanifest_{id}.acf"),
+                $"\"AppState\"\n{{\n\"appid\" \"{id}\"\n\"name\" \"{name}\"\n\"StateFlags\" \"{flags}\"\n\"BytesToDownload\" \"{total}\"\n\"BytesDownloaded\" \"{done}\"\n\"BytesToStage\" \"{stage}\"\n\"BytesStaged\" \"{staged}\"\n}}\n");
+            App("10", "Live", 1026, 1000, 250); App("20", "Waiting", 2); App("30", "Scheduled", 6, 500); App("40", "Whole", 4, 500, 500);
+            App("50", "Unpacking", 1030, 800, 800, 400, 100); App("60", "Held", 1538, 100, 30); App("70", "Stopped", 1026, 100, 90); App("80", "Finished", 1030, 10, 10);
+            File.WriteAllText(Path.Combine(d, "logs", "content_log.txt"), string.Join("\r\n",
+                "[2026-12-03 10:00:00] AppID 10 state changed : Update Required,Update Queued,Update Running,Update Started,",
+                "[2026-12-03 10:00:01] AppID 10 update started : download 0/1000, store 0/0, reuse 0/0, delta 0/0, stage 0/2000 ",
+                "[2026-12-03 10:00:01] AppID 10 App update changed : Running Update,Downloading,Staging,",
+                "[2026-12-03 10:00:02] AppID 30 state changed : Update Required,Fully Installed, (Update delayed for 483143 secs)",
+                "[2026-12-03 10:00:02] AppID 50 state changed : Update Required,Fully Installed,Update Queued,Update Running,Update Started,",
+                "[2026-12-03 10:00:02] AppID 50 App update changed : Running Update,Staging,",
+                "[2026-12-03 10:00:03] AppID 70 state changed : Update Required,Update Started,",
+                "[2026-12-03 10:00:03] AppID 80 state changed : Fully Installed,",
+                "[2026-12-03 10:00:05] Current download rate: 80.000 Mbps", ""));
+            var at = new DateTime(2026, 12, 3, 10, 0, 30);
+            string Say(bool on, DateTime when) => string.Join(",", Downloads.Steam(d, () => on, when).OrderBy(x => x.Id).Select(x => $"{x.Title}:{Downloads.Short(x)}"));
+            Eq("Live:Downloading 25%,Waiting:Waiting to download,Unpacking:Updating 25%,Held:Paused at 30%,Stopped:Paused at 90%", Say(true, at));
+            True(Say(false, at).StartsWith("Live:Paused at 25%,Waiting:Paused"), "Steam isn't running");
+            Eq(10_000_000.0, Downloads.Steam(d, () => true, at).First(x => x.Id == "steam:10").Speed!.Value);
+            True(Downloads.Steam(d, () => true, at.AddMinutes(5)).First(x => x.Id == "steam:10").Speed is null, "an old speed isn't shown");
+        })),
+        ("Downloads: Battle.net's database, Epic's manifests, Heroic's queue and log, Windows' queue", () =>
+        {
+            byte[] V(ulong v) { var l = new List<byte>(); do { byte b = (byte)(v & 127); v >>= 7; l.Add((byte)(v > 0 ? b | 128 : b)); } while (v > 0); return [.. l]; }
+            byte[] N(int no, ulong v) => [.. V((ulong)no << 3), .. V(v)];
+            byte[] B(int no, byte[] x) => [.. V((ulong)no << 3 | 2), .. V((ulong)x.Length), .. x];
+            byte[] S(int no, string x) => B(no, System.Text.Encoding.UTF8.GetBytes(x));
+            byte[] D(int no, double x) => [.. V((ulong)no << 3 | 1), .. BitConverter.GetBytes(x)];
+            byte[] P(string uid, string dir, bool whole, ulong total, ulong left, double part) => B(1, [.. S(1, uid), .. B(3, S(1, dir)), .. B(4, [.. B(1, [.. N(1, 1), .. N(3, whole ? 1u : 0)]), .. B(4, [.. D(2, part), .. N(4, total), .. N(5, left)])])]);
+            byte[] db = [.. P("bna", "/a/Battle.net", false, 10, 5, 0.5), .. P("fenris", @"D:\Games\Diablo IV", false, 1000, 400, 0.6), .. P("s1", "/Applications/StarCraft", true, 10, 0, 1)];
+            var bn = Downloads.BattleNet(db, () => true).Single();
+            Eq("battlenet:fenris Diablo IV Updating 60%", $"{bn.Id} {bn.Title} {Downloads.Short(bn)}");
+            Eq("0 of 1 MB", Downloads.Detail(bn with { Total = 1_000_000, Done = 400_000 })); Eq(0, Downloads.BattleNet(db[..30], () => true).Count(x => x.Id.Length == 0));
+            string item = """{"AppName":"Sugar","DisplayName":"Rocket League","AppCategories":["public","games"],"bIsIncompleteInstall":true}""";
+            Eq("Installing", Downloads.Short(Downloads.ParseEpic(item, false, () => true)!)); Eq("Paused", Downloads.Short(Downloads.ParseEpic(item, false, () => false)!));
+            True(Downloads.ParseEpic(item.Replace("true", "false"), false, () => true) is null, "whole");
+            string queue = """{"queue":[{"type":"install","params":{"appName":"a1","runner":"gog","sizeBytes":1000000000,"gameInfo":{"title":"Celeste: Farewell"}}},{"type":"update","params":{"appName":"b","runner":"legendary","gameInfo":{"title":"Next"}}}],"finished":[]}""";
+            string log = "(14:03:05) [INFO]:    [Gog]:           Progress for Celeste: Farewell: 41.2%/512.3/00:01:12 Down: 10MB/s / Disk: 40MB/s\n(14:03:09) [INFO]:    [Gog]:           Progress for Celeste: Farewell: 50%/600/00:05:00 Down: 10MB/s / Disk: 40MB/s\n";
+            var at = new DateTime(2026, 12, 3, 14, 3, 20);
+            var h = Downloads.Heroic(queue, log, at);
+            Eq("heroic:gog:a1 Downloading 50%,heroic:legendary:b Waiting to update", string.Join(",", h.Select(x => x.Id + " " + Downloads.Short(x))));
+            Eq("0.5 of 1 GB · 10.5 MB/s · about 5 min left", Downloads.Detail(h[0]));
+            Eq("Waiting to download", Downloads.Short(Downloads.Heroic(queue, log, at.AddMinutes(10))[0])); Eq(0, Downloads.Heroic("{\"que", null, at).Count);
+            var have = new InstalledGame("xboxapp:Pub.Forza", "Forza Horizon", LocalStore.Xbox, new LocalLaunch());
+            Eq("Forza Horizon Updating 30%", WindowsStoreQueue.Item("Pub.Forza_8wek", true, false, 3, 100, 30, 30, [have]) is { } w ? w.Title + " " + Downloads.Short(w) : "");
+            True(WindowsStoreQueue.Item("Microsoft.WindowsCalculator_8wek", true, false, 3, 1, 0, 0, [have]) is null, "an app's update");
+            True(WindowsStoreQueue.Item("Pub.Forza_8wek", true, false, 6, 1, 1, 100, [have]) is null, "done");
+            Eq("Halo Infinite", WindowsStoreQueue.Name("Microsoft.HaloInfinite")); Eq("A game from the Xbox app", WindowsStoreQueue.Name("Microsoft.624F8B84B80"));
+        }),
+        ("Emulators on Linux: AppImages by name, RetroDECK's folders, programs outside Vexel's Flatpak", () =>
+        {
+            foreach (var (f, name, id) in new[] { ("/h/Applications/pcsx2-Qt.AppImage", "PCSX2", "pcsx2"), ("/h/DuckStation-x64.AppImage", "DuckStation", "duckstation"), ("/h/Cemu.AppImage", "Cemu", "cemu"), ("/h/mGBA.AppImage", "mGBA", "mgba") })
+                True(Emulators.IsAppImageOf(f, name, id), f);
+            True(!Emulators.IsAppImageOf("/h/Cemuhook.AppImage", "Cemu", "cemu") && !Emulators.IsAppImageOf("/h/Cemu.zip", "Cemu", "cemu"), "others");
+            True(Emulators.InRetroDeck("/run/media/deck/SD/retrodeck/roms/snes/a.sfc") && !Emulators.InRetroDeck("/home/deck/Emulation/roms/snes/a.sfc"), "its folders");
+            Eq("/usr/lib/libretro/x.so", Emulators.Host("/run/host/usr/lib/libretro/x.so")); Eq("/home/x", Emulators.Host("/home/x"));
+        }),
         ("Artwork: Steam's search results", () => Eq(("620", "Portal 2"), RemoteArt.ParseSteam("""{"total":1,"items":[{"id":620,"name":"Portal 2"}]}""").Single())),
     ];
 }

@@ -14,10 +14,13 @@ public sealed partial class CouchViewModel
 
     public PickViewModel Pick => _main.Pick;
 
+    public DownloadsViewModel Downloads => _main.Downloads;
+
     private void HookShelf()
     {
         Pick.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PickViewModel.IsOpen)) { OnPropertyChanged(nameof(HasOverlay)); FocusRequested?.Invoke(); } };
         Pick.Picked += () => Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (Pick.IsOpen) FocusRequested?.Invoke(); }, TimeSpan.FromMilliseconds(150)); // once they're there
+        Downloads.PropertyChanged += (_, e) => { if (e.PropertyName != nameof(DownloadsViewModel.IsOpen)) return; OnPropertyChanged(nameof(HasOverlay)); FocusRequested?.Invoke(); Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (Downloads.IsOpen) FocusRequested?.Invoke(); }, TimeSpan.FromMilliseconds(150)); };
         ArtPicker.Close = CloseOverlays;
         ArtPicker.PropertyChanged += (_, e) =>
         {
@@ -25,8 +28,9 @@ public sealed partial class CouchViewModel
             if (e.PropertyName is nameof(ArtPickerViewModel.IsOpen) or nameof(ArtPickerViewModel.Loading)) FocusRequested?.Invoke();
         };
         Game.ShowMore = t => { CloseOverlays(); Choose(t.Title, ShelfActions(t).ToList()); };
-        Library.ChooseSort = () => Choose("Sort by", LibraryViewModel.Sorts.Select(s =>
-            new CouchAction(s.Name, s.Key == Library.Sort ? "Icon.Check" : s.Icon, () => { CloseOverlays(); Library.SetSort(s.Key); })).ToList());
+        Library.ChooseSort = () => Choose("Sort and show", LibraryViewModel.Sorts.Select(s =>
+            new CouchAction(s.Name, s.Key == Library.Sort ? "Icon.Check" : s.Icon, () => { CloseOverlays(); Library.SetSort(s.Key); }))
+            .Append(new CouchAction(Library.HideOwned ? "Show games that aren't installed" : "Hide games that aren't installed", "Icon.Download", () => { CloseOverlays(); Library.ToggleOwned(); })).ToList());
         Library.EditCollection = c => Choose(c.Name,
         [
             new("Rename", "Icon.Pencil", () => Ask("Rename " + c.Name, c.Name, name => { if (!Shelf.Rename(c, name)) Consoles.Say("There's already a collection called that."); })),

@@ -20,7 +20,7 @@ public sealed partial class WayFilter(string title, string icon, GameSourceKind?
     [ObservableProperty] public partial bool IsOn { get; set; }
 }
 
-/// <summary>Every game you can play, once each; filtered by how you can play it, favourites or a collection, and sorted as you like.</summary>
+/// <summary>Every game you have, once each, installed or not; filtered by how you can play it, favourites or a collection, and sorted as you like.</summary>
 public sealed partial class LibraryViewModel : ObservableObject
 {
     private const int Page = 48;
@@ -78,6 +78,14 @@ public sealed partial class LibraryViewModel : ObservableObject
         Fill();
     }
 
+    public bool HideOwned => _settings.Current.LibraryHideOwned;
+    public void ToggleOwned()
+    {
+        _settings.Update(s => s with { LibraryHideOwned = !s.LibraryHideOwned });
+        _shown = Page;
+        Fill();
+    }
+
     public void Opened() { _visible = true; Fill(); }
 
     [RelayCommand]
@@ -122,7 +130,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     private void Fill()
     {
         var f = On;
-        IEnumerable<HomeGame> games = f.Favourites || f.Collection is not null ? _home.Library(null, owned: true) : _home.Library(f.Kind);
+        IEnumerable<HomeGame> games = f.Favourites || f.Collection is not null ? _home.Library(null, owned: true) : _home.Library(f.Kind, owned: f.Kind is null && !HideOwned);
         if (f.Roms) games = games.Where(g => g.Key.StartsWith("local:rom:", StringComparison.Ordinal));
         if (f.Favourites) games = games.Where(g => _home.Shelf.IsFavourite(HomeViewModel.ShelfKey(g)));
         if (f.Collection is { } c) games = games.Where(g => c.Games.Contains(HomeViewModel.ShelfKey(g)));
