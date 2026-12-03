@@ -1,13 +1,13 @@
 {
-    "version": "0.18.0",
+    "version": "0.18.1",
     "description": "Every game you play, one launcher: installed games from every store, plus Xbox, cloud, PC and PlayStation streaming.",
     "homepage": "https://github.com/tjrchampion/vexel",
     "license": "MIT",
     "notes": "Vexel updates itself in the background; `scoop update vexel` also works.",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/tjrchampion/vexel/releases/download/v0.18.0/Vexel.exe",
-            "hash": "3b683ba306d50e845bb133039474fc9c129249102515d082d7c147ac72f3297d"
+            "url": "https://github.com/tjrchampion/vexel/releases/download/v0.18.1/Vexel.exe",
+            "hash": "07b3513edd7a8837fdd7441fcb0b02da8ce3b62ff96701816439361113665849"
         }
     },
     "bin": "Vexel.exe",
