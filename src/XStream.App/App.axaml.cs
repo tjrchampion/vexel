@@ -78,8 +78,11 @@ public partial class App : Application
                 XStream.Core.Audio.UiSounds.Volume = Math.Clamp(s.UiSoundVolume / 100, 0, 1);
             }
             XStream.Core.Audio.UiSounds.Log = StreamLauncher.Trace;
+            XStream.Core.Handheld.AllyHid.Log = StreamLauncher.Trace;
             ApplySounds(settings.Current);
             settings.Changed += ApplySounds;
+            UiSize.Set(Environment.GetEnvironmentVariable("XSTREAM_DEMO_UISIZE") ?? settings.Current.UiSize);
+            settings.Changed += s => UiSize.Set(s.UiSize);
             bool panelWas = false;
             void PanelSound()
             {
@@ -170,8 +173,11 @@ public partial class App : Application
             {
                 // During the animation the controller only skips it.
                 if (intro.IsVisible) { if (GamepadNavigator.Latest is { } st && st.Buttons != default) intro.Skip(); return true; }
-                return !window.IsActive && vm.Power.Active?.Local is not null && !vm.QuickMenu.IsOpen;
+                if (window.IsActive || vm.QuickMenu.IsOpen) return false;
+                return vm.Power.Active?.Local is not null || (OperatingSystem.IsWindows() && !XStream.Core.Handheld.AppSwitcher.VexelInFront());
             };
+            Action? updatePad = null;
+            bool overStream = false; // ...or over a stream
             OverlayWindow? overlay = null; // quick settings over a game (below)
             _pad.HandheldButtonsOn = () => settings.Current.HandheldButtonMenu;
             _pad.HandheldButton += () => XStream.Core.Handheld.HandheldButtons.SendMakerAppAway(() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -179,7 +185,7 @@ public partial class App : Application
                 // Back on top of Armoury Crate: the overlay over a game, or Vexel's window.
                 if (vm.QuickMenu.InOverlay && overlay is not null)
                 {
-                    if (settings.Current.OverlayKeepsGameInFront) WindowFront.MakeOverlay(overlay, noActivate: true);
+                    if (overStream || settings.Current.OverlayKeepsGameInFront) WindowFront.MakeOverlay(overlay, noActivate: true);
                     else WindowFront.Bring(overlay);
                 }
                 else WindowFront.Bring(window);
@@ -187,9 +193,58 @@ public partial class App : Application
             // Over a game running on this computer, quick settings opens in an overlay of its own (a see-through,
             // always-on-top window: nothing goes into the game, so anti-cheat isn't involved) instead of bringing
             // Vexel's window over the game, which knocked full-screen games out of full screen.
+            // Over a stream too: the stream lets go of the controller while the menu is up, and gets it back when it closes.
+            void MenuOverStream()
+            {
+                if (vm.QuickMenu.IsOpen) { vm.QuickMenu.Close(); return; }
+                if (!vm.Stream.IsStreaming) { launcher.Tell("hold off"); return; }
+                launcher.Tell("hold on");
+                overlay ??= new OverlayWindow { DataContext = vm.QuickMenu };
+                overStream = true;
+                vm.QuickMenu.InOverlay = true;
+                vm.QuickMenu.Open();
+                overlay.ShowOverGame(window, keepGameInFront: true);
+                _pad.Target = overlay;
+                _pad.Enable();
+            }
+            launcher.MenuRequested += () => Dispatcher.UIThread.Post(MenuOverStream);
+            vm.Stream.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(StreamViewModel.IsStreaming)) return;
+                if (vm.Stream.IsStreaming) launcher.Tell(OverlayWindow.Supported ? "vexel-menu on" : "vexel-menu off");
+                else if (overStream) vm.QuickMenu.Close();
+            };
+            vm.QuickMenu.StreamCommand = c => { vm.QuickMenu.Close(); launcher.Tell(c); };
+            // A page, the party or the notifications, from the menu over a game or stream: Vexel comes forward on it.
+            vm.QuickMenu.GoTo = where =>
+            {
+                bool stream = vm.Stream.IsStreaming && !vm.Stream.IsAway;
+                vm.QuickMenu.Close();
+                void Go()
+                {
+                    if (where == "Party") { if (!vm.Couch.PartyOpen) vm.Couch.ToggleParty(); }
+                    else if (where == "Notifications") { if (!vm.Couch.NotificationsOpen) vm.Couch.ToggleNotifications(); }
+                    else vm.Go(where);
+                    _pad.FocusDefaultSoon();
+                }
+                if (!stream) { WindowFront.Bring(window); Go(); return; }
+                void Away(object? s, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName != nameof(StreamViewModel.IsAway)) return;
+                    vm.Stream.PropertyChanged -= Away;
+                    if (vm.Stream.IsAway) Dispatcher.UIThread.Post(Go);
+                }
+                vm.Stream.PropertyChanged += Away;
+                if (!launcher.Tell("browse")) vm.Stream.PropertyChanged -= Away;
+            };
             _pad.QuickMenu += () =>
             {
                 if (vm.QuickMenu.IsOpen) { vm.QuickMenu.Close(); return; }
+                if (vm.Stream.IsStreaming && !vm.Stream.IsAway)
+                {
+                    if (OverlayWindow.Supported) MenuOverStream(); else launcher.Tell("own-menu");
+                    return;
+                }
                 if (OverlayWindow.Supported && !window.IsActive && vm.Power.Active?.Local is not null)
                 {
                     overlay ??= new OverlayWindow { DataContext = vm.QuickMenu };
@@ -205,9 +260,10 @@ public partial class App : Application
             vm.QuickMenu.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName != nameof(QuickMenuViewModel.IsOpen) || vm.QuickMenu.IsOpen || !vm.QuickMenu.InOverlay) return;
-                overlay?.HideOverGame(giveBack: true);
+                overlay?.HideOverGame(giveBack: !overStream);
                 vm.QuickMenu.InOverlay = false;
                 _pad.Target = window;
+                if (overStream) { overStream = false; launcher.Tell("hold off"); updatePad?.Invoke(); }
             };
             vm.QuickMenu.ReturnToGame = game =>
             {
@@ -224,12 +280,47 @@ public partial class App : Application
                 lastScan = Environment.TickCount64;
                 vm.LocalHome.Refresh();
             };
+            // Is the Xbox button Vexel's just now? Always in Vexel and its streams; outside, as chosen in Settings.
+            bool InVexel() => window.IsActive || vm.QuickMenu.IsOpen
+                || (OperatingSystem.IsWindows() ? XStream.Core.Handheld.AppSwitcher.VexelInFront() : vm.Stream.IsStreaming && !vm.Stream.IsAway);
+            bool Ours() => settings.Current.OutsideButton != "system" || InVexel();
+            _pad.StreamHasPad = () => settings.Current.ControllerNavigation && vm.Stream.IsStreaming && !vm.Stream.IsAway;
+            _pad.SystemHasButtons = () => !Ours();
+            if (OperatingSystem.IsWindows() && !demo)
+            {
+                // Game Bar's own switch follows, so a press never opens both; Vexel's closing puts it back as it was.
+                XStream.Core.Handheld.GameBarButton.Restore(); // after a crash
+                void GameBar()
+                {
+                    if (!settings.Current.ControllerNavigation) XStream.Core.Handheld.GameBarButton.Restore();
+                    else XStream.Core.Handheld.GameBarButton.Set(!Ours(), StreamLauncher.Trace);
+                }
+                var gameBarTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => GameBar());
+                gameBarTimer.Start();
+                desktop.Exit += (_, _) => { gameBarTimer.Stop(); XStream.Core.Handheld.GameBarButton.Restore(); };
+            }
             // A held Xbox or Armoury Crate button is the system's app switcher: Vexel stays out of its way (and if the
-            // press had just opened quick settings, it's closed again).
+            // press had just opened quick settings, it's closed again). If the system hasn't answered a moment later,
+            // Vexel opens the switcher itself (Windows versions, and Game Bar's switch being off, differ in whether they do).
             _pad.LongPress += () =>
             {
                 XStream.Core.Handheld.HandheldButtons.StopSendingAway();
                 if (vm.QuickMenu.IsOpen && Environment.TickCount64 - vm.QuickMenu.OpenedAt < 2000) vm.QuickMenu.Close();
+                var front = XStream.Core.Handheld.AppSwitcher.Front();
+                bool active = window.IsActive;
+                DispatcherTimer.RunOnce(async () =>
+                {
+                    if (OperatingSystem.IsWindows() ? XStream.Core.Handheld.AppSwitcher.Front() != front : !active || !window.IsActive)
+                    {
+                        StreamLauncher.Trace("Button held: the system answered");
+                        return;
+                    }
+                    if (vm.QuickMenu.InOverlay) vm.QuickMenu.Close();
+                    bool ok = await Task.Run(XStream.Core.Handheld.AppSwitcher.Open);
+                    StreamLauncher.Trace("Button held: " + (ok ? "opened the app switcher" : "no app switcher here"));
+                    // Vexel instead of the desktop has no switcher of Windows': Vexel's own menu lists what's open.
+                    if (!ok && OperatingSystem.IsWindows() && !vm.QuickMenu.IsOpen && !vm.Stream.IsStreaming) { WindowFront.Bring(window); vm.QuickMenu.Open(); }
+                }, TimeSpan.FromMilliseconds(600));
             };
             vm.QuickMenu.BeforePowerOff = () => { vm.Couch.EndBoostNow(); vm.Power.LeavingVexel(); if (vm.Stream.IsRunning) launcher.Stop(); };
             vm.QuickMenu.QuitVexel = () => vm.ExitCommand.Execute(null);
@@ -305,10 +396,12 @@ public partial class App : Application
             void UpdatePad()
             {
                 // ...and on the connecting screen, so B cancels.
+                if (overStream) { _pad.Enable(); return; }
                 if (settings.Current.ControllerNavigation && (!vm.Stream.IsRunning || vm.Stream.IsAway || vm.Stream.ShowStartScreen)) _pad.Enable();
                 else _pad.Disable();
                 vm.SettingsPage.ControllerStatus = _pad.Available ? $"Controller: {_pad.BackendName}" : "No controller library found";
             }
+            updatePad = UpdatePad;
             // One window, not two: the stream opens over the launcher's own window (same place, size and display), the
             // launcher steps aside when the picture is up, and comes back where the stream's window was.
             // Screen units: Windows and Linux (X11) work in physical pixels in both processes (Windows: per-monitor DPI

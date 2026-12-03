@@ -143,12 +143,16 @@ public sealed record AppSettings
     public bool BootIntro { get; init; } = true;
     /// <summary>Sounds as you move around Vexel with a controller, and how loud (0-100).</summary>
     public bool UiSounds { get; init; } = true;
+    /// <summary>The launcher's text size: small, medium or large.</summary>
+    public string UiSize { get; init; } = "medium";
     public double UiSoundVolume { get; init; } = 50;
     /// <summary>
     /// A handheld's own buttons (ROG Ally: Armoury Crate, Command Center) open Vexel's quick menu, and the maker's app
     /// is sent away if it opens too. Off: they do what the maker's app says, and Vexel leaves them alone.
     /// </summary>
     public bool HandheldButtonMenu { get; init; }
+    /// <summary>Outside Vexel (another app or game in front), the Xbox and handheld buttons are "vexel"'s or the "system"'s (Game Bar).</summary>
+    public string OutsideButton { get; init; } = "vexel";
     /// <summary>
     /// Quick settings over a game leaves the game in front (it never pauses or leaves full screen, but it also sees the
     /// controller while the menu's open). Off: the menu takes the front while it's open, so the game ignores the

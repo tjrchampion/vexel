@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.tjrchampion.Vexel</id>
   <name>Vexel</name>
-  <summary>Stream your Xbox, cloud games, gaming PC and PlayStation</summary>
+  <summary>Game launcher for every store, console and cloud</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT AND AGPL-3.0-only AND LGPL-2.1-or-later AND Zlib</project_license>
   <developer id="io.github.tjrchampion">
@@ -10,15 +10,19 @@
   </developer>
   <description>
     <p>
-      Vexel is a free, open source remote play app. Play the games on your Xbox, Xbox Cloud Gaming, your gaming PC
-      and your PlayStation from one place, with a controller from the sofa or at a desk.
+      Vexel is a free, open source game launcher. Play the games installed on your computer from every store, and the
+      ones on your Xbox, Xbox Cloud Gaming, your gaming PC and your PlayStation, from one place, with a controller from the sofa or at a desk.
     </p>
     <ul>
+      <li>Installed games from Steam, Heroic and your application menu, each shown once with every way to play it</li>
+      <li>A store that compares PC game prices</li>
+      <li>Quick settings with power and brightness for handhelds, remembered per game</li>
+      <li>Vexel friends and voice parties</li>
       <li>Xbox remote play: stream your own Xbox over your home network or the internet</li>
       <li>Xbox Cloud Gaming with Game Pass Ultimate</li>
       <li>Your gaming PC, through Sunshine</li>
       <li>PlayStation 4 and 5 Remote Play (preview)</li>
-      <li>Couch mode: a big-screen view made for controllers, which opens by itself in Steam's Game Mode</li>
+      <li>Made for controllers, and full screen in Steam's Game Mode</li>
       <li>Add consoles and games to Steam, with artwork</li>
       <li>DualSense haptics, adaptive triggers, lights and microphone</li>
       <li>Friends, messages, parties, achievements, screenshots and clips</li>
@@ -38,8 +42,8 @@
       <image>https://raw.githubusercontent.com/tjrchampion/vexel/main/docs/screenshots/home.png</image>
     </screenshot>
     <screenshot>
-      <caption>Couch mode, made for a controller and a TV</caption>
-      <image>https://raw.githubusercontent.com/tjrchampion/vexel/main/docs/screenshots/couch-mode.png</image>
+      <caption>Library: every game, filtered by where it is</caption>
+      <image>https://raw.githubusercontent.com/tjrchampion/vexel/main/docs/screenshots/library.png</image>
     </screenshot>
     <screenshot>
       <caption>Your Xbox, PC and PlayStation in one place</caption>
@@ -85,6 +89,21 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.15.0" date="2026-12-03">
+      <description>
+        <p>Vexel's menu everywhere, text sizes and buttons your way:</p>
+        <ul>
+          <li>Vexel's own menu opens over streams on Windows and desktop Linux, with the stream's options inside and shortcuts to the rest of Vexel.</li>
+          <li>Outside Vexel, choose whether the Xbox button opens Vexel's menu or Game Bar.</li>
+          <li>Holding the Xbox or Armoury Crate button opens the app switcher if the system doesn't.</li>
+          <li>Text size: small, medium or large.</li>
+          <li>Navigation sounds are easier to turn off, in Settings and quick settings.</li>
+          <li>ROG Ally stick lights use new commands.</li>
+          <li>The top tabs have no background when you're on them.</li>
+          <li>The controller no longer moves around Vexel while another Windows app is in front.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.14.0" date="2026-12-02">
       <description>
         <p>Voice parties, notifications, and the Store fixed:</p>

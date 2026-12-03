@@ -82,6 +82,30 @@ static class PartyTests
             Eq("notice Sam\tJoin us now", XStream.Player.StreamLink.NoticeLine("Sam", "Join us\nnow"));
             True(!XStream.Player.StreamLink.Handle("stop") && XStream.Player.StreamLink.Handle("notice A\tB"), "only notices");
         }),
+        ("Vexel's menu over a stream: the game gets nothing until it closes and the buttons are let go", () =>
+        {
+            var emitted = new List<string>();
+            var was = XStream.Player.StreamLink.Emit;
+            try
+            {
+                XStream.Player.StreamLink.Emit = e => emitted.Add(e.Type);
+                var ov = new XStream.Player.StreamOverlay("Xbox", new XStream.Core.Config.AppSettings(), false);
+                XStream.Core.Xbox.GamepadState[] none = [default], a = [new() { Buttons = XStream.Core.Xbox.GamepadButtons.B }];
+                ov.OnKey(27);
+                True(ov.MenuOpen && emitted.Count == 0, "no launcher menu: its own");
+                ov.OnKey(27);
+                XStream.Player.StreamLink.Handle("vexel-menu on");
+                ov.OnKey(27);
+                True(!ov.MenuOpen && ov.HoldsInput && emitted.SequenceEqual(["menu"]), "asks the launcher");
+                True(ov.OnPad(a), "held");
+                XStream.Player.StreamLink.Handle("hold off");
+                True(ov.OnPad(a), "B that closed it isn't the game's");
+                True(!ov.OnPad(none) && !ov.OnPad(a) && !ov.HoldsInput, "the game's again");
+                XStream.Player.StreamLink.Handle("own-menu");
+                True(ov.MenuOpen, "stream options");
+            }
+            finally { XStream.Player.StreamLink.Handle("vexel-menu off"); XStream.Player.StreamLink.Emit = was; }
+        }),
         ("Party: a voice party of four: everyone hears everyone, one's removed for good, and it carries on when the host leaves", () =>
         {
             var o = new VoiceLinkOptions("Host", Stun: false, PortMapping: false, Loopback: true);

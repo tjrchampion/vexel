@@ -97,6 +97,7 @@
 
   <Panel>
     <Border Background="#99000000" PointerPressed="OnBackdrop" />
+    <LayoutTransformControl Name="Scaler" HorizontalAlignment="Right" VerticalAlignment="Stretch">
     <Border Classes="card" Width="460" Margin="16" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Stretch" ClipToBounds="True">
       <Grid RowDefinitions="Auto,Auto,*,Auto">
 
@@ -177,6 +178,64 @@
 
             <!-- ================= Quick ================= -->
             <StackPanel Spacing="14" IsVisible="{Binding IsQuickTab}">
+              <StackPanel Spacing="6" IsVisible="{Binding OverStream}">
+                <TextBlock Classes="section" Text="STREAM" />
+                <UniformGrid Columns="3" Margin="-3,0">
+                  <Button Classes="tile" Command="{Binding CloseCommand}" Classes.focus-first="{Binding OverStream}" AutomationProperties.Name="Resume">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Play}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Resume" /><TextBlock Classes="tilestate" Text="Back to the game" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="key stats" AutomationProperties.Name="Stats">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Pulse}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Stats" /><TextBlock Classes="tilestate" Text="On or off" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="key shot" AutomationProperties.Name="Screenshot">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Camera}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Screenshot" /><TextBlock Classes="tilestate" Text="Of the stream" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="key clip" AutomationProperties.Name="Save clip">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Clips}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Save clip" /><TextBlock Classes="tilestate" Text="The last moments" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="own-menu" AutomationProperties.Name="Stream options">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Settings}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Stream options" /><TextBlock Classes="tilestate" Text="Picture, sound, chat" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="leave" AutomationProperties.Name="Leave">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Logout}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Leave" /><TextBlock Classes="tilestate" Text="End the stream" /></StackPanel>
+                  </Button>
+                </UniformGrid>
+              </StackPanel>
+              <StackPanel Spacing="6" IsVisible="{Binding ShowPlaces}">
+                <TextBlock Classes="section" Text="VEXEL" />
+                <UniformGrid Columns="3" Margin="-3,0">
+                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Home" AutomationProperties.Name="Home">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Home}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Home" /><TextBlock Classes="tilestate" Text="Your games" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Library" AutomationProperties.Name="Library">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Grid}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Library" /><TextBlock Classes="tilestate" Text="All games" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Friends" AutomationProperties.Name="Friends">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Friends}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Friends" /><TextBlock Classes="tilestate" Text="Who is on" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Party" AutomationProperties.Name="Party">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Mic}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Party" /><TextBlock Classes="tilestate" Text="Voice chat" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Notifications" AutomationProperties.Name="Notifications">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Bell}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Notifications" /><TextBlock Classes="tilestate" Text="Invites and more" /></StackPanel>
+                  </Button>
+                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Settings" AutomationProperties.Name="Vexel settings">
+                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Settings}" Width="18" Height="18" HorizontalAlignment="Left" />
+                      <TextBlock Classes="tilename" Text="Vexel settings" /><TextBlock Classes="tilestate" Text="All of them" /></StackPanel>
+                  </Button>
+                </UniformGrid>
+              </StackPanel>
               <!-- Voice party invites, to answer over a game -->
               <ItemsControl Name="QuickInvites" DataContext="{Binding Party}" x:DataType="vm:PartyViewModel" ItemsSource="{Binding Invites}" IsVisible="{Binding HasInvites, FallbackValue=False}">
                 <ItemsControl.ItemTemplate>
@@ -270,6 +329,10 @@
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Keyboard}" Width="18" Height="18" HorizontalAlignment="Left" />
                     <TextBlock Classes="tilename" Text="Keyboard" /><TextBlock Classes="tilestate" Text="On screen" /></StackPanel>
                 </Button>
+                <ToggleButton Classes="tile" IsChecked="{Binding Sounds}" AutomationProperties.Name="Navigation sounds">
+                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Volume}" Width="18" Height="18" HorizontalAlignment="Left" />
+                    <TextBlock Classes="tilename" Text="Menu sounds" /><TextBlock Classes="tilestate" Text="{Binding Sounds, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel>
+                </ToggleButton>
                 <Button Classes="tile" Command="{Binding TaskManagerCommand}" AutomationProperties.Name="Task manager">
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Pulse}" Width="18" Height="18" HorizontalAlignment="Left" />
                     <TextBlock Classes="tilename" Text="Tasks" /><TextBlock Classes="tilestate" Text="What's running" /></StackPanel>
@@ -574,5 +637,6 @@
         </Border>
       </Grid>
     </Border>
+    </LayoutTransformControl>
   </Panel>
 </UserControl>

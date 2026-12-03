@@ -185,7 +185,7 @@ public sealed partial class StreamOverlay : IVideoOverlay
     public bool MenuOpen { get { lock (_gate) return _menu; } }
     public bool Away { get { lock (_gate) return _away; } }
     /// <summary>The menu, typing, the launcher's settings or the reconnect screen has the input (keyboard-and-mouse play pauses).</summary>
-    public bool HoldsInput { get { lock (_gate) return _menu || _typing is not null || _away || _reconnecting is not null; } }
+    public bool HoldsInput { get { lock (_gate) return _menu || _held || _typing is not null || _away || _reconnecting is not null; } }
     public bool Visible { get { lock (_gate) return _mini ? true /* its light edge */ : _typing is not null || _menu || _s.ShowStatsHud || _barUntilMs > 0 || (_away && !_browsing) || _toastUntilMs > 0 || _reconnecting is not null || MicShown || TalkingShown || LiveShown || MessageToastShown || TouchShown; } }
 
     /// <summary>Show (text) or hide (null) the "Reconnecting…" screen. While it's up, B or a tap on Disconnect ends the stream.</summary>
@@ -287,9 +287,12 @@ public sealed partial class StreamOverlay : IVideoOverlay
         bool? fs, mini;
         bool raise;
         ScreenSpot? place;
+        bool ask;
+        lock (_gate) ask = !_chordFired && !double.IsNaN(_chordSinceMs) && Now - _chordSinceMs >= ChordHoldMs && !_away && !_held;
+        if (ask && AskLauncher()) lock (_gate) _chordFired = true;
         lock (_gate)
         {
-            if (!_chordFired && !double.IsNaN(_chordSinceMs) && Now - _chordSinceMs >= ChordHoldMs && !_away)
+            if (!_chordFired && !double.IsNaN(_chordSinceMs) && Now - _chordSinceMs >= ChordHoldMs && !_away && !_held)
             {
                 _chordFired = true;
                 _menu = !_menu; ResetMenu(); _barUntilMs = 0; _dirty = true;
@@ -416,6 +419,11 @@ public sealed partial class StreamOverlay : IVideoOverlay
             if (pressed.HasFlag(GamepadButtons.B)) DisconnectRequested?.Invoke();
             return true;
         }
+        lock (_gate)
+        {
+            if (_held) return true;
+            if (_letGo) { if (buttons != 0) { _chordSinceMs = double.NaN; return true; } _letGo = false; }
+        }
         bool closeTyping = false, comeBack = false;
         lock (_gate)
         {
@@ -520,7 +528,9 @@ public sealed partial class StreamOverlay : IVideoOverlay
             F3 = 0x4000003C, F8 = 0x40000041, F9 = 0x40000042, F10 = 0x40000043, F11 = 0x40000044, F12 = 0x40000045;
         // Shift is only tracked (for Shift+Tab), never used: the game or the text box still gets it.
         if (sym is LShift or RShift) { lock (_gate) _shift = true; return false; }
-        lock (_gate) if (_away) return true;
+        bool held;
+        lock (_gate) { if (_away) return true; held = _held; }
+        if (held) { if (sym == Esc) StreamLink.AskForMenu(); return true; } // Vexel's menu is over it: Esc closes that
         if (TypingKey(sym)) return true;
         switch (sym)
         {
@@ -533,9 +543,9 @@ public sealed partial class StreamOverlay : IVideoOverlay
                     lock (_gate) { if (_escDownAt >= 0) return true; press = ++_escPress; _escDownAt = Now; } // repeats: already timing
                     _ = Task.Delay((int)EscHoldMs).ContinueWith(_ =>
                     {
-                        bool held;
-                        lock (_gate) { held = _escDownAt >= 0 && _escPress == press; if (held) _escDownAt = -2; } // -2: used for the menu
-                        if (held) ToggleMenu();
+                        bool longEnough;
+                        lock (_gate) { longEnough = _escDownAt >= 0 && _escPress == press; if (longEnough) _escDownAt = -2; } // -2: used for the menu
+                        if (longEnough) ToggleMenu();
                     });
                     return true;
                 }
@@ -616,8 +626,45 @@ public sealed partial class StreamOverlay : IVideoOverlay
         Change(+1, activate: true);
     }
 
+    /// <summary>Vexel's own menu is over the stream (a window of the launcher's): the game gets nothing from the controller until
+    /// it closes, and then not the buttons that closed it. Any thread.</summary>
+    public void Hold(bool on)
+    {
+        lock (_gate)
+        {
+            if (_held == on) return;
+            _held = on;
+            if (on) { _menu = false; _barUntilMs = 0; } else _letGo = true;
+            _dirty = true;
+        }
+        if (on) InputCaptured?.Invoke();
+    }
+    private bool _held, _letGo;
+
+    /// <summary>This stream's own menu ("Stream options" in Vexel's, or Vexel's couldn't be shown). Any thread.</summary>
+    public void OpenOwnMenu()
+    {
+        Hold(false);
+        lock (_gate) { if (_away || _mini) return; _menu = true; ResetMenu(); _barUntilMs = 0; _dirty = true; }
+        InputCaptured?.Invoke();
+    }
+
+    /// <summary>To Vexel itself, the stream in the mini player (chosen in Vexel's menu). Any thread.</summary>
+    public void Browse() { Hold(false); GoAway(browse: true); BrowseRequested?.Invoke(false); }
+    public void Leave() { Hold(false); DisconnectRequested?.Invoke(); }
+
+    /// <summary>Opening the menu: Vexel's, when the launcher shows it (true), else this one.</summary>
+    private bool AskLauncher()
+    {
+        lock (_gate) if (_menu || _away || _mini || _reconnecting is not null) return false;
+        if (!StreamLink.AskForMenu()) return false;
+        Hold(true);
+        return true;
+    }
+
     private void ToggleMenu()
     {
+        if (AskLauncher()) return;
         lock (_gate) { _menu = !_menu; ResetMenu(); _barUntilMs = 0; _dirty = true; }
     }
 

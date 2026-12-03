@@ -14,8 +14,8 @@
     <!-- Exe icon on Windows: Explorer, taskbar, and the SDL video window (same exe). -->
     <ApplicationIcon>Assets/xstream.ico</ApplicationIcon>
     <Product>XStream</Product>
-    <Version>0.14.0</Version>
-    <Description>Xbox remote play client built around stream stability</Description>
+    <Version>0.15.0</Version>
+    <Description>Game launcher for every game you play, with Xbox, cloud, PC and PlayStation streaming</Description>
   </PropertyGroup>
   <!-- Release publish (scripts/publish-windows.sh passes XsTrim=true): drop framework code XStream never uses.
        Partial mode only trims framework assemblies; ours, SIPSorcery and BouncyCastle are kept whole. -->

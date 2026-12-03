@@ -63,7 +63,7 @@ public static class Shortcuts
         return null;
     }
 
-    private static bool InGameMode =>
+    internal static bool InGameMode =>
         string.Equals(Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"), "gamescope", StringComparison.OrdinalIgnoreCase)
         || Environment.GetEnvironmentVariable("GAMESCOPE_WAYLAND_DISPLAY") is { Length: > 0 };
 
@@ -118,13 +118,16 @@ public static class Shortcuts
     private struct KeyInput { public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; }
     [DllImport("user32.dll")] private static extern uint SendInput(uint n, Input[] inputs, int size);
 
-    /// <summary>Presses the keys together, then lets go in reverse.</summary>
-    private static void Keys(params ushort[] vks)
+    /// <summary>Windows: Win+Tab. False when the app in front won't take it (running as administrator).</summary>
+    internal static bool TaskView() => Keys(VkLWin, 0x09);
+
+    /// <summary>Presses the keys together, then lets go in reverse. False if Windows refused.</summary>
+    private static bool Keys(params ushort[] vks)
     {
         var list = new List<Input>();
         foreach (var vk in vks) list.Add(new Input { Type = 1, Ki = new KeyInput { Vk = vk } });
         foreach (var vk in vks.Reverse()) list.Add(new Input { Type = 1, Ki = new KeyInput { Vk = vk, Flags = 2 } });
-        SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf<Input>());
+        return SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf<Input>()) == list.Count;
     }
 
     /// <summary>Windows 10/11's touch keyboard through ITipInvocation.Toggle (starting TabTip first if it isn't running).</summary>

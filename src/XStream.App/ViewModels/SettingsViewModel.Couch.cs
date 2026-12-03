@@ -49,8 +49,24 @@ public sealed partial class SettingsViewModel
         SyncTheme();
     }
 
+    /// <summary>Small, medium or large text (with everything round it).</summary>
+    public System.Collections.ObjectModel.ObservableCollection<ChoiceItem> UiSizes { get; } = [];
+    private string _uiSize = "medium";
+
+    [RelayCommand]
+    private void SetUiSize(string? key)
+    {
+        if (key is null) return;
+        _uiSize = key;
+        Services.UiSize.Set(key);
+        Save(s => s with { UiSize = key });
+        SyncTheme();
+    }
+
     private void SyncTheme()
     {
+        UiSizes.Clear();
+        foreach (var c in Services.UiSize.Choices) UiSizes.Add(new ChoiceItem(c.Name, c.Key, c.Key == _uiSize));
         CouchBackgrounds.Clear();
         CouchBackgrounds.Add(new ChoiceItem("Game art", "art", _couchBackground == "art"));
         foreach (var (key, name) in XStream.App.Controls.AnimatedBackdrop.Kinds) CouchBackgrounds.Add(new ChoiceItem(name, key, _couchBackground == key));
@@ -75,6 +91,14 @@ public sealed partial class SettingsViewModel
     /// <summary>A ROG Ally's Armoury Crate / Command Center buttons open Vexel's quick menu (off: they work as usual).</summary>
     [ObservableProperty] public partial bool HandheldButtonMenu { get; set; }
     partial void OnHandheldButtonMenuChanged(bool value) => Save(s => s with { HandheldButtonMenu = value });
+    /// <summary>Outside Vexel, the Xbox button is the system's (Game Bar on Windows) rather than Vexel's menu.</summary>
+    [ObservableProperty] public partial bool OutsideSystemButton { get; set; }
+    partial void OnOutsideSystemButtonChanged(bool value) => Save(s => s with { OutsideButton = value ? "system" : "vexel" });
+    public string OutsideButtonTitle => OperatingSystem.IsWindows() ? "Outside Vexel, the Xbox button opens Game Bar" : "Outside Vexel, leave the Xbox button to the system";
+    public string OutsideButtonDetail => "Off: it opens Vexel's menu, whatever app or game is in front."
+        + (OperatingSystem.IsWindows() ? " Vexel switches Windows' own Game Bar setting as needed, so both never open, and puts it back when it closes." : "")
+        + " In Vexel and its streams it's always Vexel's, and both sticks pressed in open Vexel's menu either way."
+        + (HasHandheldButton ? " The Armoury Crate button follows this too." : "");
     /// <summary>Quick settings over a game leaves the game in front (off: the menu takes it while open).</summary>
     [ObservableProperty] public partial bool OverlayKeepsGameInFront { get; set; }
     partial void OnOverlayKeepsGameInFrontChanged(bool value) => Save(s => s with { OverlayKeepsGameInFront = value });
@@ -132,11 +156,13 @@ public sealed partial class SettingsViewModel
         BootIntro = s.BootIntro;
         UiSounds = s.UiSounds;
         UiSoundVolume = s.UiSoundVolume;
+        _uiSize = s.UiSize;
         _accent = s.ThemeAccent;
         _background = s.ThemeBackground;
         _couchBackground = s.CouchBackground;
         SyncTheme();
         HandheldButtonMenu = s.HandheldButtonMenu;
+        OutsideSystemButton = s.OutsideButton == "system";
         OverlayKeepsGameInFront = s.OverlayKeepsGameInFront;
         StoreApiKey = s.StoreApiKey;
         PartyServer = s.PartyServer;

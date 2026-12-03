@@ -32,6 +32,10 @@ public sealed class GamepadNavigator : IDisposable
         set { _top = value ?? _main; FocusDefaultSoon(); }
     }
     private readonly DispatcherTimer _timer;
+    /// <summary>While a stream has the controller: only the handheld's own buttons (they aren't part of it).</summary>
+    private readonly DispatcherTimer _buttonsOnly;
+    /// <summary>Just turned on: buttons already held (the ones that opened a menu) aren't presses.</summary>
+    private bool _settle;
     private IGamepadBackend? _backend;
     private GamepadState[] _states = [];
     private bool[] _connected = [];
@@ -56,6 +60,8 @@ public sealed class GamepadNavigator : IDisposable
     /// <summary>How long the Xbox button has to be held to count as held (Windows' own app switcher takes it then).</summary>
     public const int HoldMs = 500;
     private long _nexusDownAt = -1;
+    /// <summary>The window in front is another app's and the buttons were left to the system there (both sticks still work).</summary>
+    public Func<bool>? SystemHasButtons { get; set; }
     /// <summary>True while Vexel is behind a game: then only the quick menu's buttons do anything here.</summary>
     public Func<bool>? Background { get; set; }
     private XStream.Core.Handheld.HandheldButtons? _handheldButtons;
@@ -82,6 +88,12 @@ public sealed class GamepadNavigator : IDisposable
     {
         _top = _main = top;
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Input, (_, _) => Tick());
+        _buttonsOnly = new DispatcherTimer(TimeSpan.FromMilliseconds(30), DispatcherPriority.Input, (_, _) =>
+        {
+            PollStreamHold();
+            if (PollHandheldButtons() && SystemHasButtons?.Invoke() != true) { QuickMenu?.Invoke(); HandheldButton?.Invoke(); }
+        });
+        _buttonsOnly.Stop();
         _timer.Stop(); // this constructor starts it; only poll once Enable() is called
     }
 
@@ -100,7 +112,29 @@ public sealed class GamepadNavigator : IDisposable
         }
         _held = GamepadButtons.None;
         _nexusDownAt = -1;
+        _buttonsOnly.Stop();
+        if (!_timer.IsEnabled) _settle = true;
         _timer.Start();
+    }
+
+    /// <summary>Windows, while a stream has the controller: a held Xbox button still brings up the app switcher (a tap is the console's).</summary>
+    public Func<bool>? StreamHasPad { get; set; }
+    private XInputBackend? _holdPads;
+    private readonly GamepadState[] _holdStates = new GamepadState[4];
+    private readonly bool[] _holdConnected = new bool[4];
+    private void PollStreamHold()
+    {
+        if (!OperatingSystem.IsWindows() || StreamHasPad?.Invoke() != true) { _nexusDownAt = -1; return; }
+        try
+        {
+            (_holdPads ??= new XInputBackend()).Poll(_holdStates, _holdConnected);
+            bool down = false;
+            for (int i = 0; i < 4; i++) down |= _holdConnected[i] && _holdStates[i].Buttons.HasFlag(GamepadButtons.Nexus);
+            if (!down) _nexusDownAt = -1;
+            else if (_nexusDownAt == -1) _nexusDownAt = Environment.TickCount64;
+            else if (_nexusDownAt >= 0 && Environment.TickCount64 - _nexusDownAt >= HoldMs) { _nexusDownAt = -2; LongPress?.Invoke(); } // once
+        }
+        catch { /* no XInput: the system's own hold is all there is */ }
     }
 
     /// <summary>The handheld's own buttons, read only while that's turned on (the device is let go when it's off).</summary>
@@ -126,6 +160,7 @@ public sealed class GamepadNavigator : IDisposable
         _timer.Stop();
         _backend?.Dispose();
         _backend = null;
+        _buttonsOnly.Start();
     }
 
     private void Tick()
@@ -160,6 +195,7 @@ public sealed class GamepadNavigator : IDisposable
             if (s.LeftX < -0.6f) now |= GamepadButtons.DPadLeft;
             if (s.LeftX > 0.6f) now |= GamepadButtons.DPadRight;
         }
+        if (_settle) { _held = now; if (now != 0) return; _settle = false; }
         var pressed = now & ~_held;
         var before = _held;
         _held = now;
@@ -169,14 +205,16 @@ public sealed class GamepadNavigator : IDisposable
         const GamepadButtons sticks = GamepadButtons.LeftThumb | GamepadButtons.RightThumb;
         bool tap = false;
         if (pressed.HasFlag(GamepadButtons.Nexus)) _nexusDownAt = Environment.TickCount64;
-        else if (_nexusDownAt >= 0 && !now.HasFlag(GamepadButtons.Nexus))
+        else if (_nexusDownAt >= 0)
         {
+            // Held: said while it's still down, once. Let go before that: a tap.
             bool held = Environment.TickCount64 - _nexusDownAt >= HoldMs;
-            _nexusDownAt = -1;
-            if (held) LongPress?.Invoke(); else tap = true;
+            if (held) { _nexusDownAt = -1; LongPress?.Invoke(); }
+            else if (!now.HasFlag(GamepadButtons.Nexus)) { _nexusDownAt = -1; tap = true; }
         }
         bool quick = tap || ((now & sticks) == sticks && (before & sticks) != sticks);
         bool oem = PollHandheldButtons();
+        if ((tap || oem) && SystemHasButtons?.Invoke() == true) { tap = oem = false; quick = (now & sticks) == sticks && (before & sticks) != sticks; }
         if (quick || oem) { QuickMenu?.Invoke(); if (oem) HandheldButton?.Invoke(); return; }
         if (Background?.Invoke() == true) { _repeatButton = 0; return; }
 
@@ -392,6 +430,7 @@ public sealed class GamepadNavigator : IDisposable
     public void Dispose()
     {
         Disable();
+        _buttonsOnly.Stop();
         _handheldButtons?.Dispose();
     }
 }

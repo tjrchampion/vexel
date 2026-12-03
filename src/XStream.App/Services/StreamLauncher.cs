@@ -55,6 +55,10 @@ public sealed class StreamLauncher
     public event Action? BrowseRequested;
     /// <summary>The microphone key or button in a stream ("down", "up", "muted", "unmuted"): it mutes a voice party too.</summary>
     public event Action<string>? MicKey;
+    /// <summary>The stream's menu buttons were pressed: Vexel's menu, please (or close it).</summary>
+    public event Action? MenuRequested;
+    /// <summary>One of <see cref="StreamLink"/>'s commands.</summary>
+    public bool Tell(string command) => Send(_proc, command);
     /// <summary>Shows a few words over the stream.</summary>
     public bool Notice(string name, string text) => Send(_proc, StreamLink.NoticeLine(name, text));
     /// <summary>"Brightness & power" in the stream menu: like Browse, with the quick menu open.</summary>
@@ -316,6 +320,7 @@ public sealed class StreamLauncher
                 case "open-settings": OpenSettingsRequested?.Invoke(); break;
                 case "browse": BrowseRequested?.Invoke(); break;
                 case "quick": BrowseRequested?.Invoke(); QuickMenuRequested?.Invoke(); break;
+                case "menu": MenuRequested?.Invoke(); break;
                 case "mic" when e.Message is { } k: MicKey?.Invoke(k); break;
                 case "returned": ReturnedToGame?.Invoke(); break;
                 case "heartbeat": OnHeartbeat(e.Message); break;

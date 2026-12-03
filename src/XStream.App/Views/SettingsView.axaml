@@ -305,6 +305,18 @@
           <TextBlock Classes="h2" Text="Sound and controller" Margin="0,0,0,6" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Navigation sounds" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Soft sounds as you move around Vexel with a controller: moving, choosing, going back, changing page and opening panels. Never in your games. Off: the notification sound goes too." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
+              <Slider Width="150" Minimum="5" Maximum="100" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                      Value="{Binding UiSoundVolume}" IsVisible="{Binding UiSounds}" AutomationProperties.Name="Navigation sounds volume" />
+              <ToggleSwitch IsChecked="{Binding UiSounds}" AutomationProperties.Name="Navigation sounds" />
+            </StackPanel>
+          </Grid>
+          <Separator />
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Game audio" />
               <TextBlock Classes="caption" Text="Kept about 40 ms behind (30 on Competitive, 80 on Smooth) so it stays in sync. Mute it from the stream menu." />
             </StackPanel>
@@ -490,6 +502,21 @@
             </ItemsControl>
           </StackPanel>
           <StackPanel Spacing="8">
+            <TextBlock FontWeight="SemiBold" Text="Text size" />
+            <ItemsControl ItemsSource="{Binding UiSizes}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ChoiceItem">
+                  <Button Classes="swatch" Classes.on="{Binding IsOn}" Margin="0,0,8,0" Padding="8,9" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" BorderThickness="2" Background="{StaticResource Surface2}" AutomationProperties.Name="{Binding Label}"
+                          Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).SetUiSizeCommand}" CommandParameter="{Binding Value}">
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <StackPanel Spacing="8">
             <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Home background" />
               <TextBlock Classes="caption" TextWrapping="Wrap" Text="The game you're on, or a moving background in the theme's colours. It rests while you play." />
@@ -564,17 +591,6 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding BootIntro}" />
           </Grid>
-          <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="Navigation sounds" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Soft sounds as you move around Vexel with a controller: moving, choosing, going back, changing page and opening panels. Never in your games." />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
-              <Slider Width="150" Minimum="5" Maximum="100" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center"
-                      Value="{Binding UiSoundVolume}" IsVisible="{Binding UiSounds}" AutomationProperties.Name="Navigation sounds volume" />
-              <ToggleSwitch IsChecked="{Binding UiSounds}" AutomationProperties.Name="Navigation sounds" />
-            </StackPanel>
-          </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding CanOverlay}">
             <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Quick settings over a game: keep the game in front" />
@@ -582,10 +598,17 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding OverlayKeepsGameInFront}" />
           </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="{Binding OutsideButtonTitle}" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding OutsideButtonDetail}" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding OutsideSystemButton}" />
+          </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding HasHandheldButton}">
             <StackPanel>
               <TextBlock FontWeight="SemiBold" Text="Armoury Crate button opens Vexel's menu" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="A press of the Armoury Crate or Command Center button opens Vexel's quick settings instead, and Vexel sends Armoury Crate away if it opens too. Holding Armoury Crate still brings up the app switcher. Off: they work as usual. A tap of the Xbox button and both sticks pressed in always open it (holding Xbox is Windows' app switcher)." />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="A press of the Armoury Crate or Command Center button opens Vexel's quick settings instead, and Vexel sends Armoury Crate away if it opens too. Holding Armoury Crate still brings up the app switcher. Off: they work as usual." />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding HandheldButtonMenu}" />
           </Grid>

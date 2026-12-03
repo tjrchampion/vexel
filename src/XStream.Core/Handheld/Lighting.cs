@@ -37,18 +37,24 @@ public static class Lighting
         color.Length == 7 && color[0] == '#' && int.TryParse(color.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out int v)
             ? ((byte)(v >> 16), (byte)(v >> 8), (byte)v) : null;
 
-    /// <summary>The ROG Ally's packets: set one static colour on every zone, then save and apply; brightness 0-3. Public for tests.</summary>
+    /// <summary>
+    /// The ROG Ally's packets: the lights' power on, hello, brightness (0-3), one static colour on every zone, then set and
+    /// apply. Sent as the light channel's (0x5D, which Windows' driver wants: G-Helper, Handheld Companion) and as the
+    /// settings channel's (0x5A: hhd on Linux); an interface only takes its own. Public for tests.
+    /// </summary>
     public static IReadOnlyList<byte[]> AllyPackets(string color)
     {
-        static byte[] Pad(params byte[] b) => AllyHid.Report(b);
-        if (Parse(color) is not { } c) return [Pad(0x5A, 0xBA, 0xC5, 0xC4, 0x00)]; // brightness 0: off
-        return
-        [
-            Pad(0x5A, 0xBA, 0xC5, 0xC4, 0x03),                                   // brightness: high
-            Pad(0x5A, 0xB3, 0x00, 0x00, c.R, c.G, c.B, 0xEB, 0x00, 0x00, c.R, c.G, c.B), // all zones, static
-            Pad(0x5A, 0xB5),                                                     // set
-            Pad(0x5A, 0xB4),                                                     // apply
-        ];
+        var all = new List<byte[]> { AllyHid.Report(0x5A, 0xD1, 0x09, 0x01, 0x0F) };
+        foreach (byte id in (byte[])[0x5A, 0x5D])
+        {
+            all.Add(AllyHid.Report([id, .. "ASUS Tech.Inc."u8]));
+            if (Parse(color) is not { } c) { all.Add(AllyHid.Report(id, 0xBA, 0xC5, 0xC4, 0x00)); continue; }
+            all.Add(AllyHid.Report(id, 0xBA, 0xC5, 0xC4, 0x03));
+            all.Add(AllyHid.Report(id, 0xB3, 0x00, 0x00, c.R, c.G, c.B));
+            all.Add(AllyHid.Report(id, 0xB5));
+            all.Add(AllyHid.Report(id, 0xB4));
+        }
+        return all;
     }
 }
 

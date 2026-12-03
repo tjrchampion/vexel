@@ -122,8 +122,8 @@ cat > "$APPDIR/vexel.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Vexel
-GenericName=Remote play
-Comment=Stream your Xbox, Xbox Cloud Gaming, gaming PC and PlayStation
+GenericName=Game launcher
+Comment=Your installed games, consoles, cloud games and gaming PC in one launcher
 Exec=XStream %U
 StartupWMClass=Vexel
 Icon=vexel

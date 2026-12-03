@@ -378,14 +378,15 @@ static class HandheldTests
             Eq(((byte)61, (byte)220, (byte)151), Lighting.Parse("#3DDC97"));
             Eq(null, Lighting.Parse("off"));
             var on = Lighting.AllyPackets("#FF0000");
-            Eq(4, on.Count);
-            True(on.All(p => p.Length == 64 && p[0] == 0x5A), "64-byte reports, id 0x5A");
-            Eq((byte)0xB3, on[1][1]);
-            True(on[1][4] == 0xFF && on[1][5] == 0 && on[1][6] == 0, "red");
-            Eq((byte)0xB5, on[2][1]);
-            Eq((byte)0xB4, on[3][1]);
+            True(on.All(p => p.Length == 64), "64-byte reports");
+            foreach (byte id in new byte[] { 0x5A, 0x5D })
+            {
+                var mine = on.Where(p => p[0] == id && p[1] != 0xD1).ToList();
+                True(mine.Select(p => p[1]).SequenceEqual(new byte[] { (byte)'A', 0xBA, 0xB3, 0xB5, 0xB4 }), "hello, brightness, colour, set, apply");
+                True(mine[2][4] == 0xFF && mine[2][5] == 0 && mine[2][6] == 0, "red");
+            }
             var off = Lighting.AllyPackets("off");
-            True(off.Count == 1 && off[0][1] == 0xBA && off[0][4] == 0, "brightness 0");
+            True(off.Count(p => p[1] == 0xBA) == 2 && off.Where(p => p[1] == 0xBA).All(p => p[4] == 0) && off.All(p => p[1] != 0xB3), "brightness 0");
             True(Lighting.Swatches.Any(sw => sw.Color == "off"), "an off swatch");
         }),
         ("Profiles: volume, screen, CPU boost and lights are kept per game too", () =>

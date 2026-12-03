@@ -213,7 +213,7 @@ public static class PlayerHost
         }) { IsBackground = true, Name = "xstream-heartbeat" }.Start();
         new Thread(() =>
         {
-            try { string? line; while ((line = Console.In.ReadLine()) is not null) if (line.Trim() == "stop") break; else StreamLink.Handle(line); }
+            try { string? line; while ((line = Console.In.ReadLine()) is not null) if (line.Trim() == "stop") break; else StreamLink.Handle(line.Trim()); }
             catch { }
             session.Stop();
         }) { IsBackground = true, Name = "xstream-stdin" }.Start();
@@ -350,7 +350,7 @@ public static class PlayerHost
                     if (line.Trim() == "standby") { session.Standby(); }
                     else if (line.Trim() == "resume") session.ReturnToGame(); // the launcher's Settings closed, or browsing ended
                     else if (line.Trim().StartsWith("pip-focus ")) session.PipFocus(line.Trim().EndsWith('1'));
-                    else StreamLink.Handle(line);
+                    else StreamLink.Handle(line.Trim());
                 }
             }
             catch { }

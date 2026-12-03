@@ -164,6 +164,8 @@ public sealed partial class MainViewModel : ObservableObject
         _preview.Update(); // signed out from the start: IsSignedIn never changes, so look once now
         Notifications = new NotificationsViewModel(this);
         QuickMenu.Party = Party;
+        QuickMenu.Stream = Stream;
+        QuickMenu.Notifications = Notifications;
         Couch = new CouchViewModel(this);
     }
 

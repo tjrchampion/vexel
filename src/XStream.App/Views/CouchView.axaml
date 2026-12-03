@@ -118,9 +118,14 @@
     <Style Selector="Button.ctab.on /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Foreground" Value="{StaticResource Text}" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="Background" Value="Transparent" />
     </Style>
-    <Style Selector="Button.ctab:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource SurfaceA99Brush}" /><Setter Property="Foreground" Value="{StaticResource Text}" />
+    <!-- Focus and the mouse: just the text lights up (the underline is the page you are on); no box -->
+    <Style Selector="Button.ctab:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.ctab:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{StaticResource Text}" />
     </Style>
+    <Style Selector="Button.ctab:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Button.ctab /template/ Border#FocusRing"><Setter Property="IsVisible" Value="False" /></Style>
     <!-- A store card: only the cover grows (the name and price under it stay in line with their neighbours) -->
     <Style Selector="Button.ctile.cstore:focus-visible"><Setter Property="RenderTransform" Value="scale(1)" /></Style>
     <Style Selector="Button.cstore Panel.cover">
@@ -190,7 +195,7 @@
     </Style>
     <!-- On-screen keyboard keys -->
     <Style Selector="Button.ckey">
-      <Setter Property="Width" Value="70" /><Setter Property="Height" Value="70" /><Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="60" /><Setter Property="Height" Value="64" /><Setter Property="Padding" Value="0" />
       <Setter Property="FontSize" Value="30" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="CornerRadius" Value="14" />
       <Setter Property="Background" Value="{StaticResource Surface3}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
@@ -698,12 +703,15 @@
             <Border Background="{DynamicResource BgACCBrush}" />
             <Border Margin="96,20,96,40" CornerRadius="28" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="2" Padding="48,40">
               <Grid ColumnDefinitions="300,48,*" RowDefinitions="*,Auto">
-                <StackPanel Spacing="18">
-                  <Border Width="300" Height="450" CornerRadius="20" ClipToBounds="True" Background="{StaticResource Surface2}">
-                    <Image Source="{Binding Selected.Poster}" Stretch="UniformToFill" />
-                  </Border>
-                  <TextBlock Text="{Binding HistoryLowText}" FontSize="24" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
-                </StackPanel>
+                <Grid RowDefinitions="*,Auto" RowSpacing="18">
+                  <!-- Smaller when there isn't the height for it -->
+                  <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <Border Width="300" Height="450" CornerRadius="20" ClipToBounds="True" Background="{StaticResource Surface2}">
+                      <Image Source="{Binding Selected.Poster}" Stretch="UniformToFill" />
+                    </Border>
+                  </Viewbox>
+                  <TextBlock Grid.Row="1" Text="{Binding HistoryLowText}" FontSize="24" Foreground="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Top" />
+                </Grid>
                 <DockPanel Grid.Column="2">
                   <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,24">
                     <TextBlock Text="{Binding Selected.Title}" FontSize="52" FontWeight="Bold" TextWrapping="Wrap" LetterSpacing="-1" />
@@ -854,7 +862,7 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:Object">
                       <ItemsControl ItemsSource="{Binding}">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="x:String">
                             <Button Classes="ckey" Content="{Binding}" Command="{Binding #Root.((vm:CouchViewModel)DataContext).TypeCommand}" CommandParameter="{Binding}" />
@@ -865,11 +873,11 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <StackPanel Orientation="Horizontal" Spacing="12">
-                  <Button Classes="ckey" Width="410" Content="Space" FontSize="26" Command="{Binding SpaceCommand}" />
-                  <Button Classes="ckey" Width="152" Command="{Binding BackspaceCommand}" ToolTip.Tip="Delete">
+                  <Button Classes="ckey" Width="386" Content="Space" FontSize="26" Command="{Binding SpaceCommand}" />
+                  <Button Classes="ckey" Width="140" Command="{Binding BackspaceCommand}" ToolTip.Tip="Delete">
                     <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="30" Height="30" />
                   </Button>
-                  <Button Classes="ckey" Width="152" Content="Clear" FontSize="26" Command="{Binding ClearSearchCommand}" />
+                  <Button Classes="ckey" Width="140" Content="Clear" FontSize="26" Command="{Binding ClearSearchCommand}" />
                 </StackPanel>
               </StackPanel>
               <!-- On the Store tab: every store's games that match -->
@@ -978,6 +986,8 @@
         </Border>
 
         <!-- A game's page: its art, every way to play it, how long you've played, and your achievements -->
+        <!-- Drawn smaller when there isn't the room (large text, a small screen, many ways to play) -->
+        <Viewbox StretchDirection="DownOnly" Margin="40" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Border x:DataType="vm:GameDetailViewModel" DataContext="{Binding Game}" Name="GamePage" IsVisible="{Binding IsOpen}" Width="1360" CornerRadius="32" ClipToBounds="True"
                 HorizontalAlignment="Center" VerticalAlignment="Center" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1">
           <Panel>
@@ -1058,6 +1068,7 @@
             </Button>
           </Panel>
         </Border>
+        </Viewbox>
 
         <!-- Notifications: invites first to answer, everything else to open or dismiss -->
         <Border Classes="cpanel" IsVisible="{Binding NotificationsOpen}" Background="{StaticResource Surface}" Width="760" HorizontalAlignment="Right" Padding="52,48,40,40"

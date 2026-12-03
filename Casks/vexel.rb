@@ -4,7 +4,7 @@ cask "vexel" do
 
   url "https://github.com/tjrchampion/vexel/releases/download/v#{version}/Vexel.dmg"
   name "Vexel"
-  desc "Stream your Xbox, Xbox Cloud Gaming, gaming PC and PlayStation"
+  desc "Game launcher for installed, console, cloud and PC games"
   homepage "https://github.com/tjrchampion/vexel"
 
   livecheck do

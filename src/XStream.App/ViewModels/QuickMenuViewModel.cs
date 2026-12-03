@@ -332,6 +332,18 @@ public sealed partial class QuickMenuViewModel : ObservableObject
         ProfileChanged();
     }
 
+    /// <summary>The stream under it (set by the shell), for its own buttons here.</summary>
+    public StreamViewModel? Stream { get; set; }
+    public NotificationsViewModel? Notifications { get; set; }
+    public bool OverStream => InOverlay && Stream is { IsStreaming: true };
+    /// <summary>Over a game or stream: the ways into the rest of Vexel (a guest's stream can't be put aside).</summary>
+    public bool ShowPlaces => InOverlay && Stream is not { IsStreaming: true, IsGuest: true };
+    public Action<string>? StreamCommand { get; set; }
+    public Action<string>? GoTo { get; set; }
+    [RelayCommand] private void Tell(string? command) { if (command is not null) StreamCommand?.Invoke(command); }
+    [RelayCommand] private void Place(string? where) { if (where is not null) GoTo?.Invoke(where); }
+    public bool Sounds { get => _settings?.Current.UiSounds ?? true; set { _settings?.Update(s => s with { UiSounds = value }); OnPropertyChanged(); } }
+
     /// <summary>The voice party: mute and invites from here too, over a game (set by the shell).</summary>
     public PartyViewModel? Party { get; set; }
     public bool HasMic => _power.MicMuted is not null;
@@ -618,6 +630,8 @@ public sealed partial class QuickMenuViewModel : ObservableObject
         _headerTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => { if (IsOpen) TickHeader(); });
         _headerTimer.Start();
         IsOpen = true;
+        foreach (var n in new[] { nameof(OverStream), nameof(ShowPlaces), nameof(Sounds) }) OnPropertyChanged(n);
+        if (InOverlay) Tab = 0;
     }
 
     partial void OnIsOpenChanged(bool value)

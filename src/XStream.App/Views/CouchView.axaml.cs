@@ -32,6 +32,7 @@ public partial class CouchView : UserControl
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Services.Theme.Changed += ApplyBackground;
         ApplyBackground();
+        Services.UiSize.Changed += () => Fit(Bounds.Size);
         LayoutUpdated += (_, _) => ReportSlot();
     }
 
@@ -117,6 +118,7 @@ public partial class CouchView : UserControl
         if (size.Width <= 0 || size.Height <= 0) return;
         // A small window gets a smaller canvas, so things stay big enough to read and fewer fit across.
         double design = size.Width < 1500 ? 1560 : DesignWidth, high = size.Width < 1500 ? 880 : MinDesignHeight;
+        (design, high) = (design / Services.UiSize.Scale, high / Services.UiSize.Scale); // larger text: fewer fit, nothing overlaps
         double k = _k = Math.Min(size.Width / design, size.Height / high);
         TopBar.Margin = new Thickness(96, Math.Max(40, _topInset / k + 8), 96, 8);
         Scaler.LayoutTransform = new ScaleTransform(k, k);
