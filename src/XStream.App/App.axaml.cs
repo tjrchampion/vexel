@@ -217,6 +217,29 @@ public partial class App : Application
                 }
                 else WindowFront.Bring(window);
             }));
+            // Typing a Wi-Fi password: the system's keyboard types into the window in front, so the menu takes it (the game gets
+            // it back when the menu closes), and while that keyboard's up the controller is its own, not the menu's.
+            vm.QuickMenu.Wifi.GamepadsHere = () => _pad.Connected > 0;
+            bool keyboardUp = false;
+            vm.QuickMenu.Wifi.TypingStarted += () =>
+            {
+                if (!vm.QuickMenu.InOverlay || overlay is null) return;
+                WindowFront.MakeOverlay(overlay, noActivate: false);
+                WindowFront.Bring(overlay);
+            };
+            if (OperatingSystem.IsWindows())
+            {
+                var keyboardTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                keyboardTimer.Tick += (_, _) => keyboardUp = XStream.Core.Handheld.Shortcuts.KeyboardUp();
+                vm.QuickMenu.Wifi.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName != nameof(WifiViewModel.Typing)) return;
+                    keyboardTimer.IsEnabled = vm.QuickMenu.Wifi.Typing;
+                    if (!vm.QuickMenu.Wifi.Typing) keyboardUp = false;
+                };
+                var heldBefore = GamepadNavigator.Hold;
+                GamepadNavigator.Hold = () => keyboardUp || heldBefore?.Invoke() == true;
+            }
             // Over a game running on this computer, quick settings opens in an overlay of its own (a see-through,
             // always-on-top window: nothing goes into the game, so anti-cheat isn't involved) instead of bringing
             // Vexel's window over the game, which knocked full-screen games out of full screen.
@@ -335,17 +358,23 @@ public partial class App : Application
             {
                 XStream.Core.Handheld.HandheldButtons.StopSendingAway();
                 if (vm.QuickMenu.IsOpen && Environment.TickCount64 - vm.QuickMenu.OpenedAt < 2000) vm.QuickMenu.Close();
-                var front = XStream.Core.Handheld.AppSwitcher.Front();
                 bool active = window.IsActive;
                 DispatcherTimer.RunOnce(async () =>
                 {
-                    if (OperatingSystem.IsWindows() ? XStream.Core.Handheld.AppSwitcher.Front() != front : !active || !window.IsActive)
+                    if (OperatingSystem.IsWindows() ? XStream.Core.Handheld.AppSwitcher.Showing() : !active || !window.IsActive)
                     {
                         StreamLauncher.Trace("Button held: the system answered");
                         return;
                     }
                     if (vm.QuickMenu.InOverlay) vm.QuickMenu.Close();
+                    if (OperatingSystem.IsWindows()) await Task.Delay(120); // the overlay gone, and the front handed on
+                    var front = XStream.Core.Handheld.AppSwitcher.Front();
                     bool ok = await Task.Run(XStream.Core.Handheld.AppSwitcher.Open);
+                    if (ok && OperatingSystem.IsWindows())
+                    {
+                        await Task.Delay(700);
+                        ok = XStream.Core.Handheld.AppSwitcher.Showing() || XStream.Core.Handheld.AppSwitcher.Front() != front;
+                    }
                     StreamLauncher.Trace("Button held: " + (ok ? "opened the app switcher" : "no app switcher here"));
                     // Vexel instead of the desktop has no switcher of Windows': Vexel's own menu lists what's open.
                     if (!ok && OperatingSystem.IsWindows() && !vm.QuickMenu.IsOpen && !vm.Stream.IsStreaming) { WindowFront.Bring(window); vm.QuickMenu.Open(); }

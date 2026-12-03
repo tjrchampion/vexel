@@ -22,7 +22,7 @@ public sealed class HandheldButtons : IDisposable
     /// Report 0x5A codes (as the Linux kernel's hid-asus driver names them): the ROG / Armoury Crate button's short
     /// press, Command Center, and the ROG button's long press and its release.
     /// </summary>
-    internal const byte ArmouryCrate = 0x38, CommandCenter = 0xA6, ArmouryCrateHold = 0xA7, ArmouryCrateHoldEnd = 0xA8;
+    internal const byte ArmouryCrate = 0x38, CommandCenter = 0xA6, ArmouryCrateHold = 0xA7, ArmouryCrateHoldEnd = 0xA8, Library = 0x93;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct HidInfo
@@ -43,6 +43,7 @@ public sealed class HandheldButtons : IDisposable
     [DllImport(Lib)] private static extern IntPtr SDL_hid_open_path(IntPtr path, int exclusive);
     [DllImport(Lib)] private static extern int SDL_hid_set_nonblocking(IntPtr dev, int nonblock);
     [DllImport(Lib)] private static extern int SDL_hid_read(IntPtr dev, byte[] data, nuint length);
+    [DllImport(Lib)] private static extern int SDL_hid_send_feature_report(IntPtr dev, byte[] data, nuint length);
     [DllImport(Lib)] private static extern void SDL_hid_close(IntPtr dev);
 
     private readonly List<IntPtr> _devices = [];
@@ -59,6 +60,15 @@ public sealed class HandheldButtons : IDisposable
     public static bool Supported(HandheldDevice? d) => (d?.Maker is HandheldMaker.Asus or HandheldMaker.Lenovo || d?.Maker == HandheldMaker.Msi && !OperatingSystem.IsLinux())
         && (!OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("XSTREAM_HANDHELD") is { Length: > 0 }); // a Mac pretending, for previews
 
+    /// <summary>Are the buttons being read now (the device opened)?</summary>
+    public static bool Reading { get; private set; }
+
+    /// <summary>
+    /// "ASUS Tech.Inc.": the vendor interface sends its buttons only once something has greeted it. Armoury Crate's service
+    /// does when Windows starts, but not always again after the controller reconnects; G-Helper and Linux send it themselves.
+    /// </summary>
+    internal static byte[] Greeting => AllyHid.Report([0x5A, .. "ASUS Tech.Inc."u8]);
+
     /// <summary>What the buttons did since the last poll: nothing, a short press (Vexel's menu) or a long one (not ours).</summary>
     public ButtonPress Poll()
     {
@@ -70,10 +80,11 @@ public sealed class HandheldButtons : IDisposable
             if (_devices.Count == 0)
             {
                 if (Environment.TickCount64 < _retryAt) return ButtonPress.None;
-                _retryAt = Environment.TickCount64 + 5000;
+                _retryAt = Environment.TickCount64 + 1000;
                 Open();
-                if (_devices.Count == 0) return ButtonPress.None;
+                if (_devices.Count == 0) { Reading = false; return ButtonPress.None; }
             }
+            Reading = true;
             var result = ButtonPress.None;
             foreach (var dev in _devices.ToList())
             {
@@ -82,6 +93,7 @@ public sealed class HandheldButtons : IDisposable
                     int n = SDL_hid_read(dev, _buf, (nuint)_buf.Length);
                     if (n < 0) { SDL_hid_close(dev); _devices.Remove(dev); break; }
                     if (n == 0) break;
+                    if (n >= 2 && _buf[0] == 0x5A && _buf[1] != 0) _log?.Invoke($"Handheld buttons: code {_buf[1]:X2}");
                     if (n >= 2 && _buf[0] == 0x5A) result = PressTiming.Stronger(result, _timing.Feed(_buf[1], Environment.TickCount64));
                 }
             }
@@ -96,7 +108,7 @@ public sealed class HandheldButtons : IDisposable
 
     /// <summary>One input report: the ROG Ally sends 0x5A then the key's code when one of its own buttons is pressed.</summary>
     public static bool IsMenuPress(ReadOnlySpan<byte> report) =>
-        report.Length >= 2 && report[0] == 0x5A && report[1] is ArmouryCrate or CommandCenter;
+        report.Length >= 2 && report[0] == 0x5A && report[1] is ArmouryCrate or CommandCenter or Library;
 
     private VendorReader? _legion;
     private readonly TapTiming _taps = new();
@@ -153,6 +165,7 @@ public sealed class HandheldButtons : IDisposable
                     if (info.UsagePage is 0xFF31 or 0 && SDL_hid_open_path(info.Path, 0) is var dev && dev != IntPtr.Zero)
                     {
                         SDL_hid_set_nonblocking(dev, 1);
+                        if (OperatingSystem.IsWindows()) SDL_hid_send_feature_report(dev, Greeting, 64);
                         _devices.Add(dev);
                     }
                     p = info.Next;
@@ -164,7 +177,7 @@ public sealed class HandheldButtons : IDisposable
     }
 
     /// <summary>
-    /// Windows: for a couple of seconds after the button, if the maker's app (Armoury Crate, its Command Center) comes to
+    /// Windows: for a few seconds after the button, if the maker's app (Armoury Crate, its Command Center) comes to
     /// the front, it's minimised so Vexel's menu stays on top. Nothing is closed or changed in its settings.
     /// </summary>
     public static void SendMakerAppAway(Action bringVexelBack)
@@ -174,16 +187,14 @@ public sealed class HandheldButtons : IDisposable
         Interlocked.Exchange(ref _sendingAway, stop)?.Cancel();
         Task.Run(async () =>
         {
-            var until = Environment.TickCount64 + 2500;
+            var until = Environment.TickCount64 + 6000; // Armoury Crate not open yet takes a while to come up
             while (Environment.TickCount64 < until && !stop.IsCancellationRequested)
             {
                 await Task.Delay(100);
                 try
                 {
                     var fg = GetForegroundWindow();
-                    if (fg == IntPtr.Zero || GetWindowThreadProcessId(fg, out uint pid) == 0) continue;
-                    using var p = System.Diagnostics.Process.GetProcessById((int)pid);
-                    if (!IsMakerApp(p.ProcessName) || stop.IsCancellationRequested) continue;
+                    if (fg == IntPtr.Zero || !BelongsToMaker(fg) || stop.IsCancellationRequested) continue;
                     ShowWindow(fg, 6); // minimise
                     bringVexelBack();
                 }
@@ -191,6 +202,24 @@ public sealed class HandheldButtons : IDisposable
             }
         });
     }
+
+    /// <summary>Is this window the maker's app? A Store app's window belongs to ApplicationFrameHost, with the app's own inside it.</summary>
+    private static bool BelongsToMaker(IntPtr window)
+    {
+        string Owner(IntPtr w)
+        {
+            if (GetWindowThreadProcessId(w, out uint pid) == 0) return "";
+            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            return p.ProcessName;
+        }
+        string name = Owner(window);
+        if (IsMakerApp(name)) return true;
+        if (name != "ApplicationFrameHost") return false;
+        var inner = FindWindowExW(window, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null);
+        return inner != IntPtr.Zero && IsMakerApp(Owner(inner));
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string? title);
 
     /// <summary>The maker's button app: ASUS Armoury Crate (and its SE and Command Center parts). Public for tests.</summary>
     public static bool IsMakerApp(string process) =>
@@ -203,6 +232,7 @@ public sealed class HandheldButtons : IDisposable
 
     public void Dispose()
     {
+        Reading = false;
         foreach (var d in _devices) try { SDL_hid_close(d); } catch { }
         _devices.Clear();
         _legion?.Dispose();
@@ -221,16 +251,22 @@ public enum ButtonPress { None, Short, Long }
 public sealed class PressTiming
 {
     public const int ShortWaitMs = 300;
-    private long? _shortAt;
+    /// <summary>A button let go this long after it went down was held (firmware that sends no hold code of its own).</summary>
+    public const int HeldMs = 600, HeldMaxMs = 3000;
+    private long? _shortAt, _downAt;
 
     /// <summary>One button code from a report, at <paramref name="now"/> (ms).</summary>
     public ButtonPress Feed(byte code, long now)
     {
         switch (code)
         {
-            case HandheldButtons.CommandCenter: return ButtonPress.Short;
-            case HandheldButtons.ArmouryCrate: _shortAt ??= now; return ButtonPress.None;
-            case HandheldButtons.ArmouryCrateHold: _shortAt = null; return ButtonPress.Long;
+            case HandheldButtons.CommandCenter or HandheldButtons.Library: _downAt = null; return ButtonPress.Short;
+            case HandheldButtons.ArmouryCrate: _shortAt ??= now; if (_downAt is not { } d || now - d > HeldMaxMs) _downAt = now; return ButtonPress.None;
+            case HandheldButtons.ArmouryCrateHold: _shortAt = _downAt = null; return ButtonPress.Long;
+            case 0: // let go
+                long held = now - (_downAt ?? now);
+                _downAt = null;
+                return held is >= HeldMs and <= HeldMaxMs ? ButtonPress.Long : ButtonPress.None;
             default: return ButtonPress.None;
         }
     }

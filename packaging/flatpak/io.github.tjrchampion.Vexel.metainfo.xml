@@ -89,6 +89,18 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.18.1" date="2026-12-03">
+      <description>
+        <p>Wi-Fi in quick settings, and fixes for handhelds and connecting:</p>
+        <ul>
+          <li>Wi-Fi in quick settings: see networks, join, disconnect, forget, and turn Wi-Fi on or off. Macs can join saved networks.</li>
+          <li>The Wi-Fi signal next to the battery.</li>
+          <li>Handheld buttons: Vexel should answer them as soon as you turn it on, without a restart (ROG Ally). The ROG Xbox Ally's Library button is recognised.</li>
+          <li>Holding the button: Vexel checks that the app switcher really opened, and opens it if it didn't.</li>
+          <li>Streaming from an Xbox at home: more ways to connect are tried, and if none works Vexel says what's likely in the way.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.18.0" date="2026-12-03">
       <description>
         <p>Buttons changed while you play, your own games, and emulators set up for you:</p>

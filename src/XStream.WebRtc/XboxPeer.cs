@@ -84,10 +84,13 @@ public sealed class XboxPeer : IAsyncDisposable
     public static readonly string[] DefaultIceServers = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"];
 
     private readonly IReadOnlyList<string> _iceServers;
+    private readonly bool _allInterfaces;
 
     /// <param name="iceServers">STUN/TURN servers ("url" or "url;username;password"); null/empty = <see cref="DefaultIceServers"/>.</param>
-    public XboxPeer(StabilityOptions? options = null, IReadOnlyList<string>? iceServers = null)
+    /// <param name="allInterfaces">Offer every network this device is on (a retry: a VPN or a virtual switch can be the default one).</param>
+    public XboxPeer(StabilityOptions? options = null, IReadOnlyList<string>? iceServers = null, bool allInterfaces = false)
     {
+        _allInterfaces = allInterfaces;
         _options = options ?? new StabilityOptions();
         Engine = new StabilityEngine(_options);
         Video = new VideoReceiver(Engine, RecoveryOptions.FromEnvironment())
@@ -107,6 +110,7 @@ public sealed class XboxPeer : IAsyncDisposable
         _pc = new RTCPeerConnection(new RTCConfiguration
         {
             X_UseRtpFeedbackProfile = true,
+            X_ICEIncludeAllInterfaceAddresses = _allInterfaces,
             iceServers = _iceServers.Select(RTCIceServer.Parse).ToList(),
         });
 
@@ -171,7 +175,8 @@ public sealed class XboxPeer : IAsyncDisposable
             if (!await WaitConnectedAsync(TimeSpan.FromSeconds(5), ct)) throw;
             Log?.Invoke("ICE exchange failed but the connection is up, continuing (" + ex.Message + ")");
         }
-        foreach (var c in Teredo.Expand(remote))
+        var console = LanPath.ConsoleAddresses(remote);
+        foreach (var c in LanPath.Expand(Teredo.Expand(remote)))
         {
             try
             {
@@ -189,7 +194,11 @@ public sealed class XboxPeer : IAsyncDisposable
 
         // From outside the home network this is where it either finds a path or doesn't: say so plainly.
         if (!await WaitConnectedAsync(TimeSpan.FromSeconds(20), ct))
-            throw new ConsoleUnreachableException();
+        {
+            string why = await Task.Run(() => LanPath.Explain(console), ct);
+            Log?.Invoke("No path to the console: " + (why.Length > 0 ? why : "it gave no home network address"));
+            throw new ConsoleUnreachableException(why);
+        }
         Route = DescribeRoute();
         Log?.Invoke("Route: " + Route + (_pc?.DtlsTransportInfo.SrtpProtectionProfile is { } srtp ? $"; encryption {srtp}" : ""));
         Video.LocalSsrc = _pc?.VideoLocalTrack?.Ssrc ?? 1u;
@@ -514,7 +523,7 @@ public sealed class XboxPeer : IAsyncDisposable
 }
 
 /// <summary>The connection to the console never came up (typically: away from home and no path through the routers).</summary>
-public sealed class ConsoleUnreachableException() : Exception(
+public sealed class ConsoleUnreachableException(string why = "") : Exception(why.Length > 0 ? why :
     "Couldn't reach the console over the network. If you're away from home: on the Xbox, check Settings → General → " +
     "Network settings shows NAT type Open or Moderate (turn on UPnP on your home router if it says Strict), and try another " +
     "network if this one blocks it (some workplaces and mobile carriers do). A TURN server can be added in settings.json for strict networks.");

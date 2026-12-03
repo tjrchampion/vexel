@@ -47,6 +47,39 @@ public static class Shortcuts
         return "Not on this computer";
     }
 
+    /// <summary>
+    /// Is Windows' touch keyboard on screen? Asked of the input pane itself: on Windows 11 the keyboard's windows don't say.
+    /// </summary>
+    public static unsafe bool KeyboardUp()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            var clsid = new Guid("D5120AA3-46BA-44C5-822D-CA8092C1FC72");
+            var iid = new Guid("5752238B-24F0-495A-82F1-2FD593056796");
+            IntPtr pane;
+            CoInitializeEx(0, 0x2);
+            if (CoCreateInstance(&clsid, 0, 0x1, &iid, &pane) != 0 || pane == 0) return false; // CLSCTX_INPROC_SERVER
+            var vtbl = *(IntPtr**)pane;
+            int* rect = stackalloc int[4];
+            int hr = ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)vtbl[6])(pane, rect); // IFrameworkInputPane.Location
+            ((delegate* unmanaged[Stdcall]<IntPtr, uint>)vtbl[2])(pane);
+            return hr == 0 && rect[2] > rect[0] && rect[3] > rect[1];
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Brings the system's keyboard up (and never away). False: there isn't one here, or it didn't come.</summary>
+    public static bool ShowKeyboard()
+    {
+        if (OperatingSystem.IsLinux()) return (InGameMode || Native.SteamDeck.IsDeckOrGameMode) && Keyboard() is null;
+        if (!OperatingSystem.IsWindows()) return false;
+        if (KeyboardUp()) return true;
+        if (!ToggleTouchKeyboard()) return false;
+        for (int i = 0; i < 20; i++) { Thread.Sleep(100); if (KeyboardUp()) return true; }
+        return false;
+    }
+
     public static string? TaskManager()
     {
         if (OperatingSystem.IsWindows()) return Start("taskmgr.exe") ? null : "Couldn't open Task Manager";

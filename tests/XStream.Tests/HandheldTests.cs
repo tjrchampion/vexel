@@ -335,6 +335,41 @@ static class HandheldTests
             }
             finally { File.Delete(file); }
         }),
+        ("Handheld buttons: Library opens the menu; let go late was a hold; only the switcher counts as the system's answer", () =>
+        {
+            True(HandheldButtons.IsMenuPress([0x5A, 0x93]), "Library (ROG Xbox Ally)");
+            var t = new PressTiming();
+            t.Feed(0x38, 1000);
+            Eq(ButtonPress.Long, t.Feed(0, 1900));
+            t = new PressTiming();
+            t.Feed(0x38, 1000);
+            Eq(ButtonPress.None, t.Feed(0, 1100));
+            Eq(ButtonPress.Short, t.Tick(1300));
+            True(AppSwitcher.IsSwitcher("explorer", "XamlExplorerHostIslandWindow"), "Task View");
+            True(!AppSwitcher.IsSwitcher("explorer", "Progman"), "the desktop");
+            True(!AppSwitcher.IsSwitcher("ArmouryCrate", "X"), "Armoury Crate");
+        }),
+        ("Wi-Fi: nmcli's list, one row each, the password checked, and the profile Windows is given", () =>
+        {
+            var list = XStream.Core.Network.Wifi.Tidy(XStream.Core.Network.Wifi.ParseNm("*:Home\\:5G:80:WPA2\n :Cafe:40:\n :Home\\:5G:30:WPA2\n :Work:60:WPA2 802.1X\n ::50:WPA2", new HashSet<string> { "Cafe" }));
+            Eq("Home:5G,Work,Cafe", string.Join(',', list.Select(n => n.Name)));
+            True(list[0].Connected && list[0].Signal == 80 && list[0].Secured, "connected, strongest");
+            True(list[2].Saved && !list[2].Secured, "saved and open");
+            True(XStream.Core.Network.Wifi.Check(list[1], "password1") is not null, "account networks aren't joined here");
+            True(XStream.Core.Network.Wifi.Check(list[0], "short") is not null && XStream.Core.Network.Wifi.Check(list[0], "longenough") is null, "length");
+            var xml = System.Xml.Linq.XDocument.Parse(XStream.Core.Network.Wifi.WindowsProfile("A & B", "sae", "p<&>\"word"));
+            True(xml.Descendants().Any(e => e.Name.LocalName == "keyMaterial" && e.Value == "p<&>\"word") && xml.Descendants().Any(e => e.Value == "WPA3SAE") && xml.Descendants().Any(e => e.Value == "412026 2042".Replace(" ", "")), "escaped");
+            Eq(4, XStream.Core.Network.WifiStatus.Bars4(80)); Eq(1, XStream.Core.Network.WifiStatus.Bars4(5));
+        }),
+        ("Xbox at home: its address is tried at the streaming port too, and what's in the way is said", () =>
+        {
+            var c = new XStream.Core.Xbox.IceCandidate("candidate:1 1 UDP 100 192.168.1.5 50000 typ host", "0", 0);
+            Eq(2, XStream.WebRtc.LanPath.Expand([c]).Count());
+            Eq(1, XStream.WebRtc.LanPath.Expand([c with { Candidate = c.Candidate.Replace("50000", "9002") }]).Count());
+            Eq(1, XStream.WebRtc.LanPath.Expand([c with { Candidate = c.Candidate.Replace("192.168.1.5", "8.8.8.8") }]).Count());
+            True(XStream.WebRtc.LanPath.Words(true, true, false, true).Contains("Firewall"), "firewall");
+            True(XStream.WebRtc.LanPath.Words(true, false, false, true).Contains("isolation"), "isolation");
+        }),
         ("Handheld button: only Armoury Crate's windows are sent away", () =>
         {
             True(HandheldButtons.IsMakerApp("ArmouryCrateSE"), "Armoury Crate SE");

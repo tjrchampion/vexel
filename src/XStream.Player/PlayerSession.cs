@@ -894,9 +894,11 @@ public sealed class PlayerSession
             // ---- One connection: a peer on a session, with its decoder and callbacks ----------------------
             CancellationTokenSource? connCts = null;
 
+            int connectTry = 0;
             void Connect(StreamSession s)
             {
-                var p = new XboxPeer(o.Stability, live.IceServers) { PacketTimed = profiler.Packet };
+                connectTry++;
+                var p = new XboxPeer(o.Stability, live.IceServers, allInterfaces: connectTry % 2 == 0) { PacketTimed = profiler.Packet };
                 var cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
                 VideoPipeline? v = null;
                 if (window is not null && mailbox is not null)

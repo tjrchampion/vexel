@@ -11,7 +11,7 @@ internal static class HostShell
     public static bool InFlatpak => Local.LocalPaths.InFlatpak;
 
     /// <summary>Runs a program (on the host from the Flatpak); its exit code and output, or null if it couldn't start.</summary>
-    public static (int Code, string Output)? Run(string file, IEnumerable<string> args, int timeoutMs = 10_000)
+    public static (int Code, string Output)? Run(string file, IEnumerable<string> args, int timeoutMs = 10_000, string? input = null)
     {
         var list = args.ToList();
         ProcessStartInfo psi;
@@ -22,18 +22,20 @@ internal static class HostShell
         else psi = new ProcessStartInfo(file, list);
         psi.RedirectStandardOutput = true;
         psi.RedirectStandardError = true;
+        psi.RedirectStandardInput = input is not null;
         psi.UseShellExecute = false;
         psi.CreateNoWindow = true;
         try
         {
             using var p = Process.Start(psi);
             if (p is null) return null;
+            if (input is not null) { p.StandardInput.Write(input); p.StandardInput.Close(); }
             var output = p.StandardOutput.ReadToEndAsync();
             var error = p.StandardError.ReadToEndAsync();
             if (!p.WaitForExit(timeoutMs)) { try { p.Kill(true); } catch { } return (-1, "timed out"); }
             return (p.ExitCode, (output.Result + error.Result).Trim());
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { return null; }
     }
 
     /// <summary>The same, always outside Vexel's Flatpak (flatpak itself is out there too).</summary>

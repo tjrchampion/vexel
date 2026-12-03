@@ -110,6 +110,13 @@
             </StackPanel>
             <!-- The time and the battery, like a console's corner -->
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Top" Margin="0,4,0,0">
+              <Button Background="Transparent" BorderThickness="0" Padding="4,2" CornerRadius="8" VerticalAlignment="Center" Command="{Binding OpenWifiCommand}"
+                      AutomationProperties.Name="{Binding Wifi.Spoken}" ToolTip.Tip="{Binding Wifi.Spoken}">
+                <StackPanel DataContext="{Binding Wifi}" x:DataType="vm:WifiViewModel">
+                  <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Height="14" IsVisible="{Binding ShowBars}"><Border Width="4" Height="5" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar1}" /><Border Width="4" Height="8" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar2}" /><Border Width="4" Height="11" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar3}" /><Border Width="4" Height="14" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar4}" /></StackPanel>
+                  <PathIcon Data="{StaticResource Icon.Devices}" Width="16" Height="14" IsVisible="{Binding ShowWired}" />
+                </StackPanel>
+              </Button>
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding HasBattery}"
                           AutomationProperties.Name="Battery">
                 <PathIcon Data="{StaticResource Icon.Bolt}" Width="11" Height="11" Foreground="{StaticResource Accent}" IsVisible="{Binding BatteryCharging}" />
@@ -179,6 +186,85 @@
                     IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock FontSize="13" Foreground="{StaticResource Accent}" Text="{Binding Message}" TextWrapping="Wrap" />
             </Border>
+
+            <!-- ================= Wi-Fi ================= -->
+            <StackPanel IsVisible="{Binding IsWifiPage}">
+            <StackPanel Spacing="12" DataContext="{Binding Wifi}" x:DataType="vm:WifiViewModel">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock FontSize="17" FontWeight="SemiBold" Text="Wi-Fi" />
+                  <TextBlock Classes="sub" Text="{Binding Summary}" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding Radio}" IsVisible="{Binding Has}" OnContent="" OffContent="" AutomationProperties.Name="Wi-Fi on or off" />
+              </Grid>
+              <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="12,8" IsVisible="{Binding HasMessage}">
+                <TextBlock FontSize="13" Foreground="{StaticResource Accent}" Text="{Binding Message}" TextWrapping="Wrap" />
+              </Border>
+
+              <StackPanel Spacing="10" IsVisible="{Binding Listing}">
+                <ItemsControl ItemsSource="{Binding Networks}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WifiRow">
+                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="{StaticResource Surface2}" Padding="14,10" CornerRadius="12"
+                              Command="{Binding $parent[ItemsControl].((vm:WifiViewModel)DataContext).ChooseCommand}" CommandParameter="{Binding}"
+                              AutomationProperties.Name="{Binding Name}">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                          <StackPanel>
+                            <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="sub" Text="{Binding State}" />
+                          </StackPanel>
+                          <PathIcon Grid.Column="1" Data="{StaticResource Icon.Lock}" Width="12" Height="12" Margin="10,0" Foreground="{StaticResource Faint}" IsVisible="{Binding Locked}" />
+                          <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Height="14" Grid.Column="2" IsVisible="{Binding ShowBars}"><Border Width="4" Height="5" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar1}" /><Border Width="4" Height="8" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar2}" /><Border Width="4" Height="11" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar3}" /><Border Width="4" Height="14" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar4}" /></StackPanel>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="ghost focus-first" Content="Look again" Command="{Binding ScanCommand}" IsEnabled="{Binding Idle}" />
+                  <Button Classes="ghost" Content="System settings" Command="{Binding $parent[UserControl].((vm:QuickMenuViewModel)DataContext).OpenSettingsCommand}" CommandParameter="wifi"
+                          IsVisible="{Binding $parent[UserControl].((vm:QuickMenuViewModel)DataContext).HasWifiSettings}" />
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="8" IsVisible="{Binding Choosing}">
+                <TextBlock FontSize="15" FontWeight="SemiBold" Text="{Binding ChosenName}" />
+                <Button Classes="mode" Content="Disconnect" Command="{Binding LeaveCommand}" IsEnabled="{Binding Idle}" IsVisible="{Binding ChosenConnected}" />
+                <Button Classes="mode" Content="Enter a new password" Command="{Binding NewPasswordCommand}" IsEnabled="{Binding Idle}" IsVisible="{Binding !ChosenConnected}" />
+                <Button Classes="mode" Content="Forget this network" Command="{Binding ForgetCommand}" IsEnabled="{Binding Idle}" IsVisible="{Binding ChosenSaved}" />
+                <Button Classes="mode" Content="Back" Command="{Binding GoBackCommand}" />
+              </StackPanel>
+
+              <StackPanel Spacing="8" IsVisible="{Binding Typing}">
+                <TextBlock FontSize="15" FontWeight="SemiBold"><Run Text="Password for " /><Run Text="{Binding ChosenName}" /></TextBlock>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBox Name="WifiPassword" Text="{Binding Password}" PasswordChar="{Binding MaskChar}" MaxLength="64" Focusable="True" AutomationProperties.Name="Password" />
+                  <Button Grid.Column="1" Classes="ghost" Margin="6,0,0,0" Content="{Binding RevealText}" Command="{Binding ToggleRevealCommand}" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Keys}" IsVisible="{Binding OwnKeys}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WifiKey">
+                      <Button Classes="mode focus-first" Margin="1.5" Padding="0,8" Content="{Binding Label}" AutomationProperties.Name="{Binding Label}"
+                              Command="{Binding $parent[ItemsControl].((vm:WifiViewModel)DataContext).KeyCommand}" CommandParameter="{Binding Press}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <UniformGrid Rows="1" IsVisible="{Binding OwnKeys}">
+                  <Button Classes="mode" Margin="1.5" Content="Shift" Command="{Binding ShiftCommand}" />
+                  <Button Classes="mode" Margin="1.5" Content="!#%" Command="{Binding SymCommand}" />
+                  <Button Classes="mode" Margin="1.5" Content="Space" Command="{Binding SpaceCommand}" />
+                  <Button Classes="mode" Margin="1.5" Content="Delete" Command="{Binding RubCommand}" />
+                </UniformGrid>
+                <UniformGrid Rows="1">
+                  <Button Classes="mode" Margin="1.5" Content="Cancel" Command="{Binding GoBackCommand}" />
+                  <Button Classes="mode" Margin="1.5" Content="Keyboard" Command="{Binding KeyboardCommand}" IsVisible="{Binding !OwnKeys}" />
+                  <Button Classes="primary" Margin="1.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Join" Command="{Binding JoinCommand}" IsEnabled="{Binding Idle}" />
+                </UniformGrid>
+              </StackPanel>
+            </StackPanel>
+            </StackPanel>
 
             <!-- ================= Buttons: changed while you play ================= -->
             <StackPanel Spacing="14" IsVisible="{Binding IsControlsTab}">
@@ -401,9 +487,9 @@
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Pc}" Width="18" Height="18" HorizontalAlignment="Left" />
                     <TextBlock Classes="tilename" Text="Desktop" /><TextBlock Classes="tilestate" Text="Show it" /></StackPanel>
                 </Button>
-                <Button Classes="tile" Command="{Binding OpenSettingsCommand}" CommandParameter="wifi" IsVisible="{Binding HasWifiSettings}" AutomationProperties.Name="Wi-Fi settings">
+                <Button Classes="tile" Command="{Binding OpenWifiCommand}" AutomationProperties.Name="Wi-Fi">
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Wifi}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Wi-Fi" /><TextBlock Classes="tilestate" Text="Networks" /></StackPanel>
+                    <TextBlock Classes="tilename" Text="Wi-Fi" /><TextBlock Classes="tilestate" Text="{Binding Wifi.Tile}" /></StackPanel>
                 </Button>
                 <Button Classes="tile" Command="{Binding OpenSettingsCommand}" CommandParameter="bluetooth" IsVisible="{Binding HasWifiSettings}" AutomationProperties.Name="Bluetooth settings">
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Bluetooth}" Width="18" Height="18" HorizontalAlignment="Left" />

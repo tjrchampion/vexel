@@ -445,7 +445,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (Accounts.IsFirstRun) { Accounts.FinishFirstRunCommand.Execute(null); return; }
         if (SwitchPrompt.IsOpen) { SwitchPrompt.Answer(false); return; }
         if (AskStartup) { StartupNo(); return; }
-        if (QuickMenu is { IsOpen: true }) { QuickMenu.Close(); return; }
+        if (QuickMenu is { IsOpen: true }) { if (!QuickMenu.Back()) QuickMenu.Close(); return; }
         if (AddApp is { IsOpen: true }) { AddApp.Close(); return; }
         if (Stream.IsAway && !Stream.IsBrowsing) { Stream.ReturnToGameCommand.Execute(null); return; } // Settings over the stream (browsing: B goes back as usual)
         if (Stream.ShowLoader) { Stream.StopCommand.Execute(null); return; }

@@ -67,6 +67,29 @@ public static class AppSwitcher
         catch { return false; }
     }
 
+    /// <summary>Is the system's switcher (or Game Bar) in front? Any other change of window isn't an answer to the hold: Vexel's own overlay closing is one too.</summary>
+    public static bool Showing()
+    {
+        try
+        {
+            var w = GetForegroundWindow();
+            if (w == IntPtr.Zero || GetWindowThreadProcessId(w, out uint pid) == 0) return false;
+            var cls = new System.Text.StringBuilder(128);
+            GetClassNameW(w, cls, cls.Capacity);
+            using var p = Process.GetProcessById((int)pid);
+            return IsSwitcher(p.ProcessName, cls.ToString());
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Public for tests.</summary>
+    public static bool IsSwitcher(string process, string cls) =>
+        process.Equals("explorer", StringComparison.OrdinalIgnoreCase)
+            ? cls is "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame" or "TaskSwitcherWnd" or "ForegroundStaging" or "TaskSwitcherOverlayWnd"
+            : process.StartsWith("GameBar", StringComparison.OrdinalIgnoreCase) || process.StartsWith("XboxGameBar", StringComparison.OrdinalIgnoreCase);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr hwnd, System.Text.StringBuilder s, int max);
+
     /// <summary>
     /// Windows: Task View (the task switcher in the full screen experience), by Win+Tab. Mac: Mission Control. KDE: the
     /// overview. False where there's none to open (Steam's Game Mode, Vexel instead of the desktop).

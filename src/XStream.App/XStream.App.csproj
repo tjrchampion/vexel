@@ -14,7 +14,7 @@
     <!-- Exe icon on Windows: Explorer, taskbar, and the SDL video window (same exe). -->
     <ApplicationIcon>Assets/xstream.ico</ApplicationIcon>
     <Product>XStream</Product>
-    <Version>0.18.0</Version>
+    <Version>0.18.1</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>Game launcher for every game you play, with Xbox, cloud, PC and PlayStation streaming</Description>
   </PropertyGroup>

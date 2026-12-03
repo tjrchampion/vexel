@@ -64,18 +64,30 @@ public sealed partial class QuickMenuViewModel : ObservableObject
     // ---- Tabs: Quick, Performance, Display, Device (LB / RB switch) ----
 
     public static readonly string[] TabNames = ["Quick", "Controls", "Performance", "Display", "Device"];
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsQuickTab), nameof(IsControlsTab), nameof(IsPerformanceTab), nameof(IsDisplayTab), nameof(IsDeviceTab))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsQuickTab), nameof(IsControlsTab), nameof(IsPerformanceTab), nameof(IsDisplayTab), nameof(IsDeviceTab), nameof(IsWifiPage))]
     public partial int Tab { get; set; }
     public bool IsQuickTab => Tab == 0;
     public bool IsControlsTab => Tab == 1;
     public bool IsPerformanceTab => Tab == 2;
     public bool IsDisplayTab => Tab == 3;
     public bool IsDeviceTab => Tab == 4;
+    /// <summary>Wi-Fi: a page of its own, reached by its tile or the signal by the battery.</summary>
+    public const int WifiPage = 5;
+    public bool IsWifiPage => Tab == WifiPage;
+    public WifiViewModel Wifi { get; } = new();
+    [RelayCommand] private void OpenWifi() => Tab = WifiPage;
+    /// <summary>B: back out of the Wi-Fi page a step at a time. False: the menu closes.</summary>
+    public bool Back()
+    {
+        if (!IsWifiPage) return false;
+        if (!Wifi.Back()) Tab = 0;
+        return true;
+    }
     /// <summary>Changing the game's buttons, here and now (set by the shell).</summary>
     public PadChangesViewModel? Pad { get; set; }
     public bool HasControlsTab => TabHasAnything(1);
     partial void OnTabChanged(int value) => ShowPad();
-    private void ShowPad() => Pad?.Show(IsOpen && IsControlsTab);
+    private void ShowPad() { Pad?.Show(IsOpen && IsControlsTab); Wifi.Show(IsOpen && IsWifiPage); }
     /// <summary>Tabs with nothing in them on this computer are skipped.</summary>
     private bool TabHasAnything(int t) => t switch
     {
@@ -94,6 +106,7 @@ public sealed partial class QuickMenuViewModel : ObservableObject
     /// <summary>LB / RB: the tab before or after (skipping empty ones).</summary>
     public void SwitchTab(int delta)
     {
+        if (IsWifiPage) { Tab = 0; return; }
         for (int i = 1; i <= TabNames.Length; i++)
         {
             int t = ((Tab + delta * i) % TabNames.Length + TabNames.Length) % TabNames.Length;
@@ -519,7 +532,9 @@ public sealed partial class QuickMenuViewModel : ObservableObject
             "system" => XStream.Core.Handheld.Shortcuts.Kind.SystemSettings,
             _ => XStream.Core.Handheld.Shortcuts.Kind.Wifi,
         };
+        bool overGame = InOverlay;
         IsOpen = false;
+        if (!overGame && !OperatingSystem.IsMacOS()) StepAside?.Invoke(); // full screen, Vexel would cover it
         var err = await Task.Run(() => XStream.Core.Handheld.Shortcuts.Settings(kind));
         if (err is not null) { Message = err; StreamLauncher.Trace("Quick menu: " + err); }
     }
@@ -604,6 +619,7 @@ public sealed partial class QuickMenuViewModel : ObservableObject
 
     private void TickHeader()
     {
+        if (!IsWifiPage) _ = Wifi.Refresh();
         Clock = DateTime.Now.ToString("t", System.Globalization.CultureInfo.CurrentCulture);
         if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_BATTERY") is { } demo && int.TryParse(demo.TrimEnd('+'), out int pct))
             Battery = (pct, demo.EndsWith('+'));
@@ -632,6 +648,13 @@ public sealed partial class QuickMenuViewModel : ObservableObject
         if (_syncing) return;
         _settings?.Update(s => s with { HandheldButtonMenu = value });
         if (value && HandheldButtons.NeedsHelper) _ = AskHelper();
+        if (value && !HandheldButtons.NeedsHelper && _power.Device?.Maker == HandheldMaker.Asus)
+            DispatcherTimer.RunOnce(() =>
+            {
+                if (!OemButton) return;
+                StreamLauncher.Trace("Handheld buttons: turned on, " + (HandheldButtons.Reading ? "reading" : "not found"));
+                if (!HandheldButtons.Reading) Message = "Vexel can't reach the buttons yet. It keeps trying.";
+            }, TimeSpan.FromSeconds(3));
         async Task AskHelper() { if (!ElevatedHelper.Running && await ElevatedHelper.StartAsync() is { } no) Message = no; }
         OnPropertyChanged(nameof(ButtonHint));
     }
@@ -658,7 +681,7 @@ public sealed partial class QuickMenuViewModel : ObservableObject
         _headerTimer.Start();
         IsOpen = true;
         foreach (var n in new[] { nameof(HasControlsTab), nameof(OverStream), nameof(ShowPlaces), nameof(Sounds) }) OnPropertyChanged(n);
-        if (InOverlay || !TabHasAnything(Tab)) Tab = 0;
+        if (InOverlay || IsWifiPage || !TabHasAnything(Tab)) Tab = 0;
     }
 
     partial void OnIsOpenChanged(bool value)
