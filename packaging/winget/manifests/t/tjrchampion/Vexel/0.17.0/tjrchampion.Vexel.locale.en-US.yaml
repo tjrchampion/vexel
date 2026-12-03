@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: tjrchampion.Vexel
+PackageVersion: 0.17.0
+PackageLocale: en-US
+Publisher: Vexel
+PublisherUrl: https://github.com/tjrchampion/vexel
+PublisherSupportUrl: https://github.com/tjrchampion/vexel/issues
+PackageName: Vexel
+PackageUrl: https://github.com/tjrchampion/vexel
+License: MIT
+LicenseUrl: https://github.com/tjrchampion/vexel/blob/main/LICENSE
+ShortDescription: Every game you play, one launcher. Installed games from every store, plus Xbox, cloud, PC and PlayStation streaming.
+Description: |-
+  Vexel is a game launcher for everything you play: games installed from Steam, the Xbox app, Epic, GOG and other stores, and the ones you stream from your Xbox, Xbox Cloud Gaming, your gaming PC (through Sunshine) or, in preview, your PlayStation.
+  It's built for a controller and for Windows handhelds like the ROG Ally: it opens full screen, every menu works with the D-pad, and an in-game menu is one button combo away.
+  Adaptive bitrate, hardware decoding and automatic reconnects keep the picture smooth and the latency low. Play together lets a friend at another house join your Xbox stream as Player 2.
+Moniker: vexel
+Tags:
+- game-launcher
+- remote-play
+- game-streaming
+- xbox
+- xcloud
+- cloud-gaming
+- game-pass
+- sunshine
+- playstation
+- handheld
+- rog-ally
+ReleaseNotesUrl: https://github.com/tjrchampion/vexel/releases/tag/v0.17.0
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
