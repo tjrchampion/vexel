@@ -439,7 +439,7 @@ public sealed class PlayerSession
                 micMuted = !micMuted;
                 overlay?.ShowToast(micMuted ? "Microphone muted" : "Microphone on", 1500, micMuted ? ToastKind.Warn : ToastKind.Good);
                 Log?.Invoke(micMuted ? "Microphone muted" : "Microphone unmuted");
-        StreamLink.Mic(down, micMuted);
+                StreamLink.Mic(down, micMuted);
             }
             bool MicGated() => (overlay?.MenuOpen ?? false) || (live.PushToTalk ? !(micKeyHeld || micButtonHeld) : micMuted);
             // One microphone for party chat (to the console, when that's on) and Play together voice (to friends, while
@@ -542,7 +542,7 @@ public sealed class PlayerSession
                     GyroHold = activeController.GyroHoldButton, KeyboardMouse = kbm, MicButton = live.MicButton,
                     Modes = ButtonModes.Parse(activeController.ButtonModes), TurboRate = activeController.TurboRate ?? ButtonModes.DefaultRate,
                     Sticks = StickTuning.Parse(activeController.StickTuning), Macros = MacroSet.Parse(activeController.Macros), Touch = touch,
-                }, Track, PadChanged) { MicButtonChanged = held => MicPress(held, fromButton: true), MuteButtonChanged = held => MicPress(held, fromButton: true) };
+                }, Track, PadChanged) { MicButtonChanged = held => MicPress(held, fromButton: true), MuteButtonChanged = held => MicPress(held, fromButton: true), BackPaddles = BackPaddles.Read };
                 // Turbo and toggle stand still while the stream menu has the controller (so A in the menu is one press).
                 if (ov is not null) pump.ModesPaused = () => ov.MenuOpen || ov.Away;
                 Log?.Invoke($"Controller: {backend.Name}, {activeController.GameName}: {activeController.Summary}");

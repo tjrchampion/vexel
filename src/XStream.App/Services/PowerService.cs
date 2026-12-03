@@ -336,6 +336,14 @@ public sealed class PowerService
             XStream.Core.Handheld.ControllerMode.SetAsync(XStream.Core.Handheld.ControllerMode.Gamepad).Wait(2000);
     }
 
+    /// <summary>The performance display for what's being played: "off", "small" or "full".</summary>
+    public string Stats => Profiles.Effective(Active?.Key).Stats ?? "off";
+    public void SetStats(string how)
+    {
+        Profiles.Change(Active?.Key, Active?.Title, p => p with { Stats = how });
+        Changed?.Invoke();
+    }
+
     public async Task SetLights(string color)
     {
         Profiles.Change(Active?.Key, Active?.Title, p => p with { Lights = color });

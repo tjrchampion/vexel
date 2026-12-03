@@ -29,6 +29,7 @@ public partial class CouchView : UserControl
         Rows.SizeChanged += (_, _) => UpdateFade();
         AddHandler(TextInputEvent, OnTextInput, RoutingStrategies.Tunnel);
         Rows.AddHandler(ContextRequestedEvent, OnContextRequested, RoutingStrategies.Bubble);
+        LibraryArea.AddHandler(ContextRequestedEvent, OnContextRequested, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Services.Theme.Changed += ApplyBackground;
         ApplyBackground();
@@ -79,6 +80,8 @@ public partial class CouchView : UserControl
         if (_vm is not null)
         {
             _vm.RowJumpRequested += JumpRow;
+            _vm.Library.FilterShown += f => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                LibraryArea.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.DataContext == f)?.BringIntoView(), Avalonia.Threading.DispatcherPriority.Loaded);
             _vm.Home.JumpBackIn.CollectionChanged += OnJumpBackInChanged;
             _vm.Home.Rows.CollectionChanged += OnJumpBackInChanged; // signed out there's no "Jump back in": the first row
             _vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CouchViewModel.IsStreaming)) UpdatePause(); };
@@ -290,7 +293,7 @@ public partial class CouchView : UserControl
     /// <summary>A real keyboard types into the search too.</summary>
     private void OnTextInput(object? sender, TextInputEventArgs e)
     {
-        if (_vm is not { SearchOpen: true } || string.IsNullOrEmpty(e.Text)) return;
+        if (_vm is not { Typing: true } || string.IsNullOrEmpty(e.Text)) return;
         foreach (char ch in e.Text) if (ch == ' ') _vm.Space(); else if (!char.IsControl(ch)) _vm.TypeCommand.Execute(ch.ToString());
         e.Handled = true;
     }
@@ -298,7 +301,7 @@ public partial class CouchView : UserControl
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (_vm is null) return;
-        if (_vm.SearchOpen)
+        if (_vm.Typing)
         {
             if (e.Key == Key.Back) { _vm.Backspace(); e.Handled = true; }
             return; // letters arrive as text input; arrows, Enter and Escape navigate as usual

@@ -1,0 +1,21 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:XStream.App.Views"
+        x:Class="XStream.App.Views.StatsWindow" x:DataType="x:Object"
+        Title="Vexel game stats" SizeToContent="WidthAndHeight"
+        SystemDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
+        Topmost="True" ShowInTaskbar="False" CanResize="False" ShowActivated="False" Focusable="False" IsHitTestVisible="False">
+  <Border Background="#B8101218" CornerRadius="10" Padding="12,8">
+    <ItemsControl Name="Items">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="v:StatLine">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{Binding Name}" FontSize="13" Foreground="#A8B0BC" />
+            <TextBlock Text="{Binding Value}" FontSize="13" FontWeight="SemiBold" Foreground="White" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Border>
+</Window>

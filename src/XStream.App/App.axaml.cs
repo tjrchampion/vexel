@@ -105,7 +105,7 @@ public partial class App : Application
             // X: a tile's options; in couch search, delete a letter.
             _pad.Options += item =>
             {
-                if (vm.Couch.SearchOpen) vm.Couch.Backspace();
+                if (vm.Couch.Typing) vm.Couch.Backspace();
                 else if (vm.Couch.ShowCouch && vm.Couch.IsStoreTab && !vm.Couch.HasOverlay) { if (vm.Store.PanelOpen) vm.Store.ClosePanel(); else vm.Store.OpenPanel(); } // the store's genres and filters
                 else vm.Couch.ShowOptions(item);
             };
@@ -121,7 +121,7 @@ public partial class App : Application
             _pad.Refresh += () =>
             {
                 // Y in couch mode: search (a space while typing). Refresh is in its menu.
-                if (vm.Couch.SearchOpen) { vm.Couch.Space(); return; }
+                if (vm.Couch.Typing) { vm.Couch.Space(); return; }
                 if (vm.Couch.ShowCouch) { if (!vm.Couch.HasOverlay) vm.Couch.OpenSearch(); return; }
                 if (vm.IsSignedIn && vm.CurrentPage == vm.Consoles) vm.Consoles.RefreshCommand.Execute(null);
                 else if (vm.IsSignedIn && vm.CurrentPage == vm.Friends) vm.Friends.RefreshCommand.Execute(null);
@@ -179,6 +179,9 @@ public partial class App : Application
             Action? updatePad = null;
             bool overStream = false; // ...or over a stream
             OverlayWindow? overlay = null; // quick settings over a game (below)
+            // The MSI Claw's buttons need the helper: Windows asks once each time Vexel starts, while they're turned on.
+            if (settings.Current.HandheldButtonMenu && XStream.Core.Handheld.HandheldButtons.NeedsHelper && !demo)
+                DispatcherTimer.RunOnce(() => _ = XStream.Core.Handheld.ElevatedHelper.StartAsync(), TimeSpan.FromSeconds(4));
             _pad.HandheldButtonsOn = () => settings.Current.HandheldButtonMenu;
             _pad.HandheldButton += () => XStream.Core.Handheld.HandheldButtons.SendMakerAppAway(() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
@@ -214,6 +217,8 @@ public partial class App : Application
                 if (vm.Stream.IsStreaming) launcher.Tell(OverlayWindow.Supported ? "vexel-menu on" : "vexel-menu off");
                 else if (overStream) vm.QuickMenu.Close();
             };
+            desktop.Exit += (_, _) => vm.Remap.Dispose();
+            StatsWindow.Run(window, vm.Power, () => vm.QuickMenu.IsOpen);
             vm.QuickMenu.StreamCommand = c => { vm.QuickMenu.Close(); launcher.Tell(c); };
             // A page, the party or the notifications, from the menu over a game or stream: Vexel comes forward on it.
             vm.QuickMenu.GoTo = where =>
@@ -397,11 +402,24 @@ public partial class App : Application
             {
                 // ...and on the connecting screen, so B cancels.
                 if (overStream) { _pad.Enable(); return; }
+                _pad.ListenOnly = false;
                 if (settings.Current.ControllerNavigation && (!vm.Stream.IsRunning || vm.Stream.IsAway || vm.Stream.ShowStartScreen)) _pad.Enable();
+                else if (!settings.Current.ControllerNavigation && !vm.Stream.IsRunning && vm.Party.InParty && vm.Party.MicButton.HasOne) { _pad.ListenOnly = true; _pad.Enable(); }
                 else _pad.Disable();
                 vm.SettingsPage.ControllerStatus = _pad.Available ? $"Controller: {_pad.BackendName}" : "No controller library found";
             }
             updatePad = UpdatePad;
+            // A voice party's microphone button, in Vexel and over a game (a stream watches it itself, and says so).
+            _pad.Mic = () => vm.Party.InParty && !vm.Stream.IsStreaming ? vm.Party.MicButton.Trigger : XStream.Core.Input.MicTrigger.None;
+            _pad.MicChanged += down => vm.Party.MicKey(down ? "down" : "up");
+            _pad.AllyButtons = () => settings.Current.AllyBackButtons;
+            vm.Party.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PartyViewModel.InParty)) UpdatePad(); };
+            vm.Party.MicButton.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MicButtonViewModel.HasOne)) UpdatePad(); };
+            if (settings.Current.AllyBackButtons && XStream.Core.Handheld.BackButtons.NeedsSetting && !demo)
+            {
+                _ = XStream.Core.Handheld.BackButtons.SetAllyAsync(true);
+            }
+            desktop.Exit += (_, _) => { if (settings.Current.AllyBackButtons && XStream.Core.Handheld.BackButtons.NeedsSetting && !demo) XStream.Core.Handheld.BackButtons.SetAllyAsync(false).Wait(2000); };
             // One window, not two: the stream opens over the launcher's own window (same place, size and display), the
             // launcher steps aside when the picture is up, and comes back where the stream's window was.
             // Screen units: Windows and Linux (X11) work in physical pixels in both processes (Windows: per-monitor DPI
@@ -759,6 +777,9 @@ public partial class App : Application
                                 DispatcherTimer.RunOnce(() => vm.Friends.OpenGameCommand.Execute(vm.Friends.Games.ElementAtOrDefault(n - 1)), TimeSpan.FromSeconds(2.5));
                         }
                     }, TimeSpan.FromSeconds(2));
+                // XSTREAM_DEMO_SHELF=options|collections|name|sort|filter:NAME (testing): the Library's panels, with the made-up games.
+                if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_SHELF") is { Length: > 0 } shelf)
+                    DispatcherTimer.RunOnce(() => vm.Couch.DemoShelf(shelf), TimeSpan.FromSeconds(3));
                 // XSTREAM_DEMO_PAGE="Play together" (testing): sample invite and name in the Join box (nothing is joined).
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_PAGE") == "Play together")
                     DispatcherTimer.RunOnce(() =>

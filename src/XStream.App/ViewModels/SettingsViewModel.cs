@@ -134,10 +134,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
     [ObservableProperty] public partial bool PushToTalk { get; set; }
     partial void OnPushToTalkChanged(bool value) => Save(s => s with { PushToTalk = value });
-    public string[] MicButtons { get; } = ["None", "Paddle 1 (upper right)", "Paddle 2 (lower right)", "Paddle 3 (upper left)", "Paddle 4 (lower left)", "Left stick click", "Right stick click", "View", "D-pad down"];
-    private static readonly string[] MicButtonNames = ["", "Paddle1", "Paddle2", "Paddle3", "Paddle4", "LeftThumb", "RightThumb", "View", "DPadDown"];
-    [ObservableProperty] public partial int MicButtonIndex { get; set; }
-    partial void OnMicButtonIndexChanged(int value) => Save(s => s with { MicButton = MicButtonNames[Math.Clamp(value, 0, MicButtonNames.Length - 1)] });
+    /// <summary>The button that mutes or talks (the party panel has it too).</summary>
+    public MicButtonViewModel? MicButton { get; init; }
 
     [ObservableProperty] public partial bool MicTesting { get; set; }
     [ObservableProperty] public partial double MicLevel { get; set; }
@@ -249,7 +247,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     // ---- Sections: Settings shows one at a time ---------------------------------------------------------
     [ObservableProperty] public partial string Section { get; set; } = "Stream";
-    [RelayCommand] private void ShowSection(string? name) { if (name is { Length: > 0 }) Section = name; }
+    [RelayCommand] private void ShowSection(string? name) { if (name is { Length: > 0 }) Section = name; if (name == "Launcher") FindEmulators(); }
 
     /// <summary>"Open Mapping": button layouts and gyro have their own page.</summary>
     public event Action? OpenMappingRequested;
@@ -359,7 +357,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         MatchRefreshRate = s.MatchRefreshRate;
         Microphone = s.Microphone;
         PushToTalk = s.PushToTalk;
-        MicButtonIndex = Math.Max(0, Array.IndexOf(MicButtonNames, s.MicButton));
         if (s.Microphone && MicDevices.Count == 1) LoadMicDevices();
         DiscordStatus = s.DiscordStatus;
         AutoConnect = s.AutoConnect;

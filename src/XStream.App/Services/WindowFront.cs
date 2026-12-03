@@ -71,15 +71,17 @@ public static class WindowFront
     /// Windows: makes the overlay a tool window (never in Alt+Tab or the taskbar), always on top, and, when the game
     /// should keep the front, one that never takes it (WS_EX_NOACTIVATE).
     /// </summary>
-    public static void MakeOverlay(Window window, bool noActivate)
+    public static void MakeOverlay(Window window, bool noActivate, bool clickThrough = false)
     {
         if (!OperatingSystem.IsWindows() || window.TryGetPlatformHandle()?.Handle is not { } hwnd || hwnd == IntPtr.Zero) return;
         const int GwlExStyle = -20;
         const long ToolWindow = 0x80, TopMost = 0x8, NoActivate = 0x08000000, AppWindow = 0x40000;
         long style = GetWindowLongPtrW(hwnd, GwlExStyle).ToInt64();
         style = (style | ToolWindow | TopMost) & ~AppWindow;
+        if (clickThrough) style |= 0x20 | 0x80000; // WS_EX_TRANSPARENT with WS_EX_LAYERED
         style = noActivate ? style | NoActivate : style & ~NoActivate;
         SetWindowLongPtrW(hwnd, GwlExStyle, new IntPtr(style));
+        if (clickThrough) SetLayeredWindowAttributes(hwnd, 0, 255, 2);
         SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x20); // HWND_TOPMOST; no size/move/activate; frame changed
     }
 
@@ -111,6 +113,7 @@ public static class WindowFront
     [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();

@@ -266,7 +266,7 @@ public sealed class PcSession
                 }
                 pump = new InputPump(backend, new InputOptions
                 {
-                    NexusComboMs = 0, Mapping = ControllerMapping.Parse(ctl.ButtonMapping), MicButton = "",
+                    NexusComboMs = 0, Mapping = ControllerMapping.Parse(ctl.ButtonMapping), MicButton = live.MicButton,
                     Gyro = ctl.GyroAim ? new GyroAim(ctl.GyroSensitivity) : null, GyroHold = ctl.GyroHoldButton, KeyboardMouse = kbm,
                 }, frame =>
                 {
@@ -279,7 +279,7 @@ public sealed class PcSession
                         if (s.Index < 16 && !arrived[s.Index]) { arrived[s.Index] = true; client.SendControllerArrival(s.Index); }
                         client.SendGamepad(Touchpad(s), padMask);
                     }
-                }, (i, added) => { if (added) fx.PlayerNumber(i); });
+                }, (i, added) => { if (added) fx.PlayerNumber(i); }) { MicButtonChanged = down => StreamLink.Mic(down), BackPaddles = BackPaddles.Read }; // a voice party's mute
                 Log?.Invoke($"Controller: {backend.Name}, {ctl.Summary}");
             }
             catch (Exception ex) { Log?.Invoke("No controller (" + ex.Message + "): keyboard and mouse only."); }

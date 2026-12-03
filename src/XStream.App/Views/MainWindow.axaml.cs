@@ -23,7 +23,7 @@ public partial class MainWindow : Window
         // Keyboard equivalents of the controller shortcuts.
         AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (DataContext is not MainViewModel vm) return;
+            if (DataContext is not MainViewModel vm || vm.Party.MicButton.Choosing) return;
             // Esc in a text box with text in it clears the text (e.g. Cloud search), rather than going back.
             if (e.Key == Key.Escape && e.Source is TextBox { Text.Length: > 0 }) return;
             if (e.Key == Key.Escape) { vm.Back(); e.Handled = true; }
@@ -34,6 +34,16 @@ public partial class MainWindow : Window
 
         // F9: a voice party's microphone, as in a stream (held, with push to talk on).
         bool f9 = false;
+        // Keys a microphone button can be: chosen here, and (Linux) watched here.
+        void MicKeys(KeyEventArgs e, bool down)
+        {
+            if (!XStream.Core.Input.KeyNames.TryParse(e.PhysicalKey.ToString(), out int code)) return;
+            XStream.Core.Input.GlobalKeys.Focused(code, down);
+            if ((DataContext as MainViewModel)?.Party.MicButton.Key(code, down) == true) e.Handled = true;
+        }
+        AddHandler(KeyDownEvent, (_, e) => MicKeys(e, true), RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => MicKeys(e, false), RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => XStream.Core.Input.GlobalKeys.LostFocus();
         AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.F9 && !f9) { f9 = true; (DataContext as MainViewModel)?.Party.MicKey("down"); } }, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => { if (e.Key == Key.F9) { f9 = false; (DataContext as MainViewModel)?.Party.MicKey("up"); } }, RoutingStrategies.Tunnel);
         Deactivated += (_, _) => { if (f9) { f9 = false; (DataContext as MainViewModel)?.Party.MicKey("up"); } };

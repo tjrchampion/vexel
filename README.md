@@ -51,7 +51,13 @@ It's made for a controller, and works just as well with a mouse and keyboard. It
 - **Anything else:** add any app yourself with **Add an app**.
 - **One page per game:** every way to play it (installed, on your Xbox, in the cloud, on your gaming PC or PlayStation), how long you've played and your achievements.
 - **Home:** what you played last on any device, then a row for each device, with the game you're on filling the screen.
-- **Library and search:** every game, filtered by where it is, and one search across all of them with an on-screen keyboard.
+- **Library and search:** every game, filtered by where it is and sorted by name, last played, most played or newest, and one search across all of them with an on-screen keyboard.
+- **Favourites and collections:** star the games you love and make your own collections. Press <kbd>X</kbd> (or right-click) on a game.
+- **Games you own but haven't installed**, from Steam, Epic, GOG Galaxy, Heroic and Amazon Games, read from what their own apps keep on your computer. One press opens the store to install; uninstalling goes through the store too.
+- **Artwork your way:** choose a picture from Steam, SteamGridDB (with your own free key) or your own files.
+- **Emulators:** games in your own folders, by system with box art, played with the emulators you have (RetroArch, Dolphin, PCSX2, PPSSPP, DuckStation, Cemu and more). EmuDeck, RetroDECK and RetroBat folders are found for you. Vexel comes with no emulators and no games.
+- **Achievements** from Xbox, Steam, GOG Galaxy (and platforms connected to it) and RetroAchievements (with your own key).
+- **Pick a game:** three suggestions from your own library, and why, worked out on your computer. With your own free IGDB key, how long games take too.
 
 | A game's page | Library |
 |---|---|
@@ -60,7 +66,8 @@ It's made for a controller, and works just as well with a mouse and keyboard. It
 ### Store
 
 - **Prices for PC games across the stores**, from [IsThereAnyDeal](https://isthereanydeal.com): best deals, lowest price ever, new releases, top rated, free to keep, ending soon and genres, with filters for store, price, discount and rating.
-- **You buy at the store itself.** When you come back, Vexel finds the game once it's installed.
+- **Wishlist:** add a game, choose when to hear about it (any drop, half price, 75% off, lowest ever), and bring your public Steam wishlist over.
+- **You buy at the store itself**, in its own app where it's installed (Steam, Epic Games, GOG Galaxy, Microsoft Store). When you come back, Vexel finds the game once it's installed.
 
 <p align="center">
   <img src="docs/screenshots/store.png" width="860" alt="The Store: best deals and lowest prices ever, each with its discount, price and shop" />
@@ -72,6 +79,9 @@ Tap the Xbox button, or press both sticks in, and quick settings opens over Vexe
 
 - **On any computer:** volume, brightness and display settings where the system allows it, battery, screenshot, Wi-Fi, Bluetooth, sleep, restart and shut down, and a way to any page in Vexel.
 - **On handhelds:** power limit, performance mode and fan, with screen and light settings where the device has them. What you change in a game is kept as that game's own profile, clearly labelled, and one press puts it back.
+- **Game stats:** frame rate, load, temperatures and power over your game (Windows, and without the frame rate on desktop Linux).
+- **Controller layouts for games on this computer:** a ROG Ally's buttons and back buttons need nothing extra; on Windows, anything more needs the free ViGEmBus and HidHide drivers, and on Linux, Steam's controller permissions. Not on a Mac.
+- **Legion Go and MSI Claw:** stick lights, and their own buttons can open Vexel's menu (Claw buttons: Windows only).
 - **ROG Ally:** the Armoury Crate and Command Center buttons can open it too (your choice; off until you turn it on), plus controller mode and stick lights.
 - **Outside Vexel:** choose whether the Xbox button opens Vexel's menu or Windows' Game Bar. Holding it is always the app switcher.
 - **Gaming boost:** optionally close background apps and quieten the system while you play. Everything is put back afterwards.
@@ -426,6 +436,9 @@ Or let Vexel do it: **Settings → Vexel → Add to Steam** adds Vexel itself, a
   - public STUN servers (Google, Cloudflare), which only see your internet address. They tell Vexel that address so it can connect to the console from away from home. The game stream doesn't pass through them.
   - the Microsoft Store image service and the Game Pass catalogue, for game names and art (also before you sign in, for the games Home shows then; only your language and country are sent)
   - the update feed
+  - **Artwork:** for installed games with no picture of their own, the game's name is looked up in Steam's public store search (turn it off in **Settings › System**); box art for emulated games comes from the libretro thumbnails collection on GitHub, by file name; pictures for games you own come from their store. SteamGridDB only with your key, when you choose artwork.
+  - **RetroAchievements and IGDB:** only with your own keys (kept in the secret store), for the game whose page is open or that's being suggested.
+  - **Wishlist:** kept on your device. While it has games, IsThereAnyDeal is asked for their prices every six hours. Bringing your Steam wishlist over asks Steam for your public wishlist, once, when you press it.
   - the Discord app on your own device, if it's running and the Discord setting is on
   - **Play together:** while you share a stream, the picture, sound and your friend's controller go directly between your Vexel and theirs, encrypted with a key that's only in the invite. To let your friend reach you, Vexel asks your home router to open a port (UPnP or NAT-PMP) while you share, and closes it when you stop. The invite contains your internet and home-network addresses, so only send it to people you're playing with.
   - **Store:** IsThereAnyDeal, for prices: what you search for or open, your country, and Vexel's (or your own) API key. Buying happens on the shop's own site.

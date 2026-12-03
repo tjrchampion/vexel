@@ -48,6 +48,8 @@ public sealed partial class NotificationsViewModel : ObservableObject
             if (games.Count is 0 or > 10) return; // a drive or launcher came back: not new games
             foreach (var g in games) Add(new("game:" + g.Id, "Icon.Grid", g.Title, "Installed and ready to play", () => main.Go("Library")), quiet: true);
         };
+        main.Store.PriceDropped = (g, d) => Add(new("price:" + g.Id, "Icon.Tag", g.Title, $"{XStream.Core.Market.Money.Format(d.Price)} at {d.Shop.Name}, {d.Cut}% off",
+            () => { main.Go("Store"); main.Store.OpenWished(g); }, "See prices"));
         main.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.UpdateText) && main.UpdateText.Length > 0)

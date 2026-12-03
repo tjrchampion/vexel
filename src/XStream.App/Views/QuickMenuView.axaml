@@ -329,6 +329,10 @@
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Keyboard}" Width="18" Height="18" HorizontalAlignment="Left" />
                     <TextBlock Classes="tilename" Text="Keyboard" /><TextBlock Classes="tilestate" Text="On screen" /></StackPanel>
                 </Button>
+                <Button Classes="tile" Command="{Binding NextStatsCommand}" IsVisible="{Binding HasStats}" AutomationProperties.Name="Performance display over games">
+                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Speed}" Width="18" Height="18" HorizontalAlignment="Left" />
+                    <TextBlock Classes="tilename" Text="Game stats" /><TextBlock Classes="tilestate" Text="{Binding StatsText}" /></StackPanel>
+                </Button>
                 <ToggleButton Classes="tile" IsChecked="{Binding Sounds}" AutomationProperties.Name="Navigation sounds">
                   <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Volume}" Width="18" Height="18" HorizontalAlignment="Left" />
                     <TextBlock Classes="tilename" Text="Menu sounds" /><TextBlock Classes="tilestate" Text="{Binding Sounds, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel>

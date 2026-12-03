@@ -89,6 +89,24 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.16.0" date="2026-12-03">
+      <description>
+        <p>Your whole library, a wishlist, emulators and controls your way:</p>
+        <ul>
+          <li>Favourites, collections and sorting in your library.</li>
+          <li>Games you own but haven't installed (Steam, Epic, GOG Galaxy, Heroic and Amazon Games), with install and uninstall through the store.</li>
+          <li>Choose a game's artwork; games without a picture get one.</li>
+          <li>Achievements from GOG Galaxy and RetroAchievements.</li>
+          <li>A wishlist with price alerts, and buying opens the store's own app when it's installed.</li>
+          <li>Emulators: your ROM folders by system, with box art.</li>
+          <li>Game stats over local games: frame rate, power and temperature, where the system allows it.</li>
+          <li>Change the controls of local games on Windows and Linux.</li>
+          <li>Pick a game: suggestions from your library.</li>
+          <li>Legion Go and MSI Claw stick lights and buttons. New and not yet tested on those devices.</li>
+          <li>Use any button, combination, back paddle or key to mute your microphone.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.15.0" date="2026-12-03">
       <description>
         <p>Vexel's menu everywhere, text sizes and buttons your way:</p>

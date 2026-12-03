@@ -98,12 +98,25 @@ public sealed partial class SettingsViewModel
     public string OutsideButtonDetail => "Off: it opens Vexel's menu, whatever app or game is in front."
         + (OperatingSystem.IsWindows() ? " Vexel switches Windows' own Game Bar setting as needed, so both never open, and puts it back when it closes." : "")
         + " In Vexel and its streams it's always Vexel's, and both sticks pressed in open Vexel's menu either way."
-        + (HasHandheldButton ? " The Armoury Crate button follows this too." : "");
+        + (HasHandheldButton ? " The handheld's own button follows this too." : "");
     /// <summary>Quick settings over a game leaves the game in front (off: the menu takes it while open).</summary>
     [ObservableProperty] public partial bool OverlayKeepsGameInFront { get; set; }
     partial void OnOverlayKeepsGameInFrontChanged(bool value) => Save(s => s with { OverlayKeepsGameInFront = value });
     public bool CanOverlay => XStream.App.Views.OverlayWindow.Supported;
 
+    private static XStream.Core.Handheld.HandheldMaker? Maker => XStream.Core.Handheld.HandheldDevice.Current?.Maker;
+    public string HandheldButtonTitle => Maker switch
+    {
+        XStream.Core.Handheld.HandheldMaker.Lenovo => "Legion buttons open Vexel's menu",
+        XStream.Core.Handheld.HandheldMaker.Msi => "Claw buttons open Vexel's menu",
+        _ => "Armoury Crate button opens Vexel's menu",
+    };
+    public string HandheldButtonDetail => Maker switch
+    {
+        XStream.Core.Handheld.HandheldMaker.Lenovo => "A press of either Legion button opens Vexel's quick settings instead, and Vexel sends Legion Space away if it opens too. A hold is left alone. Off: they work as usual.",
+        XStream.Core.Handheld.HandheldMaker.Msi => "A press of the Claw or quick settings button opens Vexel's quick settings too. Windows only lets administrators hear these buttons, so it asks for permission each time Vexel starts while this is on. Off: they work as usual.",
+        _ => "A press of the Armoury Crate or Command Center button opens Vexel's quick settings instead, and Vexel sends Armoury Crate away if it opens too. Holding Armoury Crate still brings up the app switcher. Off: they work as usual.",
+    };
     public bool HasHandheldButton => XStream.Core.Handheld.HandheldButtons.Supported(XStream.Core.Handheld.HandheldDevice.Current);
 
     /// <summary>Windows with Xbox's full screen experience (handhelds): its home app opens first unless it's set to None.</summary>
@@ -166,7 +179,61 @@ public sealed partial class SettingsViewModel
         OverlayKeepsGameInFront = s.OverlayKeepsGameInFront;
         StoreApiKey = s.StoreApiKey;
         PartyServer = s.PartyServer;
+        FindArtOnline = s.FindArtOnline;
+        FindEmulation = s.FindEmulation;
+        SyncRoms(s);
+        BuyInStoreApp = s.BuyInStoreApp;
     }
+
+    [ObservableProperty] public partial bool BuyInStoreApp { get; set; }
+    partial void OnBuyInStoreAppChanged(bool value) => Save(s => s with { BuyInStoreApp = value });
+    [ObservableProperty] public partial bool FindArtOnline { get; set; }
+    partial void OnFindArtOnlineChanged(bool value) => Save(s => s with { FindArtOnline = value });
+
+    // ---- Emulators ----
+    public Home.LocalHomeSource? Local { get; set; }
+    public System.Collections.ObjectModel.ObservableCollection<string> RomFolders { get; } = [];
+    [ObservableProperty] public partial bool FindEmulation { get; set; }
+    partial void OnFindEmulationChanged(bool value) { Save(s => s with { FindEmulation = value }); if (!_loading) Local?.RescanRoms(); }
+    [ObservableProperty] public partial string EmulatorsFound { get; set; } = "";
+
+    private void SyncRoms(XStream.Core.Config.AppSettings s)
+    {
+        if (!RomFolders.SequenceEqual(s.RomFolders ?? [])) { RomFolders.Clear(); foreach (var f in s.RomFolders ?? []) RomFolders.Add(f); }
+    }
+
+    /// <summary>The section is being looked at: what's installed.</summary>
+    private async void FindEmulators()
+    {
+        var names = await Task.Run(() => new XStream.Core.Local.Emulators().Names);
+        EmulatorsFound = names.Count == 0 ? "No emulators found on this computer." : "Found: " + string.Join(", ", names) + ".";
+    }
+
+    [RelayCommand]
+    private async Task AddRomFolder()
+    {
+        if (Platform.MainWindow?.StorageProvider is not { } sp) return;
+        var picked = await sp.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "A folder of games for emulators" });
+        if (picked.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(picked[0]) is not { } path || RomFolders.Contains(path)) return;
+        RomFolders.Add(path);
+        Save(s => s with { RomFolders = [.. RomFolders] });
+        Local?.RescanRoms();
+    }
+
+    [RelayCommand]
+    private void RemoveRomFolder(string? path)
+    {
+        if (path is null || !RomFolders.Remove(path)) return;
+        Save(s => s with { RomFolders = [.. RomFolders] });
+        Local?.RescanRoms();
+    }
+
+    // ---- Optional services, with your own keys (kept in the system's secret store) ----
+    public string SteamGridDbKey { get => ServiceKeys.Get(ServiceKeys.SteamGridDb); set => ServiceKeys.Set(ServiceKeys.SteamGridDb, value); }
+    public string RetroUser { get => ServiceKeys.Get(ServiceKeys.RetroUser); set => ServiceKeys.Set(ServiceKeys.RetroUser, value); }
+    public string RetroKey { get => ServiceKeys.Get(ServiceKeys.RetroKey); set => ServiceKeys.Set(ServiceKeys.RetroKey, value); }
+    public string IgdbId { get => ServiceKeys.Get(ServiceKeys.IgdbId); set => ServiceKeys.Set(ServiceKeys.IgdbId, value); }
+    public string IgdbSecret { get => ServiceKeys.Get(ServiceKeys.IgdbSecret); set => ServiceKeys.Set(ServiceKeys.IgdbSecret, value); }
 
     [ObservableProperty] public partial string PartyServer { get; set; } = "";
     partial void OnPartyServerChanged(string value) => Save(s => s with { PartyServer = value.Trim() });

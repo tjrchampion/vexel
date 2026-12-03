@@ -97,7 +97,7 @@ public sealed partial class InputPump : IDisposable
         _padChanged = padChanged;
         _setup = new Setup(options.Mapping, options.Gyro, options.GyroHold, options.Modes, options.TurboRate,
             options.Sticks ?? StickTuning.Plain(options.StickDeadzone, options.TriggerDeadzone), options.Macros);
-        _micButton = options.MicButton;
+        _mic = MicTrigger.Parse(options.MicButton);
         if (options.KeyboardMouse is { } km) _keyDown = km.IsKeyDown;
         if (options.Gyro is not null) backend.EnableGyro(true);
     }
@@ -132,7 +132,9 @@ public sealed partial class InputPump : IDisposable
 
     /// <summary>The microphone button went down (true) or up (false) on any pad. Raised on the input thread.</summary>
     public Action<bool>? MicButtonChanged { get; set; }
-    private volatile string _micButton = "";
+    private volatile object _mic = MicTrigger.None; // boxed: swapped whole, read once a poll
+    /// <summary>A handheld's own back buttons (bit 0: paddle 1), added to the first controller's paddles.</summary>
+    public Func<byte>? BackPaddles { get; set; }
     private readonly bool[] _micHeld = new bool[8];
     private bool _micAny;
 
@@ -142,7 +144,7 @@ public sealed partial class InputPump : IDisposable
     private bool _muteAny;
 
     /// <summary>Change the microphone button (settings changed).</summary>
-    public void SetMicButton(string name) => _micButton = name ?? "";
+    public void SetMicButton(string name) => _mic = MicTrigger.Parse(name);
 
     public double NowMs => _sw.Elapsed.TotalMilliseconds;
     public IGamepadBackend Backend => _backend;
@@ -282,11 +284,18 @@ public sealed partial class InputPump : IDisposable
         byte paddles = extras.Paddles;
         if (setup.Gyro is { } gyro && extras.HasGyro && (setup.GyroHold.Length == 0 || ControllerMapping.Held(setup.GyroHold, b, extras.Paddles)))
             (rx, ry) = GyroAim.Combine(rx, ry, gyro.Stick(extras.GyroPitch, extras.GyroYaw));
-        if (_micButton is { Length: > 0 } mic)
+        if (BackPaddles is { } back && Array.IndexOf(_conn, true) == index) paddles |= back();
+        if (_mic is MicTrigger { IsEmpty: false } mic)
         {
-            // The mic button talks to Vexel, not the game: read it before remapping and take it out.
-            bool held = ControllerMapping.Held(mic, b, extras.Paddles);
-            if (ControllerMapping.IsButton(mic, out var mb)) b &= ~mb;
+            // The mic button talks to Vexel, not the game: read it before remapping and take it out (a combo's buttons stay).
+            bool held = mic.Held(r, paddles, _keyDown);
+            if (mic.IsSingle)
+            {
+                b &= ~mic.Buttons;
+                paddles &= (byte)~mic.Paddles;
+                if (mic.LT) lt = 0;
+                if (mic.RT) rt = 0;
+            }
             if (index < _micHeld.Length) _micHeld[index] = held;
             bool any = false;
             foreach (var h in _micHeld) any |= h;

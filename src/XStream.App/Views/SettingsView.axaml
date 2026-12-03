@@ -352,7 +352,7 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding Microphone}" />
           </Grid>
-          <StackPanel Spacing="0" IsVisible="{Binding Microphone}">
+          <StackPanel Spacing="0">
             <Separator />
             <Grid Classes="row" ColumnDefinitions="*,Auto">
               <StackPanel>
@@ -382,13 +382,26 @@
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding PushToTalk}" />
             </Grid>
             <Separator />
-            <Grid Classes="row" ColumnDefinitions="*,Auto">
-              <StackPanel>
-                <TextBlock FontWeight="SemiBold" Text="Microphone button" />
-                <TextBlock Classes="caption" TextWrapping="Wrap" Text="A controller button for the mic (it's kept from the game). Back paddles on an Elite or DualSense Edge suit it best." />
-              </StackPanel>
-              <ComboBox Grid.Column="1" MinWidth="220" VerticalAlignment="Center" ItemsSource="{Binding MicButtons}" SelectedIndex="{Binding MicButtonIndex}" />
-            </Grid>
+            <StackPanel DataContext="{Binding MicButton}" x:DataType="vm:MicButtonViewModel">
+              <Grid Classes="row" ColumnDefinitions="*,Auto">
+                <StackPanel>
+                  <TextBlock FontWeight="SemiBold"><Run Text="Microphone button: " /><Run Text="{Binding Text}" Foreground="{StaticResource Accent}" /></TextBlock>
+                  <TextBlock Classes="caption" TextWrapping="Wrap" Text="Any button, several held together, a back paddle or a key. It mutes you, or is held to talk, in voice parties (over games too), party chat and Play together. In a stream, a single button is kept from the game; in a game on this computer, the game sees it too. If a handheld's back button isn't picked up, set it to a key such as F13 in the maker's app, then choose that." />
+                  <TextBlock Classes="caption" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Text="{Binding Note}" IsVisible="{Binding HasNote}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                  <Button Content="{Binding ChooseText}" Command="{Binding ChooseCommand}" />
+                  <Button Content="Clear" Command="{Binding ClearCommand}" IsVisible="{Binding HasOne}" />
+                </StackPanel>
+              </Grid>
+              <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding CanSetAlly}">
+                <StackPanel>
+                  <TextBlock FontWeight="SemiBold" Text="Let Vexel use M1 and M2" />
+                  <TextBlock Classes="caption" TextWrapping="Wrap" Text="Sets the ROG Ally's back buttons to keys (F18 and F17) while Vexel runs, in place of what Armoury Crate gave them. Closing Vexel sets them back to the factory's; a layout of your own comes back when Armoury Crate next applies it." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding AllyButtons}" />
+              </Grid>
+            </StackPanel>
           </StackPanel>
         </StackPanel>
       </Border>
@@ -607,8 +620,8 @@
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding HasHandheldButton}">
             <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="Armoury Crate button opens Vexel's menu" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="A press of the Armoury Crate or Command Center button opens Vexel's quick settings instead, and Vexel sends Armoury Crate away if it opens too. Holding Armoury Crate still brings up the app switcher. Off: they work as usual." />
+              <TextBlock FontWeight="SemiBold" Text="{Binding HandheldButtonTitle}" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding HandheldButtonDetail}" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding HandheldButtonMenu}" />
           </Grid>
@@ -684,6 +697,32 @@
 
       <StackPanel Spacing="34">
       <!-- System check -->
+      <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=Launcher}">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="h2" Text="Emulators" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="Games for emulators you have installed, shown by system with their box art. Put each system's games in a folder named for it (snes, psx, gba…). Vexel comes with no emulators and no games." />
+          <TextBlock Classes="caption" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Text="{Binding EmulatorsFound}" />
+          <ItemsControl ItemsSource="{Binding RomFolders}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                  <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="ghost" Content="Remove" Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).RemoveRomFolderCommand}" CommandParameter="{Binding}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Classes="ghost" Content="Add a folder of games" HorizontalAlignment="Left" Command="{Binding AddRomFolderCommand}" />
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Find EmuDeck, RetroDECK and RetroBat games" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Looks in the folders they make, when they're on this computer." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding FindEmulation}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <Border Classes="card" IsVisible="{Binding Section, Converter={x:Static app:Conv.Is}, ConverterParameter=System}">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
@@ -734,6 +773,34 @@
                        Text="The Store page's prices come from IsThereAnyDeal. Vexel's releases have a key built in; your own (free: register an app at isthereanydeal.com/apps/my) is used instead when you add it here, with its own rate limit." />
           </StackPanel>
           <TextBox Text="{Binding StoreApiKey}" Watermark="Your IsThereAnyDeal API key (optional)" PasswordChar="•" AutomationProperties.Name="IsThereAnyDeal API key" />
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Buy in the store's own app" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="Steam, Epic Games, GOG Galaxy and the Microsoft Store open their app when it's installed. Other shops, and stores whose app isn't here, open in the browser." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding BuyInStoreApp}" />
+          </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="Find artwork online" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="For installed games whose store keeps no picture here: looked up by name in Steam's public store search, and kept on this computer." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding FindArtOnline}" />
+          </Grid>
+          <TextBlock Classes="h2" Text="Optional services" Margin="0,20,0,0" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="Each needs a free key of your own, kept in this computer's secret store. Without them, everything else works the same." />
+          <TextBlock FontWeight="SemiBold" Text="SteamGridDB (more artwork to choose from)" />
+          <TextBox Text="{Binding SteamGridDbKey, UpdateSourceTrigger=LostFocus}" Watermark="API key, from steamgriddb.com › Preferences › API" PasswordChar="•" AutomationProperties.Name="SteamGridDB API key" />
+          <TextBlock FontWeight="SemiBold" Text="RetroAchievements (achievements in emulated games)" />
+          <Grid ColumnDefinitions="*,12,*">
+            <TextBox Text="{Binding RetroUser, UpdateSourceTrigger=LostFocus}" Watermark="Username" AutomationProperties.Name="RetroAchievements username" />
+            <TextBox Grid.Column="2" Text="{Binding RetroKey, UpdateSourceTrigger=LostFocus}" Watermark="Web API key, from retroachievements.org › Settings" PasswordChar="•" AutomationProperties.Name="RetroAchievements web API key" />
+          </Grid>
+          <TextBlock FontWeight="SemiBold" Text="IGDB (how long games take)" />
+          <Grid ColumnDefinitions="*,12,*">
+            <TextBox Text="{Binding IgdbId, UpdateSourceTrigger=LostFocus}" Watermark="Client ID, from dev.twitch.tv/console" AutomationProperties.Name="IGDB client ID" />
+            <TextBox Grid.Column="2" Text="{Binding IgdbSecret, UpdateSourceTrigger=LostFocus}" Watermark="Client secret" PasswordChar="•" AutomationProperties.Name="IGDB client secret" />
+          </Grid>
           <TextBlock Classes="h2" Text="Party server" Margin="0,20,0,0" />
           <TextBox Text="{Binding PartyServer}" Watermark="Vexel's own (or your own: wss://…)" AutomationProperties.Name="Party server" />
           <TextBlock Classes="caption" Text="Used from the next time Vexel starts." />

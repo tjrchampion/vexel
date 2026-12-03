@@ -65,6 +65,29 @@ public sealed unsafe class AmdGraphics
     private static int GetInt(IntPtr obj, int slot) { int v = 0; ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)Slot(obj, slot))(obj, &v); return v; }
     private static (int Min, int Max) Range(IntPtr obj, int slot) { int* r = stackalloc int[3]; ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)Slot(obj, slot))(obj, r); return (r[0], r[1]); }
 
+    /// <summary>The frame rate of the game in front, and the graphics chip's load, temperature and power, from the driver.</summary>
+    public (int? Fps, int? Usage, int? Temp, double? Watts) Metrics()
+    {
+        lock (Gate)
+        {
+            IntPtr services = 0, fps = 0, gpu = 0;
+            try
+            {
+                if (Call(_system, 9, &services) != 0 || services == 0) return default; // GetPerformanceMonitoringServices
+                // IADLXPerformanceMonitoringServices: GetCurrentGPUMetrics 18, GetCurrentFPS 20. Their values start after TimeStamp (3).
+                int? rate = null;
+                if (Call(services, 20, &fps) == 0 && fps != 0) { int v = 0; if (((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)Slot(fps, 4))(fps, &v) == 0 && v > 0) rate = v; }
+                if (CallGpu(services, 18, _gpu, &gpu) != 0 || gpu == 0) return (rate, null, null, null);
+                double? usage = Number(gpu, 4), temp = Number(gpu, 7) ?? Number(gpu, 8), watts = Number(gpu, 9) ?? Number(gpu, 10);
+                return (rate, usage is { } u ? (int)Math.Round(u) : null, temp is { } t ? (int)Math.Round(t) : null, watts);
+            }
+            catch { return default; }
+            finally { Release(gpu); Release(fps); Release(services); }
+        }
+    }
+
+    private static double? Number(IntPtr obj, int slot) { double d = 0; return ((delegate* unmanaged[Stdcall]<IntPtr, double*, int>)Slot(obj, slot))(obj, &d) == 0 && d > 0 ? d : null; }
+
     /// <summary>Runs <paramref name="use"/> with one of the 3D settings, released afterwards.</summary>
     private T With3D<T>(Func<IntPtr, IntPtr> get, Func<IntPtr, T> use, T fallback)
     {

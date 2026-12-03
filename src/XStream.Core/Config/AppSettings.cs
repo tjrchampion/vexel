@@ -145,6 +145,15 @@ public sealed record AppSettings
     public bool UiSounds { get; init; } = true;
     /// <summary>The launcher's text size: small, medium or large.</summary>
     public string UiSize { get; init; } = "medium";
+    /// <summary>Buying opens the store's own app where it's installed (off: always the browser).</summary>
+    public bool BuyInStoreApp { get; init; } = true;
+    /// <summary>Your folders of games for emulators, and whether EmuDeck's, RetroDECK's and RetroBat's are looked in too.</summary>
+    public List<string>? RomFolders { get; init; }
+    public bool FindEmulation { get; init; } = true;
+    /// <summary>Look up pictures online (by name, in Steam's public search) for installed games that have none.</summary>
+    public bool FindArtOnline { get; init; } = true;
+    /// <summary>How the Library is sorted: name, recent, played or new.</summary>
+    public string LibrarySort { get; init; } = "name";
     public double UiSoundVolume { get; init; } = 50;
     /// <summary>
     /// A handheld's own buttons (ROG Ally: Armoury Crate, Command Center) open Vexel's quick menu, and the maker's app
@@ -211,8 +220,10 @@ public sealed record AppSettings
     /// games and apps that support them, instead of being turned into a controller.
     /// </summary>
     public bool KeyboardMouseNative { get; init; }
-    /// <summary>Controller button for the mic ("" = none): toggles mute, or is held to talk. Paddle1-4 suit it best (they aren't sent to the game).</summary>
+    /// <summary>The mic button ("" = none; see <see cref="Input.MicTrigger"/>): buttons held together or a key. Toggles mute, or is held to talk.</summary>
     public string MicButton { get; init; } = "";
+    /// <summary>ROG Ally: M1 and M2 are set to keys Vexel can see (instead of what Armoury Crate gives them).</summary>
+    public bool AllyBackButtons { get; init; }
     /// <summary>Microphone to use (its name as the system lists it); "" = the system default.</summary>
     public string MicDevice { get; init; } = "";
     /// <summary>Show "Playing … via Vexel" on Discord while streaming.</summary>
@@ -428,7 +439,8 @@ public sealed record AppSettings
     };
 
     /// <summary>Whether any setup (default or a game's) needs gyro or paddles, which only the SDL2 controller backend reads.</summary>
-    public bool NeedsControllerExtras => new[] { DefaultController }.Concat(GameProfiles ?? []).Any(p => p.NeedsExtras);
+    public bool NeedsControllerExtras => new[] { DefaultController }.Concat(GameProfiles ?? []).Any(p => p.NeedsExtras)
+        || (MicButton.Contains("Paddle", StringComparison.OrdinalIgnoreCase) && (!OperatingSystem.IsWindows() || Handheld.HandheldDevice.Current is null));
 
     private static readonly JsonSerializerOptions Json = new()
     {

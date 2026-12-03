@@ -1378,6 +1378,7 @@ tests.Add(("Opus: libopus and the managed fallback decode the same audio", () =>
 tests.AddRange(SrtpTests.All);
 tests.AddRange(StunTests.All);
 tests.AddRange(FeatureTests.All);
+tests.AddRange(ShelfTests.All);
 tests.AddRange(KeyboardMouseTests.All);
 tests.AddRange(SocialTests.All);
 tests.AddRange(CloudPreviewTests.All);

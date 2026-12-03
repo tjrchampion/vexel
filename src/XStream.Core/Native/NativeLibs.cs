@@ -51,6 +51,7 @@ public static class NativeLibs
             "SDL2" => Sdl2(asm, path),
             "avcodec" or "avutil" => FFmpeg(name),
             "opus" => Opus(),
+            "vexel-sqlite" => Local.Sqlite.Resolve(name),
             _ => IntPtr.Zero,
         };
     }

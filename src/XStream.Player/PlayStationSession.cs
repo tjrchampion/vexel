@@ -208,6 +208,7 @@ public sealed class PlayStationSession
                 {
                     MicButtonChanged = MicPress,
                     MuteButtonChanged = MicPress,
+                    BackPaddles = BackPaddles.Read,
                 };
                 Log?.Invoke($"Controller: {backend.Name}, {ctl.Summary}");
             }

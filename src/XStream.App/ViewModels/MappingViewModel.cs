@@ -151,12 +151,17 @@ public sealed partial class MappingViewModel : ObservableObject
     public string Scope => Selected switch
     {
         null or { IsDefault: true } => "Your layout for every game that doesn't have its own.",
+        { Key: var k } g when k.StartsWith("local:", StringComparison.Ordinal) => XStream.Core.Input.LocalRemap.Unavailable(_store.Current.GameProfile(k)) is { } why ? why
+            : g.HasLayout ? $"Used whenever {g.Name} is played on this computer." : $"{g.Name} on this computer uses the plain controller. Change anything below to give it a layout.",
         { HasLayout: true } g => $"Used whenever {g.Name} is running. Vexel switches to it by itself, even mid-stream.",
         var g => $"{g.Name} uses your default layout. Change anything below to give it its own.",
     };
 
     /// <summary>Set by the shell: recent cloud games (key cloud:ID, name, art path or null).</summary>
     public Func<IEnumerable<(string Key, string Name, Func<Task<string?>> Art)>>? CloudGames { get; set; }
+
+    /// <summary>Set by the shell: games on this computer (key local:ID, name, art path or null).</summary>
+    public Func<IEnumerable<(string Key, string Name, string? Art)>>? LocalGames { get; set; }
 
     /// <summary>Refill the tiles: All games, what's playing now, recent console games, games with layouts, cloud games.</summary>
     public void RefreshGames()
@@ -173,6 +178,7 @@ public sealed partial class MappingViewModel : ObservableObject
         }
         if (_art.Current is { } playing) Add(playing.TitleId, playing.Name, playing.Art?.Path);
         foreach (var a in _art.Items) Add(a.TitleId, a.Name, a.Path);
+        foreach (var (key, name, art) in LocalGames?.Invoke() ?? []) Add(key, name, art);
         foreach (var p in s.GameProfiles ?? []) if (!p.GameKey.StartsWith("cloud:")) Add(p.GameKey, p.GameName, null);
         foreach (var (key, name, art) in CloudGames?.Invoke() ?? [])
         {

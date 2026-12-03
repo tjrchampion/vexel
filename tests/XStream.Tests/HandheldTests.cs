@@ -187,6 +187,45 @@ static class HandheldTests
             Eq(ButtonPress.Short, t.Feed(0xA6, 9000));
             Eq(ButtonPress.Long, PressTiming.Stronger(ButtonPress.Short, ButtonPress.Long));
         }),
+        ("Microphone button: buttons, combos, triggers, paddles and keys; kept as text; Vexel's own buttons refused", () =>
+        {
+            foreach (var t in new[] { "Paddle1", "LeftShoulder+DPadDown", "LT+RT", "Key:F13", "Paddle2+LT", "LeftThumb" })
+                Eq(XStream.Core.Input.MicTrigger.Parse(t), XStream.Core.Input.MicTrigger.Parse(XStream.Core.Input.MicTrigger.Parse(t).ToText()));
+            var combo = XStream.Core.Input.MicTrigger.Parse("LB+LT+Paddle2");
+            var s = new XStream.Core.Xbox.GamepadState(0, XStream.Core.Xbox.GamepadButtons.LeftShoulder, 0, 0, 0, 0, 1, 0);
+            True(combo.Held(s, 2) && !combo.Held(s, 1) && !combo.IsSingle, "combo");
+            True(XStream.Core.Input.MicTrigger.Parse("nonsense").IsEmpty, "nonsense");
+            True(XStream.Core.Input.MicTrigger.Parse("Nexus").Refused() is not null && XStream.Core.Input.MicTrigger.Parse("View+Menu").Refused() is not null && XStream.Core.Input.MicTrigger.Parse("Key:A").Refused() is not null, "refused");
+            True(XStream.Core.Input.MicTrigger.Parse("Key:F13").Refused() is null && XStream.Core.Input.MicTrigger.Parse("Paddle1").Refused() is null, "allowed");
+            Eq(0x7C, XStream.Core.Input.GlobalKeys.Vk(104)); Eq(0x81, XStream.Core.Input.GlobalKeys.Vk(109));
+            var c = new XStream.Core.Input.MicCapture();
+            var a = s with { Buttons = XStream.Core.Xbox.GamepadButtons.A, LeftTrigger = 0 };
+            XStream.Core.Xbox.GamepadState none = default;
+            True(c.Sample(a, 0) is null && c.Sample(none, 0) is null, "the press that started it doesn't count");
+            True(c.Sample(s, 0) is null && c.Sample(s, 2) is null && c.Sample(none, 2) is null, "until it's all let go");
+            Eq(combo, c.Sample(none, 0)!.Value);
+        }),
+        ("Back buttons: the Steam Deck's and Legion Go's reports, and the ROG Ally's setting", () =>
+        {
+            var deck = new byte[64]; deck[0] = 1; deck[2] = 9;
+            Eq((byte)0, BackButtons.Deck(deck)!.Value);
+            deck[13] = 0x06; deck[10] = 0x01; deck[9] = 0x80; // R4 and L4, R5, L5
+            Eq((byte)15, BackButtons.Deck(deck)!.Value);
+            deck[2] = 4; True(BackButtons.Deck(deck) is null, "another report");
+            var lego = new byte[64]; lego[0] = 4; lego[1] = 0x3C; lego[2] = 0x74; lego[18] = 0x80; lego[20] = 0xA0;
+            Eq((true, false, (byte)3), LegionReports.Go(lego)!.Value); // Legion L; Y1 and Y3
+            lego[18] = 0x40; lego[20] = 0x44;
+            Eq((false, true, (byte)12), LegionReports.Go(lego)!.Value); // Legion R; M3 and Y2
+            lego[2] = 1; True(LegionReports.Go(lego) is null, "another report");
+            var slim = new byte[32]; slim[0] = 1; slim[2] = 2;
+            Eq((true, false, (byte)1), LegionReports.GoS(slim)!.Value);
+            var tap = new TapTiming();
+            Eq(ButtonPress.None, tap.Feed(0, true, 0)); Eq(ButtonPress.Short, tap.Feed(0, false, 200)); Eq(ButtonPress.None, tap.Feed(0, false, 210));
+            tap.Feed(1, true, 1000); Eq(ButtonPress.None, tap.Feed(1, true, 1400)); Eq(ButtonPress.Long, tap.Feed(1, true, 1500)); Eq(ButtonPress.None, tap.Feed(1, true, 1700)); Eq(ButtonPress.None, tap.Feed(1, false, 1800));
+            Eq("0F00003C2101024A200001090364010203", Convert.ToHexString(Lighting.ClawPacket("#010203", 0x0166).AsSpan(0, 17)));
+            Eq((byte)0x28, BackButtons.AllyPackets(true)[0][7]); Eq((byte)0x30, BackButtons.AllyPackets(true)[0][29]);
+            Eq((byte)0x8E, BackButtons.AllyPackets(false)[0][7]); Eq((byte)0x8F, BackButtons.AllyPackets(false)[0][29]);
+        }),
         ("Quick settings battery: macOS's pmset output gives the charge and whether it's charging", () =>
         {
             Eq((87, false), SystemPower.ParsePmset("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1234)\t87%; discharging; 4:12 remaining present: true"));

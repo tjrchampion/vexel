@@ -133,6 +133,7 @@ public sealed partial class QuickMenuViewModel : ObservableObject
         if (p.FrameGeneration is { } fg) parts.Add(fg ? "Fluid Motion Frames on" : "Fluid Motion Frames off");
         if (p.SuperResolution is { } sr) parts.Add(sr ? "RSR on" : "RSR off");
         if (p.FrameLimit is { } fl) parts.Add(fl > 0 ? $"{fl} fps limit" : "no fps limit");
+        if (p.Stats is { } st && st != "off") parts.Add(st == "full" ? "full stats" : "small stats");
         if (p.Controller is { } ctl) parts.Add("controller " + ctl);
         if (p.Lights is { } l2) parts.Add(l2 == "off" ? "lights off" : $"lights {XStream.Core.Handheld.Lighting.Swatches.FirstOrDefault(x => x.Color == l2).Name?.ToLowerInvariant() ?? l2}");
         var text = string.Join(" · ", parts);
@@ -159,7 +160,7 @@ public sealed partial class QuickMenuViewModel : ObservableObject
                                   nameof(VolumeCustom), nameof(ResolutionCustom), nameof(RateCustom), nameof(CpuBoostCustom), nameof(LightsCustom),
                                   nameof(ControllerCustom), nameof(ControllerText), nameof(AfmfCustom), nameof(RsrCustom),
                                   nameof(FrameLimitCustom), nameof(FrameLimitText), nameof(ControllerShort), nameof(ControllerIsDesktop),
-                                  nameof(HasDeviceTab) })
+                                  nameof(HasDeviceTab), nameof(StatsText) })
             OnPropertyChanged(n);
     }
     public bool CanBackToGame => _power.Active?.Local is not null;
@@ -231,6 +232,23 @@ public sealed partial class QuickMenuViewModel : ObservableObject
             ProfileChanged();
         });
         _powerDebounce.Start();
+    }
+
+    // ---- The performance display over games ----
+
+    public bool HasStats => Views.OverlayWindow.Supported && PerfStats.Supported;
+    public bool StatsOn => _power.Stats != "off";
+    public string StatsText => _power.Stats switch { "small" => "Small", "full" => "Full", _ => "Off" };
+    [RelayCommand]
+    private async Task NextStats()
+    {
+        // Not AMD, on Windows: the frame rate needs Vexel's helper, so Windows asks (once a run, when you choose Full).
+        if (_power.Stats == "small" && OperatingSystem.IsWindows() && _power.Amd is null && !ElevatedHelper.Running && await ElevatedHelper.StartAsync() is not null)
+            Message = "Without permission, the frame rate isn't shown. The rest is.";
+        _power.SetStats(_power.Stats switch { "off" => "small", "small" => "full", _ => "off" });
+        OnPropertyChanged(nameof(StatsText));
+        OnPropertyChanged(nameof(StatsOn));
+        ProfileChanged();
     }
 
     // ---- Performance mode and fan ----
@@ -598,7 +616,7 @@ public sealed partial class QuickMenuViewModel : ObservableObject
 
     /// <summary>Does this handheld have its own button Vexel can answer (ROG Ally)?</summary>
     public bool HasOemButton => HandheldButtons.Supported(_power.Device);
-    public string OemButtonName => _power.Device?.Maker == HandheldMaker.Asus ? "Armoury Crate button" : "handheld's own button";
+    public string OemButtonName => _power.Device?.Maker switch { HandheldMaker.Asus => "Armoury Crate button", HandheldMaker.Lenovo => "Legion buttons", HandheldMaker.Msi => "Claw buttons", _ => "handheld's own button" };
 
     /// <summary>The handheld's own buttons open this menu instead of the maker's app (a choice; off by default).</summary>
     [ObservableProperty] public partial bool OemButton { get; set; }
@@ -606,6 +624,8 @@ public sealed partial class QuickMenuViewModel : ObservableObject
     {
         if (_syncing) return;
         _settings?.Update(s => s with { HandheldButtonMenu = value });
+        if (value && HandheldButtons.NeedsHelper) _ = AskHelper();
+        async Task AskHelper() { if (!ElevatedHelper.Running && await ElevatedHelper.StartAsync() is { } no) Message = no; }
         OnPropertyChanged(nameof(ButtonHint));
     }
 

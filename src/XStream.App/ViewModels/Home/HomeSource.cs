@@ -1,7 +1,8 @@
 namespace XStream.App.ViewModels.Home;
 
 /// <summary>Where a game on the Home page plays from: installed on this computer, or streamed from a device or the cloud.</summary>
-public enum GameSourceKind { Local, Xbox, XboxCloud, Pc, PlayStation }
+/// <remarks>Owned: yours in a store on this computer, but not installed (the Library and search only).</remarks>
+public enum GameSourceKind { Local, Xbox, XboxCloud, Pc, PlayStation, Owned }
 
 /// <summary>
 /// One game on the Home page, whichever device it comes from. Home shows every source's games together,

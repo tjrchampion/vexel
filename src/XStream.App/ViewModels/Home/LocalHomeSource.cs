@@ -23,8 +23,29 @@ public sealed class LocalHomeSource : IRemovableHomeSource
     private string _signature = "";
     private int _scanning;
 
+    /// <summary>Pictures from the web, for games whose store keeps none here (null: off, in Settings).</summary>
+    public RemoteArt Art { get; }
+    public Func<bool>? ArtOnline { get; set; }
+    private IReadOnlyList<RomGame> _roms = [];
+    private Dictionary<string, InstalledGame> _romGames = [];
+    private InstalledGame? _romPlaying;
+    private DateTime _romsAt;
+    private string _romsSeen = "";
+    /// <summary>The folders of emulated games you've added, and whether to look in the usual ones (set by the shell).</summary>
+    public Func<(IReadOnlyList<string> Folders, bool Known)>? RomFolders { get; set; }
+    /// <summary>Emulated games, as installed ones (for their play time and achievements).</summary>
+    public IReadOnlyCollection<InstalledGame> Roms => _romGames.Values;
+    /// <summary>The one started last, with its emulator's folder, so it can be seen running.</summary>
+    public InstalledGame? RomPlaying => _romPlaying;
+    public Emulators? Emulators { get; private set; }
+    private IReadOnlyList<HomeGame> _owned = [];
+    private DateTime _ownedAt;
+    /// <summary>Owned but perhaps not installed, from the stores' own lists (see <see cref="OwnedGames"/>).</summary>
+    public IReadOnlyList<HomeGame> Owned => _owned;
+
     public LocalHomeSource(Action<string> say, HomeApps? apps = null)
     {
+        Art = new RemoteArt(Path.Combine(XStream.Core.Config.AppPaths.Root, "local-art"), steamGridDbKey: () => ServiceKeys.Get(ServiceKeys.SteamGridDb));
         _say = say;
         _apps = apps ?? new HomeApps();
         if (InDemo) return;
@@ -62,6 +83,20 @@ public sealed class LocalHomeSource : IRemovableHomeSource
                 int added = fresh.Count;
                 if (_signature.Length > 0 && added > 0) StreamLauncher.Trace($"Local games: {added} newly installed");
                 var sig = string.Join('\n', found.Select(g => $"{g.Id}|{g.Title}|{g.ArtPath}|{g.HeroPath}|{g.LastPlayed?.ToUnixTimeSeconds()}|{g.Playtime?.TotalMinutes}"));
+                // The owned lists change rarely: every half hour, or when something's been installed or taken off.
+                if (sig != _signature || DateTime.UtcNow - _ownedAt > TimeSpan.FromMinutes(30))
+                {
+                    _ownedAt = DateTime.UtcNow;
+                    var owned = OwnedGames.Scan(log: StreamLauncher.Trace).Where(o => found.All(f => f.Id != o.Id)).Select(ToHome).ToList();
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        bool same = owned.Count == _owned.Count && owned.Zip(_owned).All(p => p.First.Key == p.Second.Key);
+                        if (same) return;
+                        _owned = owned;
+                        Changed?.Invoke();
+                    });
+                }
+                ScanRoms();
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (sig == _signature) return;
@@ -81,6 +116,7 @@ public sealed class LocalHomeSource : IRemovableHomeSource
     {
         var hidden = _apps.Hidden;
         Games = _found.Where(g => !hidden.Contains(g.Id)).Select(g => ToHome(g, null))
+            .Concat(_roms.Select(r => (Rom: r, Game: _romGames[RomId(r)])).Where(r => !hidden.Contains(r.Game.Id)).Select(r => ToHome(r.Rom, r.Game)))
             .Concat(_apps.Added.Select(a => ToHome(a, "Apps"))).ToList();
         Changed?.Invoke();
     }
@@ -122,7 +158,71 @@ public sealed class LocalHomeSource : IRemovableHomeSource
         string device = DeviceName;
         return new HomeGame("local:" + g.Id, g.Title, GameSourceKind.Local, device, g.LastPlayed, g.ArtPath, g.HeroPath,
             Ready: true, Status: null, Play: () => Play(g), Row: row ?? "Installed on " + device[0].ToString().ToLowerInvariant() + device[1..],
-            Detail: row is null ? Detail(g) : "App", App: row is not null);
+            Detail: row is null ? Detail(g) : "App", App: row is not null,
+            FindArt: row is null && g.ArtPath is null && g.HeroPath is null ? () => FindArt(g.Title, null) : null);
+    }
+
+    // ---- Emulated games ----
+
+    private static string RomId(RomGame r) => "rom:" + r.Path;
+
+    /// <summary>Looks for emulated games now (a folder was added or taken off).</summary>
+    public void RescanRoms() { _romsAt = default; Refresh(); }
+
+    /// <summary>Every fifteen minutes (a folder of thousands takes a moment), in the background.</summary>
+    private void ScanRoms()
+    {
+        if (RomFolders?.Invoke() is not { } want || DateTime.UtcNow - _romsAt < TimeSpan.FromMinutes(15)) return;
+        _romsAt = DateTime.UtcNow;
+        var roots = want.Folders.Concat(want.Known ? Emulation.KnownRoots() : []).ToList();
+        var emulators = new Emulators();
+        var roms = roots.Count == 0 ? [] : Emulation.Scan(roots, emulators);
+        string seen = string.Join('\n', roms.Select(r => r.Path + "|" + r.Program)) + string.Join(',', emulators.Names);
+        if (seen == _romsSeen) return;
+        _romsSeen = seen;
+        StreamLauncher.Trace($"Emulated games: {roms.Count}; emulators: {string.Join(", ", emulators.Names)}");
+        var games = roms.ToDictionary(RomId, r => new InstalledGame(RomId(r), r.Title, LocalStore.Emulator, r.Launch ?? new LocalLaunch(), System: r.System.Name));
+        Dispatcher.UIThread.Post(() =>
+        {
+            Emulators = emulators;
+            (_roms, _romGames) = (roms, games);
+            Publish();
+        });
+    }
+
+    private HomeGame ToHome(RomGame r, InstalledGame g) => new("local:" + g.Id, g.Title, GameSourceKind.Local, r.System.Name, null, null, null,
+        Ready: r.Launch is not null, Status: r.Launch is null ? "Needs " + Emulators.Suggest(r.System) : null,
+        Play: async () =>
+        {
+            if (BeforePlay is { } b) await b(g.Id);
+            StreamLauncher.Trace($"App: starting an emulated game with {r.Program}");
+            string? dir = r.Launch!.File is { } f && Path.IsPathFullyQualified(f) && Path.GetDirectoryName(f) is { Length: > 8 } d ? d : null;
+            _romPlaying = g with { InstallDir = dir };
+            InstalledGames.Start(r.Launch);
+            _say($"Starting {g.Title} with {r.Program}…");
+        },
+        Row: r.System.Name, Detail: r.Program is null ? r.System.Name : $"{r.System.Name} · {r.Program}",
+        FindArt: async () => ArtOnline?.Invoke() == false ? default : (await Art.FetchAsync(Emulation.ArtUrls(r)), null));
+
+    private HomeGame ToHome(OwnedGame g)
+    {
+        string store = InstalledGames.StoreName(g.Store);
+        return new HomeGame("owned:" + g.Id, g.Title, GameSourceKind.Owned, store, g.LastPlayed, g.ArtPath, g.HeroPath, Ready: true, Status: null,
+            Play: () =>
+            {
+                StreamLauncher.Trace($"App: installing {g.Id}");
+                InstalledGames.Start(g.Install);
+                _say($"Opening {store} to install {g.Title}…");
+                return Task.CompletedTask;
+            },
+            Detail: store, FindArt: g.ArtPath is null && g.HeroPath is null ? () => FindArt(g.Title, g.ArtUrls) : null);
+    }
+
+    private async Task<(string? Art, string? Hero)> FindArt(string title, IReadOnlyList<string>? urls)
+    {
+        if (ArtOnline?.Invoke() == false) return default;
+        string? p = urls is { Count: > 0 } ? await Art.FetchAsync(urls) : null;
+        return (null, p ?? await Art.ByNameAsync(title));
     }
 
     /// <summary>"Steam · 12 h played", "Epic Games", "App".</summary>
@@ -134,11 +234,14 @@ public sealed class LocalHomeSource : IRemovableHomeSource
         return $"{store} · {played}";
     }
 
-    private Task Play(InstalledGame g)
+    /// <summary>Set by the shell: a game is about to start (its controller layout goes on first).</summary>
+    public Func<string, Task>? BeforePlay { get; set; }
+
+    private async Task Play(InstalledGame g)
     {
+        if (BeforePlay is { } b) await b(g.Id);
         StreamLauncher.Trace($"App: starting installed game {g.Id}");
         InstalledGames.Start(g.Launch);
         _say(g.Store is LocalStore.App or LocalStore.Gog ? $"Starting {g.Title}…" : $"Starting {g.Title} with {InstalledGames.StoreName(g.Store)}…");
-        return Task.CompletedTask;
     }
 }

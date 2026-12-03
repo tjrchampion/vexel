@@ -24,12 +24,15 @@ public static class StoreCatalog
 {
     /// <summary>Featured: a row of each featured category, not a list of its own.</summary>
     public const string FeaturedKey = "featured";
+    /// <summary>The games you're waiting for: not a list of IsThereAnyDeal's.</summary>
+    public const string WishlistKey = "wishlist";
 
     private static readonly DealsFilter Liked = new(SteamPercMin: 70, SteamCountMin: 500);
 
     public static readonly IReadOnlyList<StoreCategory> Categories =
     [
         new(FeaturedKey, "Featured", new DealsFilter(), Icon: "Icon.Sparkle"),
+        new(WishlistKey, "Wishlist", new DealsFilter(), Icon: "Icon.Heart"),
         new("deals", "Best deals", Liked with { CutMin = 20 }, Featured: true, Icon: "Icon.Fire"),
         new("lows", "Lowest price ever", new DealsFilter(HistoricalLow: true, SteamCountMin: 200), Featured: true, Icon: "Icon.TrendDown"),
         new("new", "New releases", new DealsFilter(ReleaseDays: 120, CutMin: 10, SteamCountMin: 50), Featured: true, Icon: "Icon.Rocket"),

@@ -49,6 +49,7 @@ public static class KeyNames
         K("Semicolon", 51, ";"); K("Quote", 52, "'"); K("Backquote", 53, "`"); K("Comma", 54, ","); K("Period", 55, "."); K("Slash", 56, "/");
         K("CapsLock", 57, "Caps Lock", "Caps");
         for (int i = 1; i <= 12; i++) K("F" + i, 57 + i);
+        for (int i = 13; i <= 24; i++) K("F" + i, 91 + i);
         K("Insert", 73, "Insert", "Ins"); K("Home", 74); K("PageUp", 75, "Page Up", "PgUp"); K("Delete", 76, "Delete", "Del");
         K("End", 77); K("PageDown", 78, "Page Down", "PgDn");
         K("Right", 79, "Right arrow", "→"); K("Left", 80, "Left arrow", "←"); K("Down", 81, "Down arrow", "↓"); K("Up", 82, "Up arrow", "↑");

@@ -355,7 +355,10 @@ public static class LinuxPowerSetup
             [Install]
             WantedBy=multi-user.target
             """;
-        string udev = "SUBSYSTEM==\"hidraw\", ATTRS{idVendor}==\"0b05\", ATTRS{idProduct}==\"1abe|1b4c\", TAG+=\"uaccess\"\n";
+        string udev = "SUBSYSTEM==\"hidraw\", ATTRS{idVendor}==\"0b05\", ATTRS{idProduct}==\"1abe|1b4c\", TAG+=\"uaccess\"\n"
+            + "SUBSYSTEM==\"hidraw\", ATTRS{idVendor}==\"17ef\", ATTRS{idProduct}==\"6182|6183|6184|6185|61eb|61ec|61ed|61ee\", TAG+=\"uaccess\"\n"
+            + "SUBSYSTEM==\"hidraw\", ATTRS{idVendor}==\"1a86\", ATTRS{idProduct}==\"e310|e311\", TAG+=\"uaccess\"\n"
+            + "SUBSYSTEM==\"hidraw\", ATTRS{idVendor}==\"0db0\", ATTRS{idProduct}==\"1901|1902|1903\", TAG+=\"uaccess\"\n";
         var sh = new System.Text.StringBuilder();
         sh.AppendLine("set -e; mkdir -p /etc/vexel");
         sh.AppendLine($"cat > {Script} <<'VEXEL_EOF'\n{ScriptText(g)}\nVEXEL_EOF");

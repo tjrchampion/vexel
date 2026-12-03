@@ -58,7 +58,7 @@ public sealed partial class MainViewModel : ObservableObject
         Party = new PartyViewModel(settings, Stream, Consoles.Say);
         Friends.Party = Party;
         Sessions = new SessionsViewModel { Check = Consoles.Check, RunTest = Consoles.TestLastAsync };
-        SettingsPage = new SettingsViewModel(settings) { Stream = Stream };
+        SettingsPage = new SettingsViewModel(settings) { Stream = Stream, MicButton = Party.MicButton };
         SettingsPage.Updates = Updates;
         SettingsPage.InstallUpdateRequested += RestartToUpdate;
         SettingsPage.OpenMappingRequested += () => SelectedNav = Nav.First(n => n.Page == Mapping);
@@ -86,8 +86,12 @@ public sealed partial class MainViewModel : ObservableObject
         Home.AddAppRequested += AddApp.Open;
         AddApp.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AddAppViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
         // Quick settings (brightness, power limit, per-game profiles): watches the installed games Home found.
-        Power = new Services.PowerService(() => localHome.Found, () => localHome.AddedApps);
+        Power = new Services.PowerService(() => localHome.RomPlaying is { InstallDir: not null } rom ? [.. localHome.Found, rom] : localHome.Found, () => localHome.AddedApps);
+        Remap = new Services.RemapService(settings, Power, Consoles.Say);
+        localHome.BeforePlay = Remap.BeforePlayAsync;
+        Mapping.LocalGames = () => localHome.Found.Select(g => (Services.RemapService.Key(g.Id), g.Title, g.ArtPath ?? g.HeroPath));
         QuickMenu = new QuickMenuViewModel(Power, settings);
+        QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuickMenuViewModel.IsOpen)) Remap.Paused = QuickMenu.IsOpen; };
         QuickMenu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuickMenuViewModel.IsOpen)) OnPropertyChanged(nameof(ShellEnabled)); };
         Home.AddSource(xboxHome);
         Home.AddSource(cloudHome);
@@ -102,14 +106,22 @@ public sealed partial class MainViewModel : ObservableObject
         xboxHome.Changed += _preview.Update;
         cloudHome.Changed += _preview.Update;
         Home.Catalogue = cloudHome.All;
-        Home.Installed = () => localHome.Found;
+        Home.Installed = () => [.. localHome.Found, .. localHome.Roms];
+        localHome.RomFolders = () => (settings.Current.RomFolders ?? [], settings.Current.FindEmulation);
+        SettingsPage.Local = localHome;
+        Home.Owned = () => localHome.Owned;
+        localHome.ArtOnline = () => settings.Current.FindArtOnline;
+        ArtPicker = new ArtPickerViewModel(Home.Shelf, localHome.Art) { Storage = () => Services.Platform.MainWindow?.StorageProvider };
         Cloud.LibraryChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(Home.Refresh);
-        Library = new LibraryViewModel(Home);
         PlayTimes = new XStream.Core.Local.PlayTimes(Path.Combine(XStream.Core.Config.AppPaths.Root, "play-times.json"));
+        Library = new LibraryViewModel(Home, settings, title => (Home.InstalledFor(title)?.Playtime ?? TimeSpan.Zero) + PlayTimes.For(title));
+        Igdb = new XStream.Core.Local.Igdb(() => (Services.ServiceKeys.Get(Services.ServiceKeys.IgdbId), Services.ServiceKeys.Get(Services.ServiceKeys.IgdbSecret)), Path.Combine(XStream.Core.Config.AppPaths.Root, "time-to-beat.json"));
+        Pick = new PickViewModel(Home, title => (Home.InstalledFor(title)?.Playtime ?? TimeSpan.Zero) + PlayTimes.For(title), Igdb);
         Game = new GameDetailViewModel(Home, PlayTimes, () => IsSignedIn && !_demoSignedIn, xbox, settings);
         _playClock = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(30), Avalonia.Threading.DispatcherPriority.Background,
             (_, _) => PlayTimes.Tick(Power.Active is { } a && a.Local?.Game.Id.StartsWith("steam:", StringComparison.Ordinal) != true ? a.Title : null, DateTimeOffset.UtcNow));
         _playClock.Start();
+        Game.Igdb = Igdb;
         Home.NeedsSignIn = t => (t.IsXbox || t.IsCloud) && !IsSignedIn;
         Home.ConfirmSwitch = next => SwitchPrompt.AskAsync(next, Stream.ConsoleName);
         Home.SignInRequested += () => { if (Accounts.Xbox.ConnectCommand.CanExecute(null)) Accounts.Xbox.ConnectCommand.Execute(null); };
@@ -117,6 +129,7 @@ public sealed partial class MainViewModel : ObservableObject
         Home.DevicesRequested += () => SelectedNav = Nav.First(n => n.Page == Consoles);
         Home.CloudRequested += () => Go("Library");
         Store = new StoreViewModel(settings, () => LocalHome.Found);
+        Store.WatchPrices();
         SettingsPage.StoreKeyChanged += () => Store.KeyChanged();
         Nav =
         [
@@ -229,6 +242,9 @@ public sealed partial class MainViewModel : ObservableObject
     public LibraryViewModel Library { get; }
     /// <summary>A game's page, over the shell.</summary>
     public GameDetailViewModel Game { get; }
+    public XStream.Core.Local.Igdb Igdb { get; }
+    /// <summary>"What should I play?".</summary>
+    public PickViewModel Pick { get; }
     public XStream.Core.Local.PlayTimes PlayTimes { get; }
     private readonly Avalonia.Threading.DispatcherTimer _playClock;
     public FriendsViewModel Friends { get; }
@@ -262,8 +278,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>"End this stream and play …?": Play on another game while a stream is running (browsing).</summary>
     public SwitchPromptViewModel SwitchPrompt { get; } = new();
     public AddAppViewModel AddApp { get; }
+    public ArtPickerViewModel ArtPicker { get; }
     public Services.PowerService Power { get; }
     public Home.LocalHomeSource LocalHome { get; }
+    public Services.RemapService Remap { get; }
     [CommunityToolkit.Mvvm.Input.RelayCommand] private void OpenQuickMenu() => QuickMenu.Open();
 
     /// <summary>First run on a handheld: "Start Vexel with this handheld?" (asked once).</summary>

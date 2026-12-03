@@ -40,6 +40,8 @@ public sealed record PartyInvite(string From, string Title, string Detail, strin
 public sealed partial class PartyViewModel : ObservableObject
 {
     private readonly SettingsStore _settings;
+    /// <summary>The button that mutes or talks (also in Settings).</summary>
+    public MicButtonViewModel MicButton { get; }
     private readonly StreamViewModel _stream;
     private readonly Action<string> _say;
     private readonly ISecretStore _secrets = SecretStore.Default;
@@ -54,6 +56,7 @@ public sealed partial class PartyViewModel : ObservableObject
     public PartyViewModel(SettingsStore settings, StreamViewModel stream, Action<string> say)
     {
         _settings = settings;
+        MicButton = new MicButtonViewModel(settings);
         _stream = stream;
         _say = say;
         _friends = new PartyFriends(Path.Combine(XStream.Core.Config.AppPaths.Root, "party-friends.bin"), _secrets);

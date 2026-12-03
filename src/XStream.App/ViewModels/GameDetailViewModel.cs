@@ -20,16 +20,20 @@ public sealed class PlayOptionViewModel(HomeTileViewModel tile, bool first)
     public string Icon => Tile.SourceIcon;
     public string Title => Game.Source switch
     {
+        GameSourceKind.Local when Tile.IsRom => $"Play the {Game.DeviceName} game",
         GameSourceKind.Local => "Play on " + LocalHomeSource.DeviceName.ToLowerInvariant().Replace("pc", "PC").Replace("mac", "Mac").Replace("deck", "Deck"),
         GameSourceKind.XboxCloud => "Play from the cloud",
+        GameSourceKind.Owned => (Game.DeviceName == "GOG" ? "Install from GOG Galaxy" : "Install from " + Game.DeviceName),
         _ => "Stream from " + Game.DeviceName,
     };
     public string Detail => !Game.Ready && Game.Status is { Length: > 0 } s ? s
         : Game.Source switch
         {
+            GameSourceKind.Local when Tile.IsRom => Game.Detail?.Split(" · ").Last() ?? "",
             GameSourceKind.Local => Game.Detail is { Length: > 0 } d ? d.Split(" · ")[0] : "Installed",
             GameSourceKind.XboxCloud => "Xbox Cloud Gaming",
             GameSourceKind.Xbox => "Xbox",
+            GameSourceKind.Owned => "Yours, not installed",
             GameSourceKind.Pc => "Over your network",
             _ => Game.Status is { Length: > 0 } st ? st : "PlayStation",
         };
@@ -45,6 +49,7 @@ public sealed partial class GameDetailViewModel(HomeViewModel home, PlayTimes ti
     private IReadOnlyList<GameProgress>? _xboxGames;
     private DateTime _xboxAt;
     private int _version;
+    private readonly RetroAchievements _retro = new();
 
     [ObservableProperty] public partial bool IsOpen { get; set; }
     [ObservableProperty] public partial string Title { get; set; } = "";
@@ -61,6 +66,14 @@ public sealed partial class GameDetailViewModel(HomeViewModel home, PlayTimes ti
     public string AchievementText => Achievements is { } a ? $"{a.Unlocked} of {a.Total}" : "";
     public double AchievementPercent => Achievements is { Total: > 0 } a ? 100.0 * a.Unlocked / a.Total : 0;
 
+    private HomeTileViewModel? _tile;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FavouriteText))] public partial bool IsFavourite { get; set; }
+    public string FavouriteText => IsFavourite ? "Favourite" : "Add to favourites";
+    [RelayCommand] private void ToggleFavourite() { if (_tile is { } t) IsFavourite = home.Shelf.ToggleFavourite(HomeViewModel.ShelfKey(t.Game)); }
+    /// <summary>Set by the shell: collections, artwork, uninstalling.</summary>
+    public Action<HomeTileViewModel>? ShowMore { get; set; }
+    [RelayCommand] private void More() { if (_tile is { } t) ShowMore?.Invoke(t); }
+
     /// <summary>Set by the shell: close this page (its other panels close the same way).</summary>
     public Action? Close { get; set; }
 
@@ -68,6 +81,8 @@ public sealed partial class GameDetailViewModel(HomeViewModel home, PlayTimes ti
     {
         int v = ++_version;
         Title = tile.Title;
+        _tile = tile;
+        IsFavourite = home.Shelf.IsFavourite(HomeViewModel.ShelfKey(tile.Game));
         var options = home.OptionsFor(tile);
         var first = options.FirstOrDefault(o => o.Ready) ?? options[0];
         Options.Clear();
@@ -83,15 +98,26 @@ public sealed partial class GameDetailViewModel(HomeViewModel home, PlayTimes ti
         Art = null;
         IsOpen = true;
         _ = LoadArtAsync(v, options.Prepend(tile));
+        Takes = Demo ? "20 h" : "";
+        if (!Demo && Igdb is { On: true } igdb) _ = LoadTimeAsync(v, igdb, tile.Title);
         if (Demo) Achievements = new(27, 45, [new("First Light", "Reach the top of the old tower", DateTimeOffset.Now.AddDays(-1)), new("Night Owl", "Finish a race after midnight", DateTimeOffset.Now.AddDays(-3))]);
         else _ = LoadAchievementsAsync(v, tile.Title, local);
     }
 
     private static bool Demo => Environment.GetEnvironmentVariable("XSTREAM_DEMO_COUCH") is { Length: > 0 };
 
+    public Igdb? Igdb { get; set; }
+    /// <summary>How long it takes to finish ("20 h"), when IGDB says.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTakes))] public partial string Takes { get; set; } = "";
+    public bool HasTakes => Takes.Length > 0;
+    private async Task LoadTimeAsync(int v, Igdb igdb, string title)
+    {
+        if (await igdb.HoursAsync(title) is { } h && v == _version) Takes = Hours(TimeSpan.FromHours(h));
+    }
+
     private async Task LoadArtAsync(int v, IEnumerable<HomeTileViewModel> tiles)
     {
-        var path = tiles.Select(t => t.Game.HeroPath).Concat(tiles.Select(t => t.Game.ArtPath)).FirstOrDefault(p => p is not null && File.Exists(p));
+        var path = tiles.Select(t => t.ChosenArt).Concat(tiles.Select(t => t.Game.HeroPath)).Concat(tiles.Select(t => t.Game.ArtPath)).FirstOrDefault(p => p is not null && File.Exists(p));
         if (path is null) return;
         try
         {
@@ -109,7 +135,14 @@ public sealed partial class GameDetailViewModel(HomeViewModel home, PlayTimes ti
             AchievementSummary? found = null;
             if (local is not null && local.Id.StartsWith("steam:", StringComparison.Ordinal))
                 found = await Task.Run(() => SteamAchievements.Find(local.Id["steam:".Length..], XStream.Core.Steam.SteamShortcuts.SteamRoots()));
-            if ((found is null || found.Unlocked == 0) && xboxConnected())
+            // An emulated game: RetroAchievements, with your key.
+            if (local is { Store: LocalStore.Emulator })
+                found = await _retro.FindAsync(ServiceKeys.Get(ServiceKeys.RetroUser), ServiceKeys.Get(ServiceKeys.RetroKey), title, local.System);
+            // GOG Galaxy keeps counts for its own games and those of platforms connected to it.
+            else if ((found is null || found.Unlocked == 0) && GalaxyDb.Path is { } galaxy)
+                try { found = await Task.Run(() => GalaxyDb.Achievements(galaxy, title)) is { } g && g.Unlocked > (found?.Unlocked ?? -1) ? g : found; }
+                catch (Exception e) { StreamLauncher.Trace("Game page: GOG Galaxy: " + e.Message); }
+            if (local is not { Store: LocalStore.Emulator } && (found is null || found.Unlocked == 0) && xboxConnected())
             {
                 if (_xboxGames is null || DateTime.UtcNow - _xboxAt > TimeSpan.FromMinutes(10))
                 {
@@ -143,66 +176,4 @@ public sealed partial class GameDetailViewModel(HomeViewModel home, PlayTimes ti
     public static string Hours(TimeSpan t) => t.TotalMinutes < 1 ? "Not yet" : t.TotalHours < 1 ? $"{(int)t.TotalMinutes} min"
         : t.TotalHours < 10 ? $"{t.TotalHours.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} h" : $"{Math.Round(t.TotalHours)} h";
     private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
-}
-
-/// <summary>A filter across the top of the Library.</summary>
-public sealed partial class WayFilter(string title, string icon, GameSourceKind? kind) : ObservableObject
-{
-    public string Title { get; } = title;
-    public string Icon { get; } = icon;
-    public GameSourceKind? Kind { get; } = kind;
-    [ObservableProperty] public partial bool IsOn { get; set; }
-}
-
-/// <summary>Every game you can play, once each, A to Z; filtered by how you can play it. Replaces the Cloud page.</summary>
-public sealed partial class LibraryViewModel : ObservableObject
-{
-    private const int Page = 48;
-    private readonly HomeViewModel _home;
-    private int _shown = Page;
-    private bool _visible;
-
-    public LibraryViewModel(HomeViewModel home)
-    {
-        _home = home;
-        home.Rebuilt += () => { if (_visible) Fill(); };
-        Filters.Add(new WayFilter("All", "Icon.Grid", null) { IsOn = true });
-        foreach (var k in new[] { GameSourceKind.Local, GameSourceKind.Xbox, GameSourceKind.Pc, GameSourceKind.PlayStation, GameSourceKind.XboxCloud })
-            Filters.Add(new WayFilter(HomeViewModel.Label(k), HomeViewModel.Icon(k), k));
-    }
-
-    public ObservableCollection<WayFilter> Filters { get; } = [];
-    public ObservableCollection<HomeTileViewModel> Games { get; } = [];
-    [ObservableProperty] public partial string CountText { get; set; } = "";
-    [ObservableProperty] public partial bool HasMore { get; set; }
-    [ObservableProperty] public partial bool IsEmpty { get; set; }
-
-    public void Opened() { _visible = true; Fill(); }
-
-    [RelayCommand]
-    private void SetFilter(WayFilter? f)
-    {
-        if (f is null) return;
-        foreach (var x in Filters) x.IsOn = x == f;
-        _shown = Page;
-        Fill();
-    }
-
-    /// <summary>LT / RT: the filter before or after.</summary>
-    public void NextFilter(int delta)
-    {
-        int at = Filters.ToList().FindIndex(f => f.IsOn);
-        SetFilter(Filters[(at + delta + Filters.Count) % Filters.Count]);
-    }
-
-    [RelayCommand] private void More() { _shown += Page; Fill(); }
-
-    private void Fill()
-    {
-        var all = _home.Library(Filters.First(f => f.IsOn).Kind);
-        HomeViewModel.Sync(Games, all.Take(_shown).Select(_home.Tile).ToList());
-        HasMore = all.Count > _shown;
-        IsEmpty = all.Count == 0;
-        CountText = all.Count == 1 ? "1 game" : $"{all.Count} games";
-    }
 }

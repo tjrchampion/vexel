@@ -10,8 +10,8 @@ namespace XStream.Core.Handheld;
 /// (the Ally's firmware tells them apart itself: see <see cref="PressTiming"/>).
 /// Only when you turn it on (Settings, or the quick menu): then <see cref="SendMakerAppAway"/> keeps Armoury Crate from
 /// covering Vexel's menu after a short press.
-/// Other handhelds' buttons (Legion Go's Legion buttons, MSI Claw's) aren't read yet: the Xbox button or both sticks
-/// pressed in open Vexel's menu there.
+/// The Legion Go's two Legion buttons are read the same way; the MSI Claw's (Windows) through Vexel's helper. Elsewhere the
+/// Xbox button or both sticks pressed in open Vexel's menu.
 /// </summary>
 public sealed class HandheldButtons : IDisposable
 {
@@ -56,12 +56,14 @@ public sealed class HandheldButtons : IDisposable
     public HandheldButtons(Action<string>? log = null) => _log = log;
 
     /// <summary>Is this a handheld whose buttons Vexel reads?</summary>
-    public static bool Supported(HandheldDevice? d) => d?.Maker == HandheldMaker.Asus
+    public static bool Supported(HandheldDevice? d) => (d?.Maker is HandheldMaker.Asus or HandheldMaker.Lenovo || d?.Maker == HandheldMaker.Msi && !OperatingSystem.IsLinux())
         && (!OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("XSTREAM_HANDHELD") is { Length: > 0 }); // a Mac pretending, for previews
 
     /// <summary>What the buttons did since the last poll: nothing, a short press (Vexel's menu) or a long one (not ours).</summary>
     public ButtonPress Poll()
     {
+        if (HandheldDevice.Current is { Maker: HandheldMaker.Lenovo } legion) return PollLegion(legion.Name == "Legion Go S");
+        if (HandheldDevice.Current is { Maker: HandheldMaker.Msi }) return PollClaw();
         if (_broken) return ButtonPress.None;
         try
         {
@@ -95,6 +97,41 @@ public sealed class HandheldButtons : IDisposable
     /// <summary>One input report: the ROG Ally sends 0x5A then the key's code when one of its own buttons is pressed.</summary>
     public static bool IsMenuPress(ReadOnlySpan<byte> report) =>
         report.Length >= 2 && report[0] == 0x5A && report[1] is ArmouryCrate or CommandCenter;
+
+    private VendorReader? _legion;
+    private readonly TapTiming _taps = new();
+    private (bool L, bool R) _legionHeld;
+
+    /// <summary>Legion Go: the Legion L and R buttons (a tap; a hold is left alone).</summary>
+    private ButtonPress PollLegion(bool goS)
+    {
+        _legion ??= new VendorReader(goS ? VendorHid.LegionGoS : VendorHid.LegionGo);
+        if (!_legion.Poll((r, n) => { if ((goS ? LegionReports.GoS(r.AsSpan(0, n)) : LegionReports.Go(r.AsSpan(0, n))) is { } s) _legionHeld = (s.L, s.R); })) _legionHeld = default;
+        long now = Environment.TickCount64;
+        return PressTiming.Stronger(_taps.Feed(0, _legionHeld.L, now), _taps.Feed(1, _legionHeld.R, now));
+    }
+
+    private Task<int>? _claw;
+    private long _clawNext;
+
+    /// <summary>
+    /// MSI Claw (Windows): the Claw and quick settings buttons come as Windows Management events that only an administrator
+    /// may listen to, so Vexel's helper does. Asked about eight times a second.
+    /// </summary>
+    private ButtonPress PollClaw()
+    {
+        if (_claw is { IsCompleted: true } done)
+        {
+            _claw = null;
+            _clawNext = Environment.TickCount64 + 120;
+            if (done.IsCompletedSuccessfully && done.Result is 41 or 88) return ButtonPress.Short;
+        }
+        if (_claw is null && Environment.TickCount64 >= _clawNext && ElevatedHelper.Running) _claw = ElevatedHelper.ClawButtonAsync();
+        return ButtonPress.None;
+    }
+
+    /// <summary>Answering this handheld's buttons needs Vexel's helper (and so permission).</summary>
+    public static bool NeedsHelper => OperatingSystem.IsWindows() && HandheldDevice.Current?.Maker == HandheldMaker.Msi;
 
     private static CancellationTokenSource? _sendingAway;
 
@@ -157,7 +194,8 @@ public sealed class HandheldButtons : IDisposable
 
     /// <summary>The maker's button app: ASUS Armoury Crate (and its SE and Command Center parts). Public for tests.</summary>
     public static bool IsMakerApp(string process) =>
-        process.StartsWith("ArmouryCrate", StringComparison.OrdinalIgnoreCase) || process.Equals("CommandCenter", StringComparison.OrdinalIgnoreCase);
+        process.StartsWith("ArmouryCrate", StringComparison.OrdinalIgnoreCase) || process.StartsWith("LegionSpace", StringComparison.OrdinalIgnoreCase) || process.StartsWith("LegionGoQuickSettings", StringComparison.OrdinalIgnoreCase)
+        || process.StartsWith("MSI Center", StringComparison.OrdinalIgnoreCase) || process.StartsWith("MSI_Center", StringComparison.OrdinalIgnoreCase) || process.Equals("CommandCenter", StringComparison.OrdinalIgnoreCase);
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
@@ -167,6 +205,7 @@ public sealed class HandheldButtons : IDisposable
     {
         foreach (var d in _devices) try { SDL_hid_close(d); } catch { }
         _devices.Clear();
+        _legion?.Dispose();
     }
 }
 

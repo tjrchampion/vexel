@@ -1,7 +1,8 @@
 namespace XStream.Core.Handheld;
 
 /// <summary>
-/// The handheld's lights (the ROG Ally's rings round the sticks): one colour, or off. Kept per game like the rest.
+/// The handheld's lights (round the sticks): one colour, or off. Kept per game like the rest. Legion Go, Go S and Go 2 and
+/// the MSI Claw: their controllers' own commands, as hhd and Handheld Companion send them.
 /// ROG Ally on Windows and Linux: the controller's own commands over its vendor HID interface (as hhd and Handheld
 /// Companion send them); Linux kernels with an LED driver for it: its /sys/class/leds files instead.
 /// </summary>
@@ -29,7 +30,48 @@ public static class Lighting
         if (OperatingSystem.IsMacOS()) return Environment.GetEnvironmentVariable("XSTREAM_HANDHELD") is { Length: > 0 } ? new PretendLighting() : null;
         if (OperatingSystem.IsLinux() && SysfsLighting.Find() is { } leds) return leds;
         if (device.Maker == HandheldMaker.Asus) return new AllyLighting();
+        if (device.Maker == HandheldMaker.Lenovo) return new HidLighting("Legion controller", device.Name == "Legion Go S" ? VendorHid.LegionGoS : VendorHid.LegionGo, (c, _) => device.Name == "Legion Go S" ? GoSPackets(c) : GoPackets(c));
+        if (device.Maker == HandheldMaker.Msi) return new HidLighting("MSI Claw controller", VendorHid.Claw, (c, v) => [ClawPacket(c, v)]);
         return null;
+    }
+
+    /// <summary>
+    /// Legion Go and Go 2: each controller's third light profile as one solid colour, chosen and turned on (as hhd and
+    /// Handheld Companion send it). Public for tests.
+    /// </summary>
+    public static IReadOnlyList<byte[]> GoPackets(string color)
+    {
+        static byte[] Pad(params byte[] b) { var p = new byte[64]; b.CopyTo(p, 0); return p; }
+        byte[] sides = [3, 4];
+        if (Parse(color) is not { } c) return sides.Select(s => Pad(0x05, 0x06, 0x70, 0x02, s, 0x00, 0x01)).ToList();
+        return
+        [
+            .. sides.Select(s => Pad(0x05, 0x0C, 0x72, 0x01, s, 0x01, c.R, c.G, c.B, 63, 0, 0x03, 0x01)),
+            .. sides.Select(s => Pad(0x05, 0x06, 0x73, 0x02, s, 0x03, 0x01)),
+            .. sides.Select(s => Pad(0x05, 0x06, 0x70, 0x02, s, 0x01, 0x01)),
+        ];
+    }
+
+    /// <summary>Legion Go S: the same idea, in its own commands (after a 0: its reports have no number). Public for tests.</summary>
+    public static IReadOnlyList<byte[]> GoSPackets(string color)
+    {
+        static byte[] Pad(params byte[] b) { var p = new byte[65]; b.CopyTo(p, 1); return p; }
+        return Parse(color) is { } c
+            ? [Pad(0x04, 0x06, 0x01), Pad(0x10, 0x02, 0x03), Pad(0x10, 0x05, 0x00, c.R, c.G, c.B, 63, 63)]
+            : [Pad(0x04, 0x06, 0x00)];
+    }
+
+    /// <summary>MSI Claw: nine lights in one write, at the place its firmware keeps them. Public for tests.</summary>
+    public static byte[] ClawPacket(string color, ushort firmware)
+    {
+        int major = firmware >> 8;
+        bool later = major == 1 && firmware >= 0x0166 || major == 2 && firmware >= 0x0217 || major >= 3;
+        var c = Parse(color);
+        var p = new byte[64];
+        byte[] head = [0x0F, 0x00, 0x00, 0x3C, 0x21, 0x01, later ? (byte)0x02 : (byte)0x01, later ? (byte)0x4A : (byte)0xFA, 0x20, 0x00, 0x01, 0x09, 0x03, c is null ? (byte)0 : (byte)100];
+        head.CopyTo(p, 0);
+        if (c is { } v) for (int i = 0; i < 9; i++) (p[14 + i * 3], p[15 + i * 3], p[16 + i * 3]) = (v.R, v.G, v.B);
+        return p;
     }
 
     /// <summary>"#3DDC97" → (61, 220, 151); "off" → null. Public for tests.</summary>
@@ -73,6 +115,15 @@ internal sealed class AllyLighting : ILighting
     public ControlState State => ControlState.Ready;
     public Task<string?> SetUpAsync() => OperatingSystem.IsLinux() ? LinuxPowerSetup.RunAsync() : Task.FromResult<string?>(null);
     public Task<string?> SetAsync(string color) => Task.Run(() => AllyHid.Write(Lighting.AllyPackets(color), "the colour"));
+}
+
+/// <summary>Legion Go and MSI Claw: their controllers' own commands.</summary>
+internal sealed class HidLighting(string method, VendorHid.Model model, Func<string, ushort, IReadOnlyList<byte[]>> packets) : ILighting
+{
+    public string Method => method;
+    public ControlState State => ControlState.Ready;
+    public Task<string?> SetUpAsync() => OperatingSystem.IsLinux() ? LinuxPowerSetup.RunAsync() : Task.FromResult<string?>(null);
+    public Task<string?> SetAsync(string color) => Task.Run(() => VendorHid.Write(model, v => packets(color, v), "the colour"));
 }
 
 /// <summary>Linux: an RGB LED the kernel drives (multi_intensity), e.g. the ROG Ally's sticks with the asus-ally driver.</summary>

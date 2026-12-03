@@ -223,7 +223,7 @@ public sealed class GuestSession
                     lastPad = f[0].Index;
                     client.SendInput(f[0]);
                 }, (i, added) => { if (added) fx.PlayerNumber(i); })
-                { MicButtonChanged = held => MicPress(held, fromButton: true), MuteButtonChanged = held => MicPress(held, fromButton: true) };
+                { MicButtonChanged = held => MicPress(held, fromButton: true), MuteButtonChanged = held => MicPress(held, fromButton: true), BackPaddles = BackPaddles.Read };
                 Log?.Invoke($"Controller: {backend.Name}, {ctl.Summary}");
             }
             catch (Exception ex) { Log?.Invoke("No controller (" + ex.Message + "): watching only."); }

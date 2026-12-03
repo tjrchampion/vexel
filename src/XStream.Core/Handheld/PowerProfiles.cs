@@ -25,9 +25,11 @@ public sealed record PowerProfile
     public bool? FrameGeneration { get; init; }
     public bool? SuperResolution { get; init; }
     public int? FrameLimit { get; init; }
+    /// <summary>The performance display over the game: "off", "small" or "full".</summary>
+    public string? Stats { get; init; }
     public bool IsEmpty => Power is null && Brightness is null && Mode is null && FanMax is null && Volume is null
         && Resolution is null && RefreshRate is null && CpuBoost is null && Lights is null && Controller is null
-        && FrameGeneration is null && SuperResolution is null && FrameLimit is null;
+        && FrameGeneration is null && SuperResolution is null && FrameLimit is null && Stats is null;
 }
 
 /// <summary>
@@ -65,7 +67,7 @@ public sealed class PowerProfiles
             Resolution = g.Resolution ?? d.Resolution, RefreshRate = g.RefreshRate ?? d.RefreshRate,
             CpuBoost = g.CpuBoost ?? d.CpuBoost, Lights = g.Lights ?? d.Lights, Controller = g.Controller ?? d.Controller,
             FrameGeneration = g.FrameGeneration ?? d.FrameGeneration, SuperResolution = g.SuperResolution ?? d.SuperResolution,
-            FrameLimit = g.FrameLimit ?? d.FrameLimit,
+            FrameLimit = g.FrameLimit ?? d.FrameLimit, Stats = g.Stats ?? d.Stats,
         };
     }
 

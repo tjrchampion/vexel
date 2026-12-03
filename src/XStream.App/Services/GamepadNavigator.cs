@@ -83,6 +83,43 @@ public sealed class GamepadNavigator : IDisposable
     public static GamepadState? Latest { get; private set; }
     /// <summary>While this says so, the controller doesn't move around the launcher (a macro is being recorded from it).</summary>
     public static Func<bool>? Hold { get; set; }
+    /// <summary>The first controller's back paddles, with the handheld's own back buttons.</summary>
+    public static byte LatestPaddles { get; private set; }
+    /// <summary>A microphone button is being chosen: every paddle is wanted.</summary>
+    public static bool Capturing { get; set; }
+    /// <summary>Read but not driven (controller navigation is off and a voice party's microphone button is wanted).</summary>
+    public bool ListenOnly { get; set; }
+    /// <summary>The microphone button, while it's Vexel's to watch (in a party, no stream: a stream watches it itself).</summary>
+    public Func<MicTrigger>? Mic { get; set; }
+    public event Action<bool>? MicChanged;
+    private bool _micHeld;
+    private XStream.Core.Handheld.BackButtons? _back;
+    /// <summary>ROG Ally: M1 and M2 are set to keys.</summary>
+    public Func<bool>? AllyButtons { get; set; }
+    private bool _extras;
+    private DateTime _noExtrasUntil;
+
+    /// <summary>Windows reads Xbox pads through XInput, which can't see an Elite's paddles: SDL is used while they're wanted.</summary>
+    private bool WantExtras(MicTrigger mic) => OperatingSystem.IsWindows() && XStream.Core.Handheld.HandheldDevice.Current is null && (Capturing || mic.Paddles != 0);
+
+    /// <summary>The microphone button, then the buttons left for everything else.</summary>
+    private void PollMic(MicTrigger mic)
+    {
+        LatestPaddles = 0;
+        if (Capturing || mic.Paddles != 0)
+        {
+            if (XStream.Core.Handheld.HandheldDevice.Current is not null) LatestPaddles = (_back ??= new(() => AllyButtons?.Invoke() == true)).Read();
+            for (int i = 0; i < _states.Length; i++) if (_connected[i]) LatestPaddles |= _backend!.Extras(i).Paddles;
+        }
+        bool held = false;
+        if (!mic.IsEmpty && !Capturing)
+        {
+            bool any = false;
+            for (int i = 0; i < _states.Length; i++) if (_connected[i]) { any = true; held |= mic.Held(_states[i], LatestPaddles); }
+            if (!any) held = mic.Held(default, LatestPaddles); // a key or a back button needs no controller
+        }
+        if (held != _micHeld) { _micHeld = held; MicChanged?.Invoke(held); }
+    }
 
     public GamepadNavigator(TopLevel top)
     {
@@ -103,7 +140,8 @@ public sealed class GamepadNavigator : IDisposable
         {
             try
             {
-                _backend = GamepadBackends.CreateDefault();
+                _extras = WantExtras(Mic?.Invoke() ?? MicTrigger.None);
+                _backend = GamepadBackends.CreateDefault(_extras);
                 _states = new GamepadState[_backend.MaxPads];
                 _connected = new bool[_backend.MaxPads];
                 Available = true;
@@ -157,6 +195,8 @@ public sealed class GamepadNavigator : IDisposable
     {
         if (Connected != -1) { Connected = -1; ConnectedChanged?.Invoke(); }
         Latest = null;
+        LatestPaddles = 0;
+        if (_micHeld) { _micHeld = false; MicChanged?.Invoke(false); }
         _timer.Stop();
         _backend?.Dispose();
         _backend = null;
@@ -166,6 +206,16 @@ public sealed class GamepadNavigator : IDisposable
     private void Tick()
     {
         if (_backend is null) return;
+        var mic = Mic?.Invoke() ?? MicTrigger.None;
+        if (WantExtras(mic) != _extras && DateTime.UtcNow > _noExtrasUntil)
+        {
+            _noExtrasUntil = DateTime.UtcNow.AddSeconds(1);
+            _backend.Dispose();
+            _backend = null;
+            Enable();
+            _settle = true;
+            if (_backend is null) return;
+        }
         try { _backend.Poll(_states, _connected); }
         catch { Disable(); Available = false; return; }
 
@@ -175,6 +225,8 @@ public sealed class GamepadNavigator : IDisposable
         var kind = first >= 0 ? _backend.Extras(first).Kind : XStream.Core.Input.PadKind.Xbox;
         if (count != Connected || kind != Kind) { Connected = count; Kind = kind; ConnectedChanged?.Invoke(); }
         Latest = first >= 0 ? _states[first] : null;
+        PollMic(mic);
+        if (ListenOnly && !Capturing) { _held = GamepadButtons.None; _nexusDownAt = -1; return; }
         if (Hold?.Invoke() == true)
         {
             // Buttons held when recording ends aren't new presses.
@@ -195,6 +247,7 @@ public sealed class GamepadNavigator : IDisposable
             if (s.LeftX < -0.6f) now |= GamepadButtons.DPadLeft;
             if (s.LeftX > 0.6f) now |= GamepadButtons.DPadRight;
         }
+        if (_micHeld) now &= ~mic.Buttons; // talking isn't moving around
         if (_settle) { _held = now; if (now != 0) return; _settle = false; }
         var pressed = now & ~_held;
         var before = _held;
@@ -432,5 +485,6 @@ public sealed class GamepadNavigator : IDisposable
         Disable();
         _buttonsOnly.Stop();
         _handheldButtons?.Dispose();
+        _back?.Dispose();
     }
 }

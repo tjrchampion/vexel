@@ -273,6 +273,9 @@
                   <TextBlock Text="{Binding ExtraText}" Foreground="{StaticResource Accent}" IsVisible="{Binding HasExtra}" />
                 </StackPanel>
               </Border>
+              <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14" Width="38" Height="38" CornerRadius="19" Background="{DynamicResource BgAE6Brush}" IsVisible="{Binding IsFavourite}">
+                <PathIcon Data="{StaticResource Icon.Star}" Width="18" Height="18" Foreground="{StaticResource Accent}" />
+              </Border>
               <TextBlock Classes="name" Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Bottom" Margin="24,0,24,18" />
             </Panel>
@@ -572,8 +575,9 @@
 
         <!-- The Library: every game once; filtered by how you can play it (LT / RT) -->
         <DockPanel Name="LibraryArea" x:DataType="vm:LibraryViewModel" DataContext="{Binding Library}" IsVisible="{Binding #Root.((vm:CouchViewModel)DataContext).IsLibraryTab}">
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="96,24,96,8">
-            <ItemsControl ItemsSource="{Binding Filters}">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,24,96,8">
+            <ScrollViewer Classes="shelf">
+            <ItemsControl Margin="96,4,24,4" ItemsSource="{Binding Filters}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:WayFilter">
@@ -586,11 +590,23 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Grid.Column="1" Text="{Binding CountText}" FontSize="24" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+            </ScrollViewer>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" Margin="20,0,0,0">
+              <TextBlock Text="{Binding CountText}" FontSize="24" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+              <Button Classes="cchip no-default" Command="{Binding EditCommand}" IsVisible="{Binding InCollection}" ToolTip.Tip="Rename or delete this collection" AutomationProperties.Name="Rename or delete this collection">
+                <PathIcon Data="{StaticResource Icon.Pencil}" Width="24" Height="24" />
+              </Button>
+              <Button Classes="cchip no-default" Command="{Binding PickSortCommand}" AutomationProperties.Name="Sort">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <PathIcon Data="{Binding SortIcon, Converter={x:Static app:Conv.Icon}}" Width="24" Height="24" />
+                  <TextBlock Text="{Binding SortText}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
           </Grid>
           <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="96,22,96,50" Spacing="30">
-              <TextBlock Classes="note" Margin="0" Text="Nothing here yet. Connect an account or set up a device from the menu." IsVisible="{Binding IsEmpty}" />
+              <TextBlock Classes="note" Margin="0" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" />
               <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource HomeTile}" ClipToBounds="False">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="32" LineSpacing="32" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               </ItemsControl>
@@ -688,6 +704,10 @@
 
                 <!-- A category or a search: a grid -->
                 <TextBlock Classes="row" Text="{Binding Heading}" IsVisible="{Binding IsGrid}" />
+                <StackPanel Orientation="Horizontal" Spacing="18" Margin="96,6,96,0" IsVisible="{Binding IsWishlist}">
+                  <Button Classes="cchip" Content="Bring my Steam wishlist over" Command="{Binding ImportSteamCommand}" IsVisible="{Binding CanImport}" />
+                  <TextBlock Text="{Binding ImportNote}" FontSize="24" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="900" />
+                </StackPanel>
                 <ItemsControl Classes="crow" ItemsSource="{Binding Games}" ItemTemplate="{StaticResource CouchStoreTile}" IsVisible="{Binding IsGrid}"
                               Margin="96,20,96,0" ClipToBounds="False">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="32" LineSpacing="36" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -723,6 +743,14 @@
                       </Button>
                     </StackPanel>
                   </StackPanel>
+                  <WrapPanel DockPanel.Dock="Top" ItemSpacing="14" LineSpacing="12" Margin="0,0,0,22">
+                    <Button Classes="cchip no-default" Classes.set="{Binding OnWishlist}" Command="{Binding ToggleWishCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Heart}" Width="24" Height="24" /><TextBlock Text="{Binding WishText}" /></StackPanel>
+                    </Button>
+                    <Button Classes="cchip no-default" Command="{Binding NextAlertCommand}" IsVisible="{Binding OnWishlist}" ToolTip.Tip="When to tell you its price is down">
+                      <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Bell}" Width="24" Height="24" /><TextBlock Text="{Binding AlertText}" /></StackPanel>
+                    </Button>
+                  </WrapPanel>
                   <TextBlock DockPanel.Dock="Top" Classes="note" Margin="0,0,0,12" Text="Loading prices…" IsVisible="{Binding DetailLoading}" />
                   <TextBlock DockPanel.Dock="Top" Classes="note" Margin="0,0,0,12" Text="{Binding DetailError}" IsVisible="{Binding DetailError, Converter={x:Static ObjectConverters.IsNotNull}}" />
                   <ScrollViewer VerticalScrollBarVisibility="Hidden">
@@ -905,6 +933,150 @@
           </DockPanel>
         </Border>
 
+        <!-- Naming something (a collection): the same keyboard -->
+        <Border IsVisible="{Binding PromptOpen}" Background="{DynamicResource BgAF7Brush}" Padding="96,64,96,40">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Spacing="18" Margin="0,0,0,36">
+              <TextBlock Text="{Binding PromptTitle}" FontSize="38" FontWeight="Bold" />
+              <Border CornerRadius="20" Background="{StaticResource Surface2}" Padding="30,20">
+                <StackPanel Orientation="Horizontal" Spacing="20">
+                  <TextBlock Text="{Binding PromptText}" FontSize="44" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <Border Width="3" Height="46" Background="{StaticResource Accent}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <Grid ColumnDefinitions="Auto,56,*">
+              <StackPanel Spacing="12">
+                <ItemsControl ItemsSource="{Binding KeyRows}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:Object">
+                      <ItemsControl ItemsSource="{Binding}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String">
+                            <Button Classes="ckey" Content="{Binding}" Command="{Binding #Root.((vm:CouchViewModel)DataContext).TypeCommand}" CommandParameter="{Binding}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <Button Classes="ckey" Width="386" Content="Space" FontSize="26" Command="{Binding SpaceCommand}" />
+                  <Button Classes="ckey" Width="140" Command="{Binding BackspaceCommand}" ToolTip.Tip="Delete">
+                    <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="30" Height="30" />
+                  </Button>
+                  <Button Classes="ckey" Width="140" Content="Clear" FontSize="26" Command="{Binding ClearSearchCommand}" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="20">
+                <Button Classes="cbig focus-first" Command="{Binding PromptDoneCommand}" IsEnabled="{Binding HasPromptText}">
+                  <StackPanel Orientation="Horizontal" Spacing="18"><PathIcon Data="{StaticResource Icon.Check}" /><TextBlock Text="Done" /></StackPanel>
+                </Button>
+                <ItemsControl ItemsSource="{Binding PromptIdeas}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Button Classes="cchip" Content="{Binding}" Command="{Binding #Root.((vm:CouchViewModel)DataContext).PromptIdeaCommand}" CommandParameter="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Grid>
+          </DockPanel>
+        </Border>
+
+        <!-- What should I play? Three of your games, and why -->
+        <Viewbox StretchDirection="DownOnly" Margin="40" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Pick.IsOpen}">
+        <Border x:DataType="vm:PickViewModel" DataContext="{Binding Pick}" Name="PickPanel" CornerRadius="32" Padding="64,52" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <StackPanel Spacing="34">
+            <TextBlock Text="What should I play?" FontSize="52" FontWeight="Bold" LetterSpacing="-1" />
+            <ItemsControl ItemsSource="{Binding Moods}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MoodItem">
+                  <Button Classes="cchip no-default" Classes.on="{Binding IsOn}" Content="{Binding Title}" Command="{Binding #PickPanel.((vm:PickViewModel)DataContext).SetMoodCommand}" CommandParameter="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding Message}" FontSize="26" Foreground="{StaticResource Muted}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" MaxWidth="1168" />
+            <ItemsControl ItemsSource="{Binding Picks}" ClipToBounds="False" MinWidth="1168" MinHeight="270">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="32" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PickItem">
+                  <StackPanel Spacing="18" Width="368">
+                    <Button Classes="ctile" Classes.focus-first="{Binding IsFirst}" Command="{Binding Tile.PlayCommand}" CommandParameter="{Binding Tile}">
+                      <Panel Width="368" Height="207" DataContext="{Binding Tile}" x:DataType="home:HomeTileViewModel">
+                        <Border Classes="ccard">
+                          <Panel>
+                            <PathIcon Data="{Binding SourceIcon, Converter={x:Static app:Conv.Icon}}" Width="56" Height="56" Foreground="{DynamicResource FgA40Brush}" Margin="0,0,0,40" IsVisible="{Binding !HasArt}" />
+                            <Image Source="{Binding Art}" Stretch="UniformToFill" />
+                            <Border>
+                              <Border.Background>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                  <GradientStop Color="#00000000" Offset="0.4" /><GradientStop Color="{DynamicResource BgAE6}" Offset="1" />
+                                </LinearGradientBrush>
+                              </Border.Background>
+                            </Border>
+                            <TextBlock Classes="name" Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" Margin="24,0,24,18" />
+                          </Panel>
+                        </Border>
+                        <Border Classes="ring" />
+                      </Panel>
+                    </Button>
+                    <TextBlock Text="{Binding Reason}" FontSize="24" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <Button Classes="cchip" Command="{Binding AgainCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Dice}" Width="24" Height="24" /><TextBlock Text="Something else" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <Button Classes="cchip" Content="Close" Command="{Binding #Root.((vm:CouchViewModel)DataContext).CloseOverlaysCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        </Viewbox>
+
+        <!-- Change artwork: pictures to choose from -->
+        <Border x:DataType="vm:ArtPickerViewModel" DataContext="{Binding ArtPicker}" Name="ArtPicker" IsVisible="{Binding IsOpen}" Background="{DynamicResource BgAF7Brush}" Padding="96,64,96,0">
+          <DockPanel>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,28">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="46" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="Choose a picture" FontSize="26" Foreground="{StaticResource Muted}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                <Button Classes="cchip" Content="Use the original" Command="{Binding ResetCommand}" IsVisible="{Binding HasChosen}" />
+                <Button Classes="cchip" Content="One of your own" Command="{Binding FromFileCommand}" />
+                <Button Classes="cchip" Content="Cancel" Command="{Binding #Root.((vm:CouchViewModel)DataContext).CloseOverlaysCommand}" />
+              </StackPanel>
+            </Grid>
+            <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="20" Margin="0,16,0,60">
+                <TextBlock Text="Looking for pictures…" FontSize="26" Foreground="{StaticResource Muted}" IsVisible="{Binding Loading}" />
+                <TextBlock Text="{Binding Message}" FontSize="26" Foreground="{StaticResource Accent}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Choices}" ClipToBounds="False">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="28" LineSpacing="28" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ArtChoiceViewModel">
+                      <Button Classes="ctile" Command="{Binding #ArtPicker.((vm:ArtPickerViewModel)DataContext).PickCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Source}">
+                        <Panel Width="368" Height="207">
+                          <Border Classes="ccard"><Image Source="{Binding Picture}" Stretch="UniformToFill" /></Border>
+                          <Border Classes="csource"><TextBlock Text="{Binding Source}" MaxWidth="300" TextTrimming="CharacterEllipsis" /></Border>
+                          <Border Classes="ring" />
+                        </Panel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+
         <!-- Ready to play: what the boost did in a line, and Let's play. Details has every step and choice. -->
         <Border IsVisible="{Binding BoostOpen}" Background="{StaticResource Surface}" CornerRadius="28" Padding="56,48" Width="1040"
                 HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
@@ -1006,6 +1178,7 @@
               <TextBlock Text="{Binding Title}" FontSize="64" FontWeight="Bold" LetterSpacing="-1.5" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
               <Grid ColumnDefinitions="*,56,460">
                 <!-- Ways to play -->
+                <StackPanel Spacing="20">
                 <ItemsControl ItemsSource="{Binding Options}" VerticalAlignment="Top">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
@@ -1024,6 +1197,13 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                  <Button Classes="cchip no-default" Classes.set="{Binding IsFavourite}" Command="{Binding ToggleFavouriteCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Star}" Width="24" Height="24" /><TextBlock Text="{Binding FavouriteText}" VerticalAlignment="Center" /></StackPanel>
+                  </Button>
+                  <Button Classes="cchip no-default" Content="More" Command="{Binding MoreCommand}" />
+                </StackPanel>
+                </StackPanel>
                 <!-- How you've got on -->
                 <StackPanel Grid.Column="2" Spacing="30" VerticalAlignment="Top">
                   <Grid ColumnDefinitions="*,*">
@@ -1036,6 +1216,10 @@
                       <TextBlock Text="{Binding LastPlayed}" FontSize="38" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                   </Grid>
+                  <StackPanel Spacing="4" IsVisible="{Binding HasTakes}">
+                    <TextBlock Text="Takes about" FontSize="22" Foreground="{StaticResource Muted}" />
+                    <TextBlock Text="{Binding Takes}" FontSize="38" FontWeight="Bold" />
+                  </StackPanel>
                   <StackPanel Spacing="14" IsVisible="{Binding HasAchievements}">
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Text="Achievements" FontSize="22" Foreground="{StaticResource Muted}" />
@@ -1174,6 +1358,18 @@
               </StackPanel>
             </ScrollViewer>
             <StackPanel Grid.Row="2" Spacing="14" Margin="0,24,12,0">
+              <Grid ColumnDefinitions="*,Auto,Auto" DataContext="{Binding MicButton}" x:DataType="vm:MicButtonViewModel">
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                  <TextBlock Text="Mute button" FontSize="22" Foreground="{StaticResource Muted}" IsVisible="{Binding !PushToTalk}" />
+                  <TextBlock Text="Hold to talk" FontSize="22" Foreground="{StaticResource Muted}" IsVisible="{Binding PushToTalk}" />
+                  <TextBlock Text="{Binding Text}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Note}" FontSize="22" Foreground="{StaticResource Accent}" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="cchip" Content="{Binding ChooseText}" Command="{Binding ChooseCommand}" />
+                <Button Grid.Column="2" Classes="cchip" Content="Clear" Command="{Binding ClearCommand}" IsVisible="{Binding HasOne}" Margin="10,0,0,0" />
+              </Grid>
+              <ToggleSwitch FontSize="22" DataContext="{Binding MicButton}" x:DataType="vm:MicButtonViewModel" IsChecked="{Binding PushToTalk}" OnContent="Push to talk" OffContent="Push to talk" />
+              <ToggleSwitch FontSize="22" DataContext="{Binding MicButton}" x:DataType="vm:MicButtonViewModel" IsVisible="{Binding CanSetAlly}" IsChecked="{Binding AllyButtons}" OnContent="Let Vexel use M1 and M2" OffContent="Let Vexel use M1 and M2" />
               <Button Classes="cbig focus-first" IsVisible="{Binding NotInParty}" Command="{Binding StartPartyCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="18"><PathIcon Data="{StaticResource Icon.Mic}" Foreground="{StaticResource Accent}" /><TextBlock Text="Start a party" /></StackPanel>
               </Button>
@@ -1223,6 +1419,7 @@
                 HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
           <StackPanel Spacing="18">
             <TextBlock Text="{Binding OptionsTitle}" FontSize="46" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,0,0,10" />
+            <ScrollViewer MaxHeight="620" VerticalScrollBarVisibility="Hidden">
             <ItemsControl ItemsSource="{Binding Options}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
@@ -1236,6 +1433,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </ScrollViewer>
           </StackPanel>
         </Border>
       </Panel>

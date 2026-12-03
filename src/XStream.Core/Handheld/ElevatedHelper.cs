@@ -74,7 +74,7 @@ public static class ElevatedHelper
             using var reader = new StreamReader(pipe);
             using var writer = new StreamWriter(pipe) { AutoFlush = true };
             if (int.TryParse(parentPid, out int pid))
-                _ = Task.Run(() => { try { Process.GetProcessById(pid).WaitForExit(); } catch { } Environment.Exit(0); });
+                _ = Task.Run(() => { try { Process.GetProcessById(pid).WaitForExit(); } catch { } FrameCounter.End(); Environment.Exit(0); });
             while (reader.ReadLine() is { } line)
             {
                 string reply;
@@ -106,6 +106,8 @@ public static class ElevatedHelper
             if (call.Length == 0) return "bad command";
             return RunTool("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; " + call]);
         }
+        if (line == "claw-button 1") return ClawButton();
+        if (parts.Length == 2 && parts[0] == "fps" && uint.TryParse(parts[1], out uint pid)) return "fps " + FrameCounter.Read(pid);
         if (parts.Length != 2 || !int.TryParse(parts[1], out int watts) || watts is < 3 or > 60) return "bad command";
         switch (parts[0])
         {
@@ -125,6 +127,30 @@ public static class ElevatedHelper
             default: return "bad command";
         }
     }
+
+    /// <summary>The MSI Claw's last button since it was asked (41 the Claw button, 88 quick settings; 0 none).</summary>
+    public static async Task<int> ClawButtonAsync() => await SendAsync("claw-button 1") is { } r && r.StartsWith("claw ", StringComparison.Ordinal) && int.TryParse(r[5..], out int n) ? n : 0;
+
+    private static System.Collections.Concurrent.ConcurrentQueue<int>? _clawEvents;
+
+    /// <summary>The helper: listens for the Claw's events (a fixed PowerShell script; it ends with the helper).</summary>
+    private static string ClawButton()
+    {
+        if (_clawEvents is null)
+        {
+            var events = _clawEvents = new();
+            const string script = "$w = New-Object System.Management.ManagementEventWatcher 'root\\WMI', 'SELECT * FROM MSI_Event'; while ($true) { $e = $w.WaitForNextEvent(); [Console]::Out.WriteLine(([int]$e.MSIEvt) -band 255); [Console]::Out.Flush() }";
+            var psi = new ProcessStartInfo("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script]) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            var p = Process.Start(psi);
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { p?.Kill(true); } catch { } };
+            if (p is not null) new Thread(() => { while (p.StandardOutput.ReadLine() is { } l) if (int.TryParse(l, out int n)) events.Enqueue(n); }) { IsBackground = true }.Start();
+        }
+        return "claw " + (_clawEvents.TryDequeue(out int code) ? code : 0);
+    }
+
+    /// <summary>A program's frame rate (<see cref="FrameCounter"/>); null: not known.</summary>
+    public static async Task<int?> FramesAsync(int pid) =>
+        Running && await SendAsync("fps " + pid) is { } r && r.StartsWith("fps ", StringComparison.Ordinal) && int.TryParse(r[4..], out int n) && n > 0 ? n : null;
 
     private static string? RunTool(string file, IEnumerable<string> args)
     {

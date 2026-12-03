@@ -183,7 +183,7 @@ public sealed partial class StoreViewModel : ObservableObject
         PanelOpen = false;
         SelectCategory(genre);
     }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFeatured), nameof(IsGrid), nameof(IsGenre), nameof(GenreButton))] public partial StoreCategory Category { get; set; } = StoreCatalog.Categories[0];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFeatured), nameof(IsGrid), nameof(IsWishlist), nameof(IsGenre), nameof(GenreButton))] public partial StoreCategory Category { get; set; } = StoreCatalog.Categories[0];
     /// <summary>Featured: rows of categories. Otherwise (a category, or a search): a grid.</summary>
     public bool IsFeatured => Category.Key == StoreCatalog.FeaturedKey && !Searching;
     public bool IsGrid => !IsFeatured;
@@ -204,7 +204,7 @@ public sealed partial class StoreViewModel : ObservableObject
     [ObservableProperty] public partial bool NeedsKey { get; set; }
     [ObservableProperty] public partial bool HasMore { get; set; }
     [ObservableProperty] public partial string Heading { get; set; } = "Featured";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Searching), nameof(IsFeatured), nameof(IsGrid))] public partial string Search { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Searching), nameof(IsFeatured), nameof(IsWishlist), nameof(IsGrid))] public partial string Search { get; set; } = "";
     public bool Searching => Search.Trim().Length >= 2;
 
     public string PlatformNote => StoreRules.Current switch
@@ -373,7 +373,7 @@ public sealed partial class StoreViewModel : ObservableObject
                 Rows.Add(row);
             }
         }
-        else Show(SampleGames(1), replace: true);
+        else Show(IsWishlist ? SampleGames(2).Take(4) : SampleGames(1), replace: true);
         HasMore = IsGrid && !Searching;
         if (Demo == "detail" && (Rows.FirstOrDefault()?.Games.FirstOrDefault() ?? Games.FirstOrDefault()) is { } first)
         {
@@ -390,6 +390,8 @@ public sealed partial class StoreViewModel : ObservableObject
             HistoryLowText = "Lowest ever: " + Money.Format(7.99m, "GBP");
             BoughtAt = Offers[0];
             InstallLink = "steam://install/1";
+            Wishlist.Add(first.Id, first.Title, null, null, DateTimeOffset.UtcNow);
+            SyncWish();
         }
     }
 
@@ -410,6 +412,7 @@ public sealed partial class StoreViewModel : ObservableObject
             RelabelFilters();
             if (Searching) await SearchAsync(itad, ct);
             else if (IsFeatured) await FeaturedAsync(itad, ct);
+            else if (IsWishlist) await WishlistAsync(itad, ct);
             else
             {
                 Heading = Category.Label(_currency);
@@ -488,7 +491,7 @@ public sealed partial class StoreViewModel : ObservableObject
     [RelayCommand]
     private async Task MoreAsync()
     {
-        if (Client() is not { } itad || Loading || Searching || IsFeatured) return;
+        if (Client() is not { } itad || Loading || Searching || IsFeatured || IsWishlist) return;
         Loading = true;
         try { await LoadPageAsync(itad, replace: false, default); }
         catch (MarketException e) { Error = e.Message; }
@@ -553,7 +556,7 @@ public sealed partial class StoreViewModel : ObservableObject
 
     // ---- A game's details: every shop's price ----
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(DetailOpen), nameof(Modal))] public partial StoreGameViewModel? Selected { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DetailOpen), nameof(Modal), nameof(OnWishlist), nameof(WishText), nameof(AlertText))] public partial StoreGameViewModel? Selected { get; set; }
     public bool DetailOpen => Selected is not null;
     public ObservableCollection<StoreOfferViewModel> Offers { get; } = [];
     [ObservableProperty] public partial bool DetailLoading { get; set; }
@@ -629,11 +632,17 @@ public sealed partial class StoreViewModel : ObservableObject
 
     /// <summary>Buy: the shop's page (IsThereAnyDeal's link, as given), in the browser or the store's app.</summary>
     [RelayCommand]
-    private void Buy(StoreOfferViewModel? offer)
+    private async Task Buy(StoreOfferViewModel? offer)
     {
         if (offer is null) return;
-        StreamLauncher.Trace($"Store: buying {Selected?.Title} at {offer.Shop}");
-        InstalledGames.Start(LocalLaunch.Link(offer.Deal.Url));
+        var game = Selected;
+        string link = offer.Deal.Url;
+        // In the store's own app, when it's here (see StoreApp); the browser otherwise.
+        if (_settings.Current.BuyInStoreApp && Demo is null && await StoreApp.ResolveAsync(link) is { } page && StoreApp.Link(page, StoreApp.Has) is { } app) link = app;
+        StreamLauncher.Trace($"Store: buying {game?.Title} at {offer.Shop}: {(link == offer.Deal.Url ? "browser" : link.Split(':')[0])}");
+        try { InstalledGames.Start(LocalLaunch.Link(link)); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { InstalledGames.Start(LocalLaunch.Link(offer.Deal.Url)); }
+        if (Selected != game) return;
         BoughtAt = offer;
         InstallLink = StoreRules.InstallLink(StoreRules.Launcher(offer.Deal), _steamAppId, StoreRules.Current);
     }

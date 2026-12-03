@@ -70,6 +70,7 @@ public sealed partial class CouchViewModel : ObservableObject
         Home.Rebuilt += FillCloud;
         Home.ShowDetails = t => { CloseOverlays(); Game.Open(t); };
         Game.Close = CloseOverlays;
+        HookShelf();
         Game.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(GameDetailViewModel.IsOpen)) { OnPropertyChanged(nameof(HasOverlay)); FocusRequested?.Invoke(); } };
         main.Cloud.Recent.CollectionChanged += OnCloudChanged;
         main.Cloud.Games.CollectionChanged += OnCloudChanged;
@@ -201,7 +202,7 @@ public sealed partial class CouchViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay))] public partial bool MenuOpen { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOverlay), nameof(HasOptions))] public partial string OptionsTitle { get; set; } = "";
     public bool HasOptions => OptionsTitle.Length > 0;
-    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen || BoostOpen || NotificationsOpen || PartyOpen || Game is { IsOpen: true };
+    public bool HasOverlay => AskingExit || MenuOpen || HasOptions || SearchOpen || BoostOpen || NotificationsOpen || PartyOpen || PromptOpen || ArtPicker is { IsOpen: true } || Pick is { IsOpen: true } || Game is { IsOpen: true };
     public ObservableCollection<CouchAction> Options { get; } = [];
     public IReadOnlyList<CouchMenuGroup> MenuGroups { get; private set; } = [];
 
@@ -269,6 +270,9 @@ public sealed partial class CouchViewModel : ObservableObject
         MenuOpen = false;
         NotificationsOpen = false;
         PartyOpen = false;
+        PromptOpen = false;
+        ArtPicker.IsOpen = false;
+        Pick.IsOpen = false;
         OptionsTitle = "";
         Options.Clear();
     }
@@ -302,7 +306,7 @@ public sealed partial class CouchViewModel : ObservableObject
         }
         MenuGroups =
         [
-            new("Play", [Page("Devices", "Icon.Devices"), Page("Play together", "Icon.Together"), Do("Party", "Icon.Mic", ToggleParty), Do("Add an app", "Icon.Grid", _main.AddApp.Open), Page("Sessions", "Icon.History")]),
+            new("Play", [Do("Pick a game", "Icon.Dice", Pick.Open), Page("Devices", "Icon.Devices"), Page("Play together", "Icon.Together"), Do("Party", "Icon.Mic", ToggleParty), Do("Add an app", "Icon.Grid", _main.AddApp.Open), Page("Sessions", "Icon.History")]),
             new("Set up", [Page("Settings", "Icon.Settings"), Do("Accounts", "Icon.Account", () => _main.OpenAccountsCommand.Execute(null)), Page("Mapping", "Icon.Gamepad", "Controls")]),
             new("Vexel", vexel),
         ];
@@ -340,7 +344,7 @@ public sealed partial class CouchViewModel : ObservableObject
             case Home.HomeTileViewModel t:
                 title = t.Title;
                 list.Add(new("Play", "Icon.Play", () => Run(t.PlayCommand, t)));
-                if (t.CanRemove && t.RemoveCommand is { } remove) list.Add(new("Remove from Home", "Icon.Close", () => Run(remove, t)));
+                list.AddRange(ShelfActions(t));
                 break;
             case CloudGameViewModel cg:
                 title = cg.Name;
@@ -477,10 +481,13 @@ public sealed partial class CouchViewModel : ObservableObject
         if (!SearchStore) FindNow();
     }
 
-    [RelayCommand] private void Type(string? key) { if (key is { Length: > 0 } && SearchText.Length < 40) SearchText += key.ToLowerInvariant(); }
-    [RelayCommand] public void Space() { if (SearchText.Length > 0 && !SearchText.EndsWith(' ')) SearchText += " "; }
-    [RelayCommand] public void Backspace() { if (SearchText.Length > 0) SearchText = SearchText[..^1]; }
-    [RelayCommand] private void ClearSearch() => SearchText = "";
+    /// <summary>The on-screen keyboard is up: for a search, or to name something.</summary>
+    public bool Typing => SearchOpen || PromptOpen;
+    private string Typed { get => PromptOpen ? PromptText : SearchText; set { if (PromptOpen) PromptText = value; else SearchText = value; } }
+    [RelayCommand] private void Type(string? key) { if (key is { Length: > 0 } && Typed.Length < 40) Typed += key.ToLowerInvariant(); }
+    [RelayCommand] public void Space() { if (Typed.Length > 0 && !Typed.EndsWith(' ')) Typed += " "; }
+    [RelayCommand] public void Backspace() { if (Typed.Length > 0) Typed = Typed[..^1]; }
+    [RelayCommand] private void ClearSearch() => Typed = "";
 
     private void FindNow()
     {
