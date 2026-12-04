@@ -6,17 +6,21 @@
   <!-- Quick settings: a side panel with which profile is in use, four tabs (LB / RB) and Command Center-style tiles.
        Everything changed is saved to the game being played (or the default). B closes. -->
   <UserControl.Styles>
+    <!-- Sized for a handheld's screen at arm's length: 15 px text, rows a thumb can hit -->
+    <Style Selector="Border#Card TextBlock"><Setter Property="FontSize" Value="15" /></Style>
+
     <!-- A row of choices (modes, sizes, rates, limits): the one in use is lit -->
     <Style Selector="Button.mode">
       <Setter Property="Background" Value="{StaticResource Surface2}" />
       <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderThickness" Value="1.5" />
       <Setter Property="Foreground" Value="{StaticResource Text}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="Padding" Value="6,9" />
-      <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="6,13" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.mode:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource Surface3}" />
@@ -30,38 +34,44 @@
       <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="Foreground" Value="{StaticResource Accent}" />
     </Style>
 
-    <!-- Tabs -->
-    <Style Selector="Button.tab">
+    <!-- The rail: one icon per section, the one shown is lit with a bar beside it -->
+    <Style Selector="Button.rail">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{StaticResource Muted}" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Width" Value="52" />
+      <Setter Property="Height" Value="52" />
+      <Setter Property="Padding" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="Padding" Value="4,7" />
-      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="14" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
-    <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.rail PathIcon"><Setter Property="Width" Value="22" /><Setter Property="Height" Value="22" /></Style>
+    <Style Selector="Button.rail:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource Surface3}" />
     </Style>
-    <Style Selector="Button.tab.on">
-      <Setter Property="Background" Value="{StaticResource Surface3}" />
-      <Setter Property="Foreground" Value="{StaticResource Text}" />
+    <Style Selector="Button.rail.on">
+      <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Button.rail.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentSoft}" /><Setter Property="Foreground" Value="{StaticResource Accent}" />
     </Style>
 
-    <!-- Tiles: a toggle or a shortcut, icon over name over state -->
+    <!-- Tiles: a toggle or a shortcut; icon beside name over state -->
     <Style Selector="ToggleButton.tile, Button.tile">
       <Setter Property="Background" Value="{StaticResource Surface2}" />
       <Setter Property="Foreground" Value="{StaticResource Text}" />
       <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="CornerRadius" Value="14" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="VerticalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="VerticalContentAlignment" Value="Top" />
-      <Setter Property="Padding" Value="12,11" />
-      <Setter Property="Margin" Value="3" />
-      <Setter Property="Height" Value="82" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="Margin" Value="4" />
+      <Setter Property="Height" Value="68" />
     </Style>
     <Style Selector="ToggleButton.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource Surface3}" /><Setter Property="Foreground" Value="{StaticResource Text}" />
@@ -74,8 +84,17 @@
     <Style Selector="ToggleButton.tile:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource Surface3}" />
     </Style>
-    <Style Selector="TextBlock.tilename"><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
-    <Style Selector="TextBlock.tilestate"><Setter Property="FontSize" Value="12" /><Setter Property="Opacity" Value="0.7" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+    <Style Selector="PathIcon.tileicon"><Setter Property="Width" Value="20" /><Setter Property="Height" Value="20" /><Setter Property="Margin" Value="0,0,14,0" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="Border#Card TextBlock.tilename"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+    <Style Selector="Border#Card TextBlock.tilestate"><Setter Property="FontSize" Value="13" /><Setter Property="Opacity" Value="0.7" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+
+    <!-- Vexel's places: a row of round icons with their names under them -->
+    <Style Selector="Button.place">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="2,6" /><Setter Property="CornerRadius" Value="14" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.place:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource Surface2}" /></Style>
+    <Style Selector="Border#Card Button.place TextBlock"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
 
     <!-- The battery: red when low, the accent while charging -->
     <Style Selector="TextBlock.low"><Setter Property="Foreground" Value="#FF5A5F" /></Style>
@@ -83,118 +102,102 @@
     <Style Selector="Border.low"><Setter Property="Background" Value="#FF5A5F" /></Style>
 
     <!-- Section labels and setting rows -->
-    <Style Selector="TextBlock.section">
-      <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="LetterSpacing" Value="0.6" />
-      <Setter Property="Foreground" Value="{StaticResource Faint}" /><Setter Property="Margin" Value="2,0,0,-4" />
+    <Style Selector="Border#Card TextBlock.section">
+      <Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="LetterSpacing" Value="0.8" />
+      <Setter Property="Foreground" Value="{StaticResource Faint}" /><Setter Property="Margin" Value="4,0,0,0" />
     </Style>
     <Style Selector="Border.group">
-      <Setter Property="Background" Value="{StaticResource Surface2}" /><Setter Property="CornerRadius" Value="14" /><Setter Property="Padding" Value="14,12" />
+      <Setter Property="Background" Value="{StaticResource Surface2}" /><Setter Property="CornerRadius" Value="16" /><Setter Property="Padding" Value="18,14" />
     </Style>
-    <Style Selector="TextBlock.sub"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
-    <Style Selector="TextBlock.value"><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="Border#Card TextBlock.sub"><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineHeight" Value="18" /></Style>
+    <Style Selector="Border#Card TextBlock.value"><Setter Property="FontSize" Value="14" /><Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
     <Style Selector="Run.custom"><Setter Property="Foreground" Value="{StaticResource Accent}" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="Slider"><Setter Property="MinHeight" Value="36" /></Style>
+
+    <!-- The button setup's steps -->
+    <Style Selector="Border.stepdot"><Setter Property="Width" Value="26" /><Setter Property="Height" Value="26" /><Setter Property="CornerRadius" Value="13" /><Setter Property="VerticalAlignment" Value="Top" /><Setter Property="Margin" Value="0,0,14,0" /></Style>
   </UserControl.Styles>
 
   <Panel>
     <Border Background="#99000000" PointerPressed="OnBackdrop" />
     <LayoutTransformControl Name="Scaler" HorizontalAlignment="Right" VerticalAlignment="Stretch">
-    <Border Classes="card" Width="460" Margin="16" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Stretch" ClipToBounds="True">
-      <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border Name="Card" Classes="card" Width="580" Margin="12" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Stretch" ClipToBounds="True">
+      <Panel>
+      <Grid ColumnDefinitions="76,*">
 
-        <!-- Header: title, and which profile is in use -->
-        <StackPanel Margin="22,18,22,12" Spacing="12">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel>
-              <TextBlock Classes="h2" Text="Quick settings" />
-              <TextBlock FontSize="12" Foreground="{StaticResource Faint}" Text="{Binding DeviceName}" />
+        <!-- The rail (LB / RB move along it): Quick, Buttons, Performance, Display, Device, Wi-Fi, Power -->
+        <Border Background="{StaticResource Surface}" BorderThickness="0,0,1,0" BorderBrush="{StaticResource Line}">
+          <DockPanel Margin="0,16">
+            <TextBlock DockPanel.Dock="Top" Text="{Binding LB, Source={x:Static vm:PadGlyphs.Current}}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Faint}" HorizontalAlignment="Center" Margin="0,0,0,8" />
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding RB, Source={x:Static vm:PadGlyphs.Current}}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Faint}" HorizontalAlignment="Center" Margin="0,8,0,0" />
+            <Button DockPanel.Dock="Bottom" Classes="rail" Classes.on="{Binding IsPowerTab}" HorizontalAlignment="Center" Command="{Binding SelectTabCommand}" CommandParameter="6"
+                    ToolTip.Tip="Power" AutomationProperties.Name="Power"><PathIcon Data="{StaticResource Icon.Power}" /></Button>
+            <StackPanel Spacing="6" HorizontalAlignment="Center">
+              <Button Classes="rail" Classes.on="{Binding IsQuickTab}" Command="{Binding SelectTabCommand}" CommandParameter="0" ToolTip.Tip="Quick" AutomationProperties.Name="Quick"><PathIcon Data="{StaticResource Icon.Grid}" /></Button>
+              <Button Classes="rail" Classes.on="{Binding IsControlsTab}" Command="{Binding SelectTabCommand}" CommandParameter="1" IsVisible="{Binding HasControlsTab}" ToolTip.Tip="Buttons" AutomationProperties.Name="Buttons"><PathIcon Data="{StaticResource Icon.Gamepad}" /></Button>
+              <Button Classes="rail" Classes.on="{Binding IsPerformanceTab}" Command="{Binding SelectTabCommand}" CommandParameter="2" IsVisible="{Binding HasPerformanceTab}" ToolTip.Tip="Performance" AutomationProperties.Name="Performance"><PathIcon Data="{StaticResource Icon.Speed}" /></Button>
+              <Button Classes="rail" Classes.on="{Binding IsDisplayTab}" Command="{Binding SelectTabCommand}" CommandParameter="3" IsVisible="{Binding HasDisplayTab}" ToolTip.Tip="Display" AutomationProperties.Name="Display"><PathIcon Data="{StaticResource Icon.Sun}" /></Button>
+              <Button Classes="rail" Classes.on="{Binding IsDeviceTab}" Command="{Binding SelectTabCommand}" CommandParameter="4" IsVisible="{Binding HasDeviceTab}" ToolTip.Tip="Device" AutomationProperties.Name="Device"><PathIcon Data="{StaticResource Icon.Devices}" /></Button>
+              <Button Classes="rail" Classes.on="{Binding IsWifiPage}" Command="{Binding SelectTabCommand}" CommandParameter="5" ToolTip.Tip="Wi-Fi" AutomationProperties.Name="Wi-Fi"><PathIcon Data="{StaticResource Icon.Wifi}" /></Button>
             </StackPanel>
-            <!-- The time and the battery, like a console's corner -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Top" Margin="0,4,0,0">
-              <Button Background="Transparent" BorderThickness="0" Padding="4,2" CornerRadius="8" VerticalAlignment="Center" Command="{Binding OpenWifiCommand}"
-                      AutomationProperties.Name="{Binding Wifi.Spoken}" ToolTip.Tip="{Binding Wifi.Spoken}">
-                <StackPanel DataContext="{Binding Wifi}" x:DataType="vm:WifiViewModel">
-                  <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Height="14" IsVisible="{Binding ShowBars}"><Border Width="4" Height="5" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar1}" /><Border Width="4" Height="8" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar2}" /><Border Width="4" Height="11" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar3}" /><Border Width="4" Height="14" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar4}" /></StackPanel>
-                  <PathIcon Data="{StaticResource Icon.Devices}" Width="16" Height="14" IsVisible="{Binding ShowWired}" />
-                </StackPanel>
-              </Button>
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding HasBattery}"
-                          AutomationProperties.Name="Battery">
-                <PathIcon Data="{StaticResource Icon.Bolt}" Width="11" Height="11" Foreground="{StaticResource Accent}" IsVisible="{Binding BatteryCharging}" />
-                <TextBlock Text="{Binding BatteryText}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
-                           Classes.low="{Binding BatteryLow}" />
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <Border Width="24" Height="12" CornerRadius="3" BorderThickness="1.5" BorderBrush="{StaticResource Muted}" Padding="1.5">
-                    <Border HorizontalAlignment="Left" Width="{Binding BatteryFillWidth}" CornerRadius="1.5"
-                            Background="{StaticResource Text}" Classes.low="{Binding BatteryLow}" Classes.charging="{Binding BatteryCharging}" />
-                  </Border>
-                  <Border Width="2" Height="5" CornerRadius="0,1,1,0" Background="{StaticResource Muted}" VerticalAlignment="Center" />
-                </StackPanel>
-              </StackPanel>
-              <TextBlock Text="{Binding Clock}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.Name="Time" />
-            </StackPanel>
-          </Grid>
-          <Border CornerRadius="12" Padding="12,10" Background="{StaticResource Surface2}" BorderThickness="1" BorderBrush="{Binding ProfileBorder}">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <Border Width="34" Height="34" CornerRadius="9" Background="{StaticResource Surface3}" Margin="0,0,10,0" VerticalAlignment="Top">
-                <PathIcon Data="{StaticResource Icon.Gamepad}" Width="16" Height="16" Foreground="{StaticResource Muted}" />
-              </Border>
-              <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock Text="{Binding GameTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Classes="sub" Text="{Binding ProfileSummary}" MaxLines="2" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-              <Border Grid.Column="2" CornerRadius="6" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Top" Background="{Binding ProfileBadgeBackground}">
-                <TextBlock Text="{Binding ProfileKind}" FontSize="10" FontWeight="Bold" Foreground="{Binding ProfileBadgeForeground}" />
-              </Border>
-            </Grid>
-          </Border>
-        </StackPanel>
+          </DockPanel>
+        </Border>
 
-        <!-- Tabs (LB / RB) -->
-        <Border Grid.Row="1" Margin="22,0,22,10" Background="{StaticResource Surface2}" CornerRadius="12" Padding="4">
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto">
+
+        <!-- Header: the section's name; the signal, battery and time like a console's corner -->
+        <Grid Margin="24,20,22,0" ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding TabTitle}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+            <Button Background="Transparent" BorderThickness="0" Padding="4,2" CornerRadius="8" VerticalAlignment="Center" Command="{Binding OpenWifiCommand}"
+                    AutomationProperties.Name="{Binding Wifi.Spoken}" ToolTip.Tip="{Binding Wifi.Spoken}">
+              <StackPanel DataContext="{Binding Wifi}" x:DataType="vm:WifiViewModel">
+                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Height="15" IsVisible="{Binding ShowBars}"><Border Width="4" Height="5" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar1}" /><Border Width="4" Height="8" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar2}" /><Border Width="4" Height="11" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar3}" /><Border Width="4" Height="15" CornerRadius="1" VerticalAlignment="Bottom" Background="{StaticResource Text}" Opacity="{Binding Bar4}" /></StackPanel>
+                <PathIcon Data="{StaticResource Icon.Devices}" Width="16" Height="14" IsVisible="{Binding ShowWired}" />
+              </StackPanel>
+            </Button>
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding HasBattery}" AutomationProperties.Name="Battery">
+              <PathIcon Data="{StaticResource Icon.Bolt}" Width="11" Height="11" Foreground="{StaticResource Accent}" IsVisible="{Binding BatteryCharging}" />
+              <TextBlock Text="{Binding BatteryText}" FontWeight="SemiBold" VerticalAlignment="Center" Classes.low="{Binding BatteryLow}" />
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="24" Height="12" CornerRadius="3" BorderThickness="1.5" BorderBrush="{StaticResource Muted}" Padding="1.5">
+                  <Border HorizontalAlignment="Left" Width="{Binding BatteryFillWidth}" CornerRadius="1.5"
+                          Background="{StaticResource Text}" Classes.low="{Binding BatteryLow}" Classes.charging="{Binding BatteryCharging}" />
+                </Border>
+                <Border Width="2" Height="5" CornerRadius="0,1,1,0" Background="{StaticResource Muted}" VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+            <TextBlock Text="{Binding Clock}" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.Name="Time" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Which profile is in use, on one line: everything changed here goes to it -->
+        <Border Grid.Row="1" Margin="22,14,22,10" CornerRadius="12" Padding="12,9" Background="{StaticResource Surface2}" BorderThickness="1" BorderBrush="{Binding ProfileBorder}"
+                ToolTip.Tip="{Binding ProfileSummary}">
           <Grid ColumnDefinitions="Auto,*,Auto">
-            <TextBlock Text="{Binding LB, Source={x:Static vm:PadGlyphs.Current}}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Faint}"
-                       VerticalAlignment="Center" Margin="6,0,4,0" />
-            <UniformGrid Grid.Column="1" Rows="1">
-              <Button Classes="tab" Classes.on="{Binding IsQuickTab}" Command="{Binding SelectTabCommand}" CommandParameter="0" AutomationProperties.Name="Quick">
-                <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource Icon.Grid}" Width="13" Height="13" /><TextBlock Text="Quick" FontSize="13" FontWeight="SemiBold" /></StackPanel>
-              </Button>
-              <Button Classes="tab" Classes.on="{Binding IsControlsTab}" Command="{Binding SelectTabCommand}" CommandParameter="1"
-                      IsVisible="{Binding HasControlsTab}" AutomationProperties.Name="Buttons">
-                <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Buttons" FontSize="13" FontWeight="SemiBold" /></StackPanel>
-              </Button>
-              <Button Classes="tab" Classes.on="{Binding IsPerformanceTab}" Command="{Binding SelectTabCommand}" CommandParameter="2"
-                      IsVisible="{Binding HasPerformanceTab}" AutomationProperties.Name="Performance">
-                <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource Icon.Speed}" Width="13" Height="13" /><TextBlock Text="Power" FontSize="13" FontWeight="SemiBold" /></StackPanel>
-              </Button>
-              <Button Classes="tab" Classes.on="{Binding IsDisplayTab}" Command="{Binding SelectTabCommand}" CommandParameter="3"
-                      IsVisible="{Binding HasDisplayTab}" AutomationProperties.Name="Display">
-                <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource Icon.Pc}" Width="13" Height="13" /><TextBlock Text="Display" FontSize="13" FontWeight="SemiBold" /></StackPanel>
-              </Button>
-              <Button Classes="tab" Classes.on="{Binding IsDeviceTab}" Command="{Binding SelectTabCommand}" CommandParameter="4"
-                      IsVisible="{Binding HasDeviceTab}" AutomationProperties.Name="Device">
-                <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource Icon.Gamepad}" Width="13" Height="13" /><TextBlock Text="Device" FontSize="13" FontWeight="SemiBold" /></StackPanel>
-              </Button>
-            </UniformGrid>
-            <TextBlock Grid.Column="2" Text="{Binding RB, Source={x:Static vm:PadGlyphs.Current}}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Faint}"
-                       VerticalAlignment="Center" Margin="4,0,6,0" />
+            <PathIcon Data="{StaticResource Icon.Gamepad}" Width="16" Height="16" Foreground="{StaticResource Muted}" Margin="2,0,12,0" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="{Binding GameTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="sub" Text="{Binding ProfileSummary}" MaxLines="1" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+            </StackPanel>
+            <Border Grid.Column="2" CornerRadius="6" Padding="7,3" Margin="10,0,0,0" VerticalAlignment="Center" Background="{Binding ProfileBadgeBackground}">
+              <TextBlock Text="{Binding ProfileKind}" FontSize="10" FontWeight="Bold" Foreground="{Binding ProfileBadgeForeground}" />
+            </Border>
           </Grid>
         </Border>
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Spacing="14" Margin="22,4,22,8">
-            <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="12,8"
+          <StackPanel Spacing="18" Margin="22,6,22,16">
+            <Border Background="{StaticResource AccentSoft}" CornerRadius="12" Padding="14,10"
                     IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <TextBlock FontSize="13" Foreground="{StaticResource Accent}" Text="{Binding Message}" TextWrapping="Wrap" />
+              <TextBlock Foreground="{StaticResource Accent}" Text="{Binding Message}" TextWrapping="Wrap" />
             </Border>
 
             <!-- ================= Wi-Fi ================= -->
             <StackPanel IsVisible="{Binding IsWifiPage}">
             <StackPanel Spacing="12" DataContext="{Binding Wifi}" x:DataType="vm:WifiViewModel">
               <Grid ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock FontSize="17" FontWeight="SemiBold" Text="Wi-Fi" />
-                  <TextBlock Classes="sub" Text="{Binding Summary}" />
-                </StackPanel>
+                <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding Radio}" IsVisible="{Binding Has}" OnContent="" OffContent="" AutomationProperties.Name="Wi-Fi on or off" />
               </Grid>
               <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="12,8" IsVisible="{Binding HasMessage}">
@@ -206,7 +209,7 @@
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:WifiRow">
-                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="{StaticResource Surface2}" Padding="14,10" CornerRadius="12"
+                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="{StaticResource Surface2}" Padding="16,13" CornerRadius="14"
                               Command="{Binding $parent[ItemsControl].((vm:WifiViewModel)DataContext).ChooseCommand}" CommandParameter="{Binding}"
                               AutomationProperties.Name="{Binding Name}">
                         <Grid ColumnDefinitions="*,Auto,Auto">
@@ -267,7 +270,7 @@
             </StackPanel>
 
             <!-- ================= Buttons: changed while you play ================= -->
-            <StackPanel Spacing="14" IsVisible="{Binding IsControlsTab}">
+            <StackPanel Spacing="18" IsVisible="{Binding IsControlsTab}">
             <StackPanel Spacing="14" DataContext="{Binding Pad}" x:DataType="vm:PadChangesViewModel" Name="PadPanel">
               <TextBlock Classes="section" Text="{Binding Title}" />
               <TextBlock Classes="sub" TextWrapping="Wrap" Text="{Binding Problem}" IsVisible="{Binding HasProblem}" />
@@ -319,62 +322,50 @@
             </StackPanel>
 
             <!-- ================= Quick ================= -->
-            <StackPanel Spacing="14" IsVisible="{Binding IsQuickTab}">
+            <StackPanel Spacing="18" IsVisible="{Binding IsQuickTab}">
               <StackPanel Spacing="6" IsVisible="{Binding OverStream}">
                 <TextBlock Classes="section" Text="STREAM" />
-                <UniformGrid Columns="3" Margin="-3,0">
+                <UniformGrid Columns="2" Margin="-4,0">
                   <Button Classes="tile" Command="{Binding CloseCommand}" Classes.focus-first="{Binding OverStream}" AutomationProperties.Name="Resume">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Play}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Resume" /><TextBlock Classes="tilestate" Text="Back to the game" /></StackPanel>
+                    <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Play}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Resume" /><TextBlock Classes="tilestate" Text="Back to the game" /></StackPanel></Grid>
                   </Button>
                   <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="key stats" AutomationProperties.Name="Stats">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Pulse}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Stats" /><TextBlock Classes="tilestate" Text="On or off" /></StackPanel>
+                    <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Pulse}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Stats" /><TextBlock Classes="tilestate" Text="On or off" /></StackPanel></Grid>
                   </Button>
                   <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="key shot" AutomationProperties.Name="Screenshot">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Camera}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Screenshot" /><TextBlock Classes="tilestate" Text="Of the stream" /></StackPanel>
+                    <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Camera}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Screenshot" /><TextBlock Classes="tilestate" Text="Of the stream" /></StackPanel></Grid>
                   </Button>
                   <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="key clip" AutomationProperties.Name="Save clip">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Clips}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Save clip" /><TextBlock Classes="tilestate" Text="The last moments" /></StackPanel>
+                    <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Clips}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Save clip" /><TextBlock Classes="tilestate" Text="The last moments" /></StackPanel></Grid>
                   </Button>
                   <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="own-menu" AutomationProperties.Name="Stream options">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Settings}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Stream options" /><TextBlock Classes="tilestate" Text="Picture, sound, chat" /></StackPanel>
+                    <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Settings}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Stream options" /><TextBlock Classes="tilestate" Text="Picture, sound, chat" /></StackPanel></Grid>
                   </Button>
                   <Button Classes="tile" Command="{Binding TellCommand}" CommandParameter="leave" AutomationProperties.Name="Leave">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Logout}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Leave" /><TextBlock Classes="tilestate" Text="End the stream" /></StackPanel>
+                    <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Logout}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Leave" /><TextBlock Classes="tilestate" Text="End the stream" /></StackPanel></Grid>
                   </Button>
                 </UniformGrid>
               </StackPanel>
-              <StackPanel Spacing="6" IsVisible="{Binding ShowPlaces}">
+              <StackPanel Spacing="8" IsVisible="{Binding ShowPlaces}">
                 <TextBlock Classes="section" Text="VEXEL" />
-                <UniformGrid Columns="3" Margin="-3,0">
-                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Home" AutomationProperties.Name="Home">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Home}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Home" /><TextBlock Classes="tilestate" Text="Your games" /></StackPanel>
+                <UniformGrid Rows="1" Margin="-2,0">
+                  <Button Classes="place" Command="{Binding PlaceCommand}" CommandParameter="Home" ToolTip.Tip="Home" AutomationProperties.Name="Home">
+                    <StackPanel Spacing="6"><Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource Surface2}" HorizontalAlignment="Center"><PathIcon Data="{StaticResource Icon.Home}" Width="19" Height="19" /></Border><TextBlock Text="Home" /></StackPanel>
                   </Button>
-                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Library" AutomationProperties.Name="Library">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Grid}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Library" /><TextBlock Classes="tilestate" Text="All games" /></StackPanel>
+                  <Button Classes="place" Command="{Binding PlaceCommand}" CommandParameter="Library" ToolTip.Tip="Library" AutomationProperties.Name="Library">
+                    <StackPanel Spacing="6"><Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource Surface2}" HorizontalAlignment="Center"><PathIcon Data="{StaticResource Icon.Grid}" Width="19" Height="19" /></Border><TextBlock Text="Library" /></StackPanel>
                   </Button>
-                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Friends" AutomationProperties.Name="Friends">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Friends}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Friends" /><TextBlock Classes="tilestate" Text="Who is on" /></StackPanel>
+                  <Button Classes="place" Command="{Binding PlaceCommand}" CommandParameter="Friends" ToolTip.Tip="Friends" AutomationProperties.Name="Friends">
+                    <StackPanel Spacing="6"><Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource Surface2}" HorizontalAlignment="Center"><PathIcon Data="{StaticResource Icon.Friends}" Width="19" Height="19" /></Border><TextBlock Text="Friends" /></StackPanel>
                   </Button>
-                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Party" AutomationProperties.Name="Party">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Mic}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Party" /><TextBlock Classes="tilestate" Text="Voice chat" /></StackPanel>
+                  <Button Classes="place" Command="{Binding PlaceCommand}" CommandParameter="Party" ToolTip.Tip="Party" AutomationProperties.Name="Party">
+                    <StackPanel Spacing="6"><Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource Surface2}" HorizontalAlignment="Center"><PathIcon Data="{StaticResource Icon.Mic}" Width="19" Height="19" /></Border><TextBlock Text="Party" /></StackPanel>
                   </Button>
-                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Notifications" AutomationProperties.Name="Notifications">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Bell}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Notifications" /><TextBlock Classes="tilestate" Text="Invites and more" /></StackPanel>
+                  <Button Classes="place" Command="{Binding PlaceCommand}" CommandParameter="Notifications" ToolTip.Tip="Notifications" AutomationProperties.Name="Notifications">
+                    <StackPanel Spacing="6"><Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource Surface2}" HorizontalAlignment="Center"><PathIcon Data="{StaticResource Icon.Bell}" Width="19" Height="19" /></Border><TextBlock Text="Alerts" /></StackPanel>
                   </Button>
-                  <Button Classes="tile" Command="{Binding PlaceCommand}" CommandParameter="Settings" AutomationProperties.Name="Vexel settings">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Settings}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Vexel settings" /><TextBlock Classes="tilestate" Text="All of them" /></StackPanel>
+                  <Button Classes="place" Command="{Binding PlaceCommand}" CommandParameter="Settings" ToolTip.Tip="Vexel settings" AutomationProperties.Name="Vexel settings">
+                    <StackPanel Spacing="6"><Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource Surface2}" HorizontalAlignment="Center"><PathIcon Data="{StaticResource Icon.Settings}" Width="19" Height="19" /></Border><TextBlock Text="Settings" /></StackPanel>
                   </Button>
                 </UniformGrid>
               </StackPanel>
@@ -392,29 +383,25 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Border Classes="group" IsVisible="{Binding HasBrightness}">
-                <StackPanel Spacing="4">
-                  <Grid ColumnDefinitions="Auto,*,44">
-                    <PathIcon Data="{StaticResource Icon.Sun}" Width="17" Height="17" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
-                    <Slider Grid.Column="1" Classes="focus-first" Minimum="1" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Brightness}"
-                            AutomationProperties.Name="Brightness" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Classes="value" TextAlignment="Right" Text="{Binding BrightnessText}" />
-                  </Grid>
-                  <Grid ColumnDefinitions="Auto,*,44" IsVisible="{Binding HasVolume}">
-                    <PathIcon Data="{StaticResource Icon.Volume}" Width="17" Height="17" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
-                    <Slider Grid.Column="1" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Volume}"
-                            AutomationProperties.Name="Volume" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Classes="value" TextAlignment="Right" Text="{Binding VolumeText}" />
-                  </Grid>
+              <Border Classes="group" IsVisible="{Binding HasSliders}">
+                <StackPanel Spacing="10">
+                  <StackPanel Spacing="2" IsVisible="{Binding HasBrightness}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <PathIcon Data="{StaticResource Icon.Sun}" Width="18" Height="18" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
+                      <TextBlock Grid.Column="1" Text="Brightness" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="value" Text="{Binding BrightnessText}" />
+                    </Grid>
+                    <Slider Classes="focus-first" Minimum="1" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Brightness}" AutomationProperties.Name="Brightness" />
+                  </StackPanel>
+                  <StackPanel Spacing="2" IsVisible="{Binding HasVolume}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <PathIcon Data="{StaticResource Icon.Volume}" Width="18" Height="18" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
+                      <TextBlock Grid.Column="1" Text="Volume" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="value" Text="{Binding VolumeText}" />
+                    </Grid>
+                    <Slider Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Volume}" AutomationProperties.Name="Volume" />
+                  </StackPanel>
                 </StackPanel>
-              </Border>
-              <Border Classes="group" IsVisible="{Binding !HasBrightness}">
-                <Grid ColumnDefinitions="Auto,*,44" IsVisible="{Binding HasVolume}">
-                  <PathIcon Data="{StaticResource Icon.Volume}" Width="17" Height="17" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
-                  <Slider Grid.Column="1" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Volume}"
-                          AutomationProperties.Name="Volume" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="2" Classes="value" TextAlignment="Right" Text="{Binding VolumeText}" />
-                </Grid>
               </Border>
 
               <StackPanel Spacing="8" IsVisible="{Binding HasModes}">
@@ -431,73 +418,57 @@
                         IsVisible="{Binding PerformanceNeedsSetup}" />
               </StackPanel>
 
-              <UniformGrid Columns="3" Margin="-3,0">
+              <UniformGrid Columns="2" Margin="-4,0">
                 <ToggleButton Classes="tile" IsChecked="{Binding FanMax}" IsEnabled="{Binding PerformanceReady}" IsVisible="{Binding CanMaxFan}"
                               AutomationProperties.Name="Fan at full speed">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Fan}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Max fan" /><TextBlock Classes="tilestate" Text="{Binding FanMax, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Fan}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Max fan" /><TextBlock Classes="tilestate" Text="{Binding FanMax, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel></Grid>
                 </ToggleButton>
                 <ToggleButton Classes="tile" IsChecked="{Binding CpuBoost}" IsEnabled="{Binding CpuBoostReady}" IsVisible="{Binding HasCpuBoost}"
                               AutomationProperties.Name="CPU boost">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Chip}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="CPU boost" /><TextBlock Classes="tilestate" Text="{Binding CpuBoost, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Chip}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="CPU boost" /><TextBlock Classes="tilestate" Text="{Binding CpuBoost, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel></Grid>
                 </ToggleButton>
                 <ToggleButton Classes="tile" IsChecked="{Binding Party.VoiceMuted}" IsVisible="{Binding Party.InParty, FallbackValue=False}" AutomationProperties.Name="Mute party microphone">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.MicOff}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Mute party" /><TextBlock Classes="tilestate" Text="{Binding Party.VoiceMuted, Converter={x:Static vm:QuickMenuViewModel.OnOff}, FallbackValue=Off}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.MicOff}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Mute party" /><TextBlock Classes="tilestate" Text="{Binding Party.VoiceMuted, Converter={x:Static vm:QuickMenuViewModel.OnOff}, FallbackValue=Off}" /></StackPanel></Grid>
                 </ToggleButton>
                 <ToggleButton Classes="tile" IsChecked="{Binding MicMuted}" IsVisible="{Binding HasMic}" AutomationProperties.Name="Mute microphone">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.MicOff}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Mute mic" /><TextBlock Classes="tilestate" Text="{Binding MicMuted, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.MicOff}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Mute mic" /><TextBlock Classes="tilestate" Text="{Binding MicMuted, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel></Grid>
                 </ToggleButton>
                 <ToggleButton Classes="tile" IsChecked="{Binding Afmf}" IsVisible="{Binding HasAfmf}" AutomationProperties.Name="Fluid Motion Frames">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Sparkle}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Fluid Motion" /><TextBlock Classes="tilestate" Text="{Binding Afmf, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Sparkle}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Fluid Motion" /><TextBlock Classes="tilestate" Text="{Binding Afmf, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel></Grid>
                 </ToggleButton>
                 <ToggleButton Classes="tile" IsChecked="{Binding Rsr}" IsVisible="{Binding HasRsr}" AutomationProperties.Name="Radeon Super Resolution">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Upscale}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="RSR" /><TextBlock Classes="tilestate" Text="{Binding Rsr, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Upscale}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="RSR" /><TextBlock Classes="tilestate" Text="{Binding Rsr, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel></Grid>
                 </ToggleButton>
                 <Button Classes="tile" Classes.on="{Binding ControllerIsDesktop}" Command="{Binding CycleControllerCommand}" IsVisible="{Binding HasControllerMode}"
                         AutomationProperties.Name="Controller mode">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Gamepad}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Controller" /><TextBlock Classes="tilestate" Text="{Binding ControllerShort}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Gamepad}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Controller" /><TextBlock Classes="tilestate" Text="{Binding ControllerShort}" /></StackPanel></Grid>
                 </Button>
                 <Button Classes="tile" Command="{Binding ScreenshotCommand}" AutomationProperties.Name="Screenshot">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Camera}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Screenshot" /><TextBlock Classes="tilestate" Text="Of the game" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Camera}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Screenshot" /><TextBlock Classes="tilestate" Text="Of the game" /></StackPanel></Grid>
                 </Button>
                 <Button Classes="tile" Command="{Binding KeyboardCommand}" IsVisible="{Binding HasKeyboard}" AutomationProperties.Name="Keyboard">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Keyboard}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Keyboard" /><TextBlock Classes="tilestate" Text="On screen" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Keyboard}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Keyboard" /><TextBlock Classes="tilestate" Text="On screen" /></StackPanel></Grid>
                 </Button>
                 <Button Classes="tile" Command="{Binding NextStatsCommand}" IsVisible="{Binding HasStats}" AutomationProperties.Name="Performance display over games">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Speed}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Game stats" /><TextBlock Classes="tilestate" Text="{Binding StatsText}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Speed}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Game stats" /><TextBlock Classes="tilestate" Text="{Binding StatsText}" /></StackPanel></Grid>
                 </Button>
                 <ToggleButton Classes="tile" IsChecked="{Binding Sounds}" AutomationProperties.Name="Navigation sounds">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Volume}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Menu sounds" /><TextBlock Classes="tilestate" Text="{Binding Sounds, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Volume}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Menu sounds" /><TextBlock Classes="tilestate" Text="{Binding Sounds, Converter={x:Static vm:QuickMenuViewModel.OnOff}}" /></StackPanel></Grid>
                 </ToggleButton>
                 <Button Classes="tile" Command="{Binding TaskManagerCommand}" AutomationProperties.Name="Task manager">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Pulse}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Tasks" /><TextBlock Classes="tilestate" Text="What's running" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Pulse}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Tasks" /><TextBlock Classes="tilestate" Text="What's running" /></StackPanel></Grid>
                 </Button>
                 <Button Classes="tile" Command="{Binding DesktopCommand}" AutomationProperties.Name="Desktop">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Pc}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Desktop" /><TextBlock Classes="tilestate" Text="Show it" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Pc}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Desktop" /><TextBlock Classes="tilestate" Text="Show it" /></StackPanel></Grid>
                 </Button>
                 <Button Classes="tile" Command="{Binding OpenWifiCommand}" AutomationProperties.Name="Wi-Fi">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Wifi}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Wi-Fi" /><TextBlock Classes="tilestate" Text="{Binding Wifi.Tile}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Wifi}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Wi-Fi" /><TextBlock Classes="tilestate" Text="{Binding Wifi.Tile}" /></StackPanel></Grid>
                 </Button>
                 <Button Classes="tile" Command="{Binding OpenSettingsCommand}" CommandParameter="bluetooth" IsVisible="{Binding HasWifiSettings}" AutomationProperties.Name="Bluetooth settings">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Bluetooth}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Bluetooth" /><TextBlock Classes="tilestate" Text="Devices" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Bluetooth}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Bluetooth" /><TextBlock Classes="tilestate" Text="Devices" /></StackPanel></Grid>
                 </Button>
                 <Button Classes="tile" Command="{Binding OpenSettingsCommand}" CommandParameter="system" AutomationProperties.Name="Settings">
-                  <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Settings}" Width="18" Height="18" HorizontalAlignment="Left" />
-                    <TextBlock Classes="tilename" Text="Settings" /><TextBlock Classes="tilestate" Text="{Binding SystemSettingsName}" /></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Settings}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Settings" /><TextBlock Classes="tilestate" Text="{Binding SystemSettingsName}" /></StackPanel></Grid>
                 </Button>
               </UniformGrid>
 
@@ -528,44 +499,41 @@
                 </ItemsControl>
               </StackPanel>
 
-              <!-- Power: the computer's own buttons. Restart, shut down, sign out and quit ask for a second press. -->
-              <StackPanel Spacing="6">
-                <TextBlock Classes="section" Text="POWER" />
-                <UniformGrid Columns="3" Margin="-3,0">
-                  <Button Classes="tile" Command="{Binding PowerActionCommand}" CommandParameter="sleep" AutomationProperties.Name="Sleep">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Moon}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Sleep" /><TextBlock Classes="tilestate" Text="Pick up later" /></StackPanel>
-                  </Button>
-                  <Button Classes="tile" Classes.on="{Binding ConfirmingRestart}" Command="{Binding PowerActionCommand}" CommandParameter="restart" AutomationProperties.Name="Restart">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Refresh}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Restart" /><TextBlock Classes="tilestate" Text="{Binding RestartState}" /></StackPanel>
-                  </Button>
-                  <Button Classes="tile" Classes.on="{Binding ConfirmingShutDown}" Command="{Binding PowerActionCommand}" CommandParameter="shutdown" AutomationProperties.Name="Shut down">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Power}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Shut down" /><TextBlock Classes="tilestate" Text="{Binding ShutDownState}" /></StackPanel>
-                  </Button>
-                  <Button Classes="tile" Command="{Binding PowerActionCommand}" CommandParameter="lock" AutomationProperties.Name="Lock">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Lock}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Lock" /><TextBlock Classes="tilestate" Text="Screen off" /></StackPanel>
-                  </Button>
-                  <Button Classes="tile" Classes.on="{Binding ConfirmingSignOut}" Command="{Binding PowerActionCommand}" CommandParameter="signout"
-                          IsVisible="{Binding HasSignOut}" AutomationProperties.Name="{Binding SignOutName}">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Logout}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="{Binding SignOutName}" /><TextBlock Classes="tilestate" Text="{Binding SignOutState}" /></StackPanel>
-                  </Button>
-                  <Button Classes="tile" Classes.on="{Binding ConfirmingQuit}" Command="{Binding PowerActionCommand}" CommandParameter="quit" AutomationProperties.Name="Quit Vexel">
-                    <StackPanel Spacing="5"><PathIcon Data="{StaticResource Icon.Close}" Width="18" Height="18" HorizontalAlignment="Left" />
-                      <TextBlock Classes="tilename" Text="Quit Vexel" /><TextBlock Classes="tilestate" Text="{Binding QuitState}" /></StackPanel>
-                  </Button>
-                </UniformGrid>
-              </StackPanel>
-
               <TextBlock Classes="sub" IsVisible="{Binding !HasAnything}"
                          Text="Brightness, performance and power limit work on handhelds, laptops and PCs. This computer has none of them." />
             </StackPanel>
 
+            <!-- ================= Power ================= -->
+            <StackPanel Spacing="18" IsVisible="{Binding IsPowerTab}">
+              <!-- Power: the computer's own buttons. Restart, shut down, sign out and quit ask for a second press. -->
+                <StackPanel Spacing="8">
+                  <UniformGrid Columns="2" Margin="-4,0">
+                    <Button Classes="tile" Command="{Binding PowerActionCommand}" CommandParameter="sleep" Classes.focus-first="True" AutomationProperties.Name="Sleep">
+                      <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Moon}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Sleep" /><TextBlock Classes="tilestate" Text="Pick up later" /></StackPanel></Grid>
+                    </Button>
+                    <Button Classes="tile" Classes.on="{Binding ConfirmingRestart}" Command="{Binding PowerActionCommand}" CommandParameter="restart" AutomationProperties.Name="Restart">
+                      <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Refresh}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Restart" /><TextBlock Classes="tilestate" Text="{Binding RestartState}" /></StackPanel></Grid>
+                    </Button>
+                    <Button Classes="tile" Classes.on="{Binding ConfirmingShutDown}" Command="{Binding PowerActionCommand}" CommandParameter="shutdown" AutomationProperties.Name="Shut down">
+                      <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Power}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Shut down" /><TextBlock Classes="tilestate" Text="{Binding ShutDownState}" /></StackPanel></Grid>
+                    </Button>
+                    <Button Classes="tile" Command="{Binding PowerActionCommand}" CommandParameter="lock" AutomationProperties.Name="Lock">
+                      <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Lock}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Lock" /><TextBlock Classes="tilestate" Text="Screen off" /></StackPanel></Grid>
+                    </Button>
+                    <Button Classes="tile" Classes.on="{Binding ConfirmingSignOut}" Command="{Binding PowerActionCommand}" CommandParameter="signout"
+                            IsVisible="{Binding HasSignOut}" AutomationProperties.Name="{Binding SignOutName}">
+                      <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Logout}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="{Binding SignOutName}" /><TextBlock Classes="tilestate" Text="{Binding SignOutState}" /></StackPanel></Grid>
+                    </Button>
+                    <Button Classes="tile" Classes.on="{Binding ConfirmingQuit}" Command="{Binding PowerActionCommand}" CommandParameter="quit" AutomationProperties.Name="Quit Vexel">
+                      <Grid ColumnDefinitions="Auto,*"><PathIcon Classes="tileicon" Data="{StaticResource Icon.Close}" /><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1"><TextBlock Classes="tilename" Text="Quit Vexel" /><TextBlock Classes="tilestate" Text="{Binding QuitState}" /></StackPanel></Grid>
+                    </Button>
+                  </UniformGrid>
+                </StackPanel>
+              <TextBlock Classes="sub" Text="Restart, shut down, sign out and quit ask for a second press." />
+            </StackPanel>
+
             <!-- ================= Performance ================= -->
-            <StackPanel Spacing="14" IsVisible="{Binding IsPerformanceTab}">
+            <StackPanel Spacing="18" IsVisible="{Binding IsPerformanceTab}">
               <StackPanel Spacing="8" IsVisible="{Binding HasModes}">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Classes="section" Text="MODE" />
@@ -600,7 +568,7 @@
                 </StackPanel>
               </Border>
 
-              <Border Classes="group" Padding="14,6" IsVisible="{Binding CanMaxFan}">
+              <Border Classes="group" Padding="18,10" IsVisible="{Binding CanMaxFan}">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                   <PathIcon Data="{StaticResource Icon.Fan}" Width="17" Height="17" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -610,7 +578,7 @@
                   <ToggleSwitch Grid.Column="2" IsChecked="{Binding FanMax}" IsEnabled="{Binding PerformanceReady}" OnContent="" OffContent="" AutomationProperties.Name="Fan at full speed" />
                 </Grid>
               </Border>
-              <Border Classes="group" Padding="14,6" IsVisible="{Binding HasCpuBoost}">
+              <Border Classes="group" Padding="18,10" IsVisible="{Binding HasCpuBoost}">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                   <PathIcon Data="{StaticResource Icon.Chip}" Width="17" Height="17" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -641,14 +609,16 @@
             </StackPanel>
 
             <!-- ================= Display ================= -->
-            <StackPanel Spacing="14" IsVisible="{Binding IsDisplayTab}">
+            <StackPanel Spacing="18" IsVisible="{Binding IsDisplayTab}">
               <Border Classes="group" IsVisible="{Binding HasBrightness}">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                  <PathIcon Data="{StaticResource Icon.Sun}" Width="17" Height="17" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
-                  <Slider Grid.Column="1" Classes="focus-first" Minimum="1" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Brightness}"
-                          AutomationProperties.Name="Brightness" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="2" Classes="value" Margin="10,0,0,0"><Run Classes="custom" Text="{Binding BrightnessCustom}" /><Run Text="{Binding BrightnessText}" /></TextBlock>
-                </Grid>
+                <StackPanel Spacing="2">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <PathIcon Data="{StaticResource Icon.Sun}" Width="18" Height="18" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
+                    <TextBlock Grid.Column="1" Text="Brightness" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="value"><Run Classes="custom" Text="{Binding BrightnessCustom}" /><Run Text="{Binding BrightnessText}" /></TextBlock>
+                  </Grid>
+                  <Slider Classes="focus-first" Minimum="1" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Brightness}" AutomationProperties.Name="Brightness" />
+                </StackPanel>
               </Border>
 
               <StackPanel Spacing="8" IsVisible="{Binding HasSizes}">
@@ -688,7 +658,7 @@
 
               <StackPanel Spacing="8" IsVisible="{Binding HasAmd}">
                 <TextBlock Classes="section" Text="AMD GRAPHICS" />
-                <Border Classes="group" Padding="14,6" IsVisible="{Binding HasAfmf}">
+                <Border Classes="group" Padding="18,10" IsVisible="{Binding HasAfmf}">
                   <Grid ColumnDefinitions="Auto,*,Auto">
                     <PathIcon Data="{StaticResource Icon.Sparkle}" Width="17" Height="17" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -698,7 +668,7 @@
                     <ToggleSwitch Grid.Column="2" IsChecked="{Binding Afmf}" OnContent="" OffContent="" AutomationProperties.Name="Fluid Motion Frames" />
                   </Grid>
                 </Border>
-                <Border Classes="group" Padding="14,6" IsVisible="{Binding HasRsr}">
+                <Border Classes="group" Padding="18,10" IsVisible="{Binding HasRsr}">
                   <Grid ColumnDefinitions="Auto,*,Auto">
                     <PathIcon Data="{StaticResource Icon.Upscale}" Width="17" Height="17" Foreground="{StaticResource Muted}" Margin="0,0,12,0" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -712,7 +682,7 @@
             </StackPanel>
 
             <!-- ================= Device ================= -->
-            <StackPanel Spacing="14" IsVisible="{Binding IsDeviceTab}">
+            <StackPanel Spacing="18" IsVisible="{Binding IsDeviceTab}">
               <StackPanel Spacing="8" IsVisible="{Binding HasControllerMode}">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Classes="section" Text="CONTROLLER" />
@@ -753,15 +723,19 @@
                 </ItemsControl>
               </StackPanel>
 
-              <Border Classes="group" Padding="14,6" IsVisible="{Binding HasOemButton}">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel VerticalAlignment="Center">
-                    <TextBlock FontWeight="SemiBold"><Run Text="Use the " /><Run Text="{Binding OemButtonName}" /></TextBlock>
-                    <TextBlock Classes="sub" Text="Opens this menu instead of the maker's app" />
-                  </StackPanel>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding OemButton}" OnContent="" OffContent="" AutomationProperties.Name="Use the handheld's own button" />
-                </Grid>
+              <Border Classes="group" IsVisible="{Binding HasOemButton}">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                      <TextBlock FontWeight="SemiBold"><Run Text="Use the " /><Run Text="{Binding OemButtonName}" /></TextBlock>
+                      <TextBlock Classes="sub" Text="Opens this menu instead of the maker's app" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding OemButton}" OnContent="" OffContent="" AutomationProperties.Name="Use the handheld's own button" />
+                  </Grid>
+                  <Button Classes="ghost" HorizontalAlignment="Left" Content="Check the button" Command="{Binding CheckOemButtonCommand}" IsVisible="{Binding OemButton}" />
+                </StackPanel>
               </Border>
+              <TextBlock Classes="sub" Text="{Binding ButtonHint}" />
 
               <Button Classes="ghost" HorizontalAlignment="Left" Command="{Binding ResetGameCommand}" IsVisible="{Binding HasGameProfile}"
                       Content="Back to the default profile" />
@@ -769,19 +743,69 @@
           </StackPanel>
         </ScrollViewer>
 
-        <!-- Footer -->
-        <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="22,12,22,16">
+        <!-- Footer: back to what's playing; B (or a click outside) closes -->
+        <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="22,12,22,14">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock FontSize="11" Foreground="{StaticResource Faint}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" Text="{Binding ButtonHint}" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-              <Button Classes="ghost" Command="{Binding BackToGameCommand}" IsVisible="{Binding CanBackToGame}" Content="Back to game" />
-              <Button Classes="primary" Command="{Binding CloseCommand}">
-                <TextBlock><Run Text="Done  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>
-              </Button>
-            </StackPanel>
+            <Button Classes="primary" Command="{Binding BackToGameCommand}" IsVisible="{Binding CanBackToGame}" Content="Back to game" HorizontalAlignment="Left" />
+            <Button Grid.Column="1" Classes="ghost" Command="{Binding CloseCommand}" AutomationProperties.Name="Close">
+              <TextBlock><Run Text="Close  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{StaticResource Faint}" /></TextBlock>
+            </Button>
           </Grid>
         </Border>
       </Grid>
+      </Grid>
+
+      <!-- The handheld button's setup: each step and how it went, over the menu -->
+      <Panel IsVisible="{Binding ButtonSetup.IsOpen}" Background="{StaticResource Surface}">
+        <ScrollViewer DataContext="{Binding ButtonSetup}" x:DataType="vm:ButtonSetupViewModel" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="32,32,32,24" Spacing="20" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Steps}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SetupStep">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Panel>
+                      <Border Classes="stepdot" BorderThickness="2" BorderBrush="{StaticResource Line}" IsVisible="{Binding IsWaiting}" />
+                      <Border Classes="stepdot" BorderThickness="2" BorderBrush="{StaticResource Accent}" IsVisible="{Binding IsWorking}">
+                        <Ellipse Width="8" Height="8" Fill="{StaticResource Accent}" />
+                      </Border>
+                      <Border Classes="stepdot" Background="{StaticResource Accent}" IsVisible="{Binding IsDone}">
+                        <PathIcon Data="{StaticResource Icon.Check}" Width="12" Height="12" Foreground="{StaticResource Bg}" />
+                      </Border>
+                      <Border Classes="stepdot" Background="{StaticResource Bad}" IsVisible="{Binding IsFailed}">
+                        <PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10" Foreground="White" />
+                      </Border>
+                      <Border Classes="stepdot" Background="{StaticResource Surface3}" IsVisible="{Binding IsSkipped}">
+                        <Border Width="10" Height="2" CornerRadius="1" Background="{StaticResource Muted}" />
+                      </Border>
+                    </Panel>
+                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center" Margin="0,2,0,0">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Classes="sub" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding Asking}">
+              <Button Classes="primary focus-first" Content="{Binding AskYes}" Command="{Binding YesCommand}" />
+              <Button Classes="ghost" Content="Skip" Command="{Binding SkipCommand}" />
+            </StackPanel>
+            <Border Background="{StaticResource AccentSoft}" CornerRadius="12" Padding="14,10" IsVisible="{Binding HasSummary}">
+              <TextBlock Foreground="{StaticResource Accent}" Text="{Binding Summary}" TextWrapping="Wrap" />
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="primary" Content="Allow access" Command="{Binding AllowCommand}" IsVisible="{Binding CanAllowAccess}" />
+              <Button Classes="primary" Content="Try again" Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" />
+              <Button Classes="ghost" Classes.focus-first="{Binding Finished}" Command="{Binding CloseCommand}">
+                <TextBlock><Run Text="{Binding CloseText}" /><Run Text="  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" Foreground="{StaticResource Faint}" /></TextBlock>
+              </Button>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+      </Panel>
     </Border>
     </LayoutTransformControl>
   </Panel>

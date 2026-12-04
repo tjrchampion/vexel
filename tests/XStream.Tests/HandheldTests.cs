@@ -18,6 +18,25 @@ static class HandheldTests
 
     public static IEnumerable<(string, Action)> All =>
     [
+        ("Handheld button: only Armoury Crate's services are paused, and put back with the start type they had", () =>
+        {
+            True(MakerServices.IsMakerService("ArmouryCrateService") && MakerServices.IsMakerService("ArmouryCrateControlInterface"), "Armoury Crate's");
+            True(!MakerServices.IsMakerService("WSearch") && !MakerServices.IsMakerService("ArmouryCrate x") && !MakerServices.IsMakerService("ArmouryCrate&calc"), "nothing else");
+            var ran = new List<string>();
+            string? Run(string f, IEnumerable<string> a) { ran.Add(f + " " + string.Join(' ', a)); return null; }
+            Eq(null, MakerServices.Do(["maker-service-pause", "ArmouryCrateService"], Run));
+            Eq("sc.exe config ArmouryCrateService start= demand|sc.exe stop ArmouryCrateService", string.Join('|', ran));
+            ran.Clear();
+            Eq(null, MakerServices.Do(["maker-service-restore", "ArmouryCrateService", "2", "1"], Run));
+            Eq("sc.exe config ArmouryCrateService start= delayed-auto|sc.exe start ArmouryCrateService", string.Join('|', ran));
+            ran.Clear();
+            Eq(null, MakerServices.Do(["maker-service-restore", "ArmouryCrateService", "4", "0"], Run));
+            Eq("sc.exe config ArmouryCrateService start= disabled", string.Join('|', ran)); // disabled before: left stopped
+            Eq("not a service Vexel pauses", MakerServices.Do(["maker-service-pause", "WSearch"], Run));
+            Eq("bad command", MakerServices.Do(["maker-service-restore", "ArmouryCrateService", "1", "0"], Run));
+            // Already stopped (1062) or already running (1056) is fine.
+            Eq(null, MakerServices.Do(["maker-service-pause", "ArmouryCrateService"], (f, a) => a.First() == "stop" ? "FAILED 1062: not started" : null));
+        }),
         ("Handhelds: each one is recognised from its firmware names, desktops and laptops aren't", () =>
         {
             Eq("Steam Deck", Id("Valve", "Jupiter", "Jupiter")?.Name);

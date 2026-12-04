@@ -179,6 +179,10 @@ public sealed class GamepadNavigator : IDisposable
         catch { /* no XInput: the system's own hold is all there is */ }
     }
 
+    /// <summary>Setting up the handheld's button: a press goes to the setup (it's the test), not to opening the menu.</summary>
+    public Func<XStream.Core.Handheld.ButtonPress, bool>? ButtonTest { get; set; }
+    private int _buttonsOpened = -1;
+
     /// <summary>The handheld's own buttons, read only while that's turned on (the device is let go when it's off).</summary>
     private bool PollHandheldButtons()
     {
@@ -187,9 +191,15 @@ public sealed class GamepadNavigator : IDisposable
             if (_handheldButtons is not null) { _handheldButtons.Dispose(); _handheldButtons = null; }
             return false;
         }
+        // "Try again" in the setup: let go of the device and open it afresh.
+        if (_handheldButtons is not null && _buttonsOpened != XStream.Core.Handheld.HandheldButtons.Generation) { _handheldButtons.Dispose(); _handheldButtons = null; }
         if (_handheldButtons is null && XStream.Core.Handheld.HandheldButtons.Supported(XStream.Core.Handheld.HandheldDevice.Current))
+        {
             _handheldButtons = new XStream.Core.Handheld.HandheldButtons(StreamLauncher.Trace);
+            _buttonsOpened = XStream.Core.Handheld.HandheldButtons.Generation;
+        }
         var press = _handheldButtons?.Poll() ?? XStream.Core.Handheld.ButtonPress.None;
+        if (press != XStream.Core.Handheld.ButtonPress.None && ButtonTest?.Invoke(press) == true) return false;
         if (press == XStream.Core.Handheld.ButtonPress.Long) { StreamLauncher.Trace("Handheld button held: left to the system"); LongPress?.Invoke(); }
         return press == XStream.Core.Handheld.ButtonPress.Short;
     }

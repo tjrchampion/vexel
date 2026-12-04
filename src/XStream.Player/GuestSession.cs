@@ -441,6 +441,7 @@ public sealed class GuestSession
             }
         InMainLoop = false;
 
+        window?.Hide(); // off the screen at once: Vexel comes back while it shuts down
         SetStage(PlayerStage.Stopping, "Leaving");
         if (ended is null) client.Leave();
         lock (micLock) { mic?.Dispose(); mic = null; }

@@ -89,6 +89,16 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.19.0" date="2026-12-04">
+      <description>
+        <p>Redesigned quick settings, a step-by-step setup for the handheld's own button, and a fix for leaving a stream:</p>
+        <ul>
+          <li>Quick settings redesigned: sections down the side (Quick, Buttons, Performance, Display, Device, Wi-Fi, Power), bigger text and controls, and power options in their own section.</li>
+          <li>Handheld button setup: turning it on shows each step and checks the button works when you press it. On a ROG Ally on Windows, Vexel can pause Armoury Crate's background service, if you agree, so Armoury Crate doesn't open over Vexel; turning it off starts the service again as it was.</li>
+          <li>Leaving a stream: the stream's window goes straight away and Vexel comes back, instead of a blank grey screen.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.18.1" date="2026-12-03">
       <description>
         <p>Wi-Fi in quick settings, and fixes for handhelds and connecting:</p>

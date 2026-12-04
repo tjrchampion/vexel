@@ -40,14 +40,14 @@ internal static class Program
             }
             // Play together: watching a friend's stream (no sign-in needed).
             if (args[1] == PlayerHost.JoinArg && args.Length > 2)
-                return PlayerHost.RunGuestChild(args[2], args.Length > 3 ? args[3] : null, args.Length > 4 ? args[4] : null);
+                return Done(PlayerHost.RunGuestChild(args[2], args.Length > 3 ? args[3] : null, args.Length > 4 ? args[4] : null));
             // A gaming PC (Sunshine): no sign-in needed either.
             if (args[1] == PlayerHost.PcArg && args.Length > 3)
-                return PlayerHost.RunPcChild(args[2], args[3], args.Length > 4 ? args[4] : null, args.Length > 5 ? args[5] : null);
+                return Done(PlayerHost.RunPcChild(args[2], args[3], args.Length > 4 ? args[4] : null, args.Length > 5 ? args[5] : null));
             // A PlayStation: no Xbox sign-in (the pairing is in playstation.json).
             if (args[1] == PlayerHost.PlayStationArg && args.Length > 2)
-                return PlayerHost.RunPlayStationChild(args[2], args.Length > 3 ? args[3] : null);
-            return PlayerHost.RunChild(args[1], args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null);
+                return Done(PlayerHost.RunPlayStationChild(args[2], args.Length > 3 ? args[3] : null));
+            return Done(PlayerHost.RunChild(args[1], args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null));
         }
 
         // An update downloaded last time: install it and open the new version instead (before any window).
@@ -58,6 +58,17 @@ internal static class Program
         if (Services.SingleInstance.TryForward(args)) return 0;
 
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    /// <summary>
+    /// A stream child ends here, whatever threads a library left running (one that isn't a background thread keeps the
+    /// process open, and the launcher waits for it to close).
+    /// </summary>
+    private static int Done(int code)
+    {
+        try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+        Environment.Exit(code);
+        return code;
     }
 
     public static AppBuilder BuildAvaloniaApp()

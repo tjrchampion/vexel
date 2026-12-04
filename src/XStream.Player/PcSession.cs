@@ -413,6 +413,7 @@ public sealed class PcSession
             }
         InMainLoop = false;
 
+        window?.Hide(); // off the screen at once: Vexel comes back while it shuts down
         SetStage(PlayerStage.Stopping, "Leaving");
         connect.Wait(TimeSpan.FromSeconds(5));
         client.Stop();

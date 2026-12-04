@@ -207,7 +207,7 @@ public partial class App : Application
             if (settings.Current.HandheldButtonMenu && XStream.Core.Handheld.HandheldButtons.NeedsHelper && !demo)
                 DispatcherTimer.RunOnce(() => _ = XStream.Core.Handheld.ElevatedHelper.StartAsync(), TimeSpan.FromSeconds(4));
             _pad.HandheldButtonsOn = () => settings.Current.HandheldButtonMenu;
-            _pad.HandheldButton += () => XStream.Core.Handheld.HandheldButtons.SendMakerAppAway(() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            void MakerAppAway() => XStream.Core.Handheld.HandheldButtons.SendMakerAppAway(() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 // Back on top of Armoury Crate: the overlay over a game, or Vexel's window.
                 if (vm.QuickMenu.InOverlay && overlay is not null)
@@ -217,6 +217,18 @@ public partial class App : Application
                 }
                 else WindowFront.Bring(window);
             }));
+            _pad.HandheldButton += MakerAppAway;
+            // The button's setup is waiting for a press: that's its test, not a request for the menu.
+            _pad.ButtonTest = press =>
+            {
+                if (!vm.QuickMenu.ButtonSetup.TakePress(press)) return false;
+                if (press == XStream.Core.Handheld.ButtonPress.Short) MakerAppAway();
+                return true;
+            };
+            // Armoury Crate's services paused for a button that's since been given back (changed in Settings, or a crash
+            // part-way): start them again as they were.
+            if (!settings.Current.HandheldButtonMenu && XStream.Core.Handheld.MakerServices.Paused && !demo)
+                DispatcherTimer.RunOnce(() => _ = XStream.Core.Handheld.MakerServices.RestoreAsync(StreamLauncher.Trace), TimeSpan.FromSeconds(5));
             // Typing a Wi-Fi password: the system's keyboard types into the window in front, so the menu takes it (the game gets
             // it back when the menu closes), and while that keyboard's up the controller is its own, not the menu's.
             vm.QuickMenu.Wifi.GamepadsHere = () => _pad.Connected > 0;
@@ -510,6 +522,9 @@ public partial class App : Application
                 }
                 returnTo = null;
                 window.Activate();
+                // Back from hiding, Windows can leave the window unpainted (grey) until something changes: draw it now.
+                window.InvalidateMeasure();
+                window.InvalidateVisual();
                 // Windows: if it still isn't allowed to the front (the stream's window was), lift it above the other
                 // windows anyway. The mini player stays over it (always on top).
                 if (OperatingSystem.IsWindows() && !window.IsActive) { window.Topmost = true; window.Topmost = false; }
@@ -579,6 +594,13 @@ public partial class App : Application
                 if (!settings.Current.HideLauncherWhileStreaming) return;
                 // Hide behind the video once it's actually up; come back when the stream ends.
                 if (!running) { settings.Reload(); ShowLauncher(); _pad.FocusDefaultSoon(); }
+            };
+            // The stream is ending: its window is already gone, so come back now, not when its process finishes closing.
+            launcher.Leaving += () =>
+            {
+                if (!settings.Current.HideLauncherWhileStreaming || (window.IsVisible && window.WindowState != WindowState.Minimized)) return;
+                ShowLauncher();
+                _pad.FocusDefaultSoon();
             };
             vm.Stream.PropertyChanged += (_, e) =>
             {
@@ -895,6 +917,8 @@ public partial class App : Application
                 {
                     vm.QuickMenu.Open();
                     if (int.TryParse(Environment.GetEnvironmentVariable("XSTREAM_DEMO_TAB"), out int tab)) vm.QuickMenu.Tab = tab; // and that tab
+                    // XSTREAM_DEMO_BUTTONSETUP=asking|testing|done|failed (testing): the handheld button's setup at that point.
+                    if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_BUTTONSETUP") is { Length: > 0 } bs) vm.QuickMenu.ButtonSetup.Demo(bs);
                 }, TimeSpan.FromSeconds(3));
                 // XSTREAM_DEMO_PART=macros (testing): that section of the page (Devices, Controls, Play together).
                 if (Environment.GetEnvironmentVariable("XSTREAM_DEMO_PART") is { Length: > 0 } part) DispatcherTimer.RunOnce(() =>

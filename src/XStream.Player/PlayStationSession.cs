@@ -363,6 +363,7 @@ public sealed class PlayStationSession
             }
         InMainLoop = false;
 
+        window?.Hide(); // off the screen at once: Vexel comes back while it shuts down
         SetStage(PlayerStage.Stopping, "Ending the stream");
         mic?.Dispose();
         haptics.Dispose();

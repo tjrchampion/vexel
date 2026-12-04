@@ -60,6 +60,14 @@ public sealed class HandheldButtons : IDisposable
     public static bool Supported(HandheldDevice? d) => (d?.Maker is HandheldMaker.Asus or HandheldMaker.Lenovo || d?.Maker == HandheldMaker.Msi && !OperatingSystem.IsLinux())
         && (!OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("XSTREAM_HANDHELD") is { Length: > 0 }); // a Mac pretending, for previews
 
+    /// <summary>Raised to have the device let go and opened afresh (the setup's "Try again").</summary>
+    public static int Generation { get; private set; }
+    public static void Reopen() { Generation++; Reading = false; }
+
+    /// <summary>How many of the device's interfaces are open, and whether they were greeted (for the setup's steps).</summary>
+    public static int Interfaces { get; private set; }
+    public static bool Greeted { get; private set; }
+
     /// <summary>Are the buttons being read now (the device opened)?</summary>
     public static bool Reading { get; private set; }
 
@@ -118,7 +126,9 @@ public sealed class HandheldButtons : IDisposable
     private ButtonPress PollLegion(bool goS)
     {
         _legion ??= new VendorReader(goS ? VendorHid.LegionGoS : VendorHid.LegionGo);
-        if (!_legion.Poll((r, n) => { if ((goS ? LegionReports.GoS(r.AsSpan(0, n)) : LegionReports.Go(r.AsSpan(0, n))) is { } s) _legionHeld = (s.L, s.R); })) _legionHeld = default;
+        Reading = _legion.Poll((r, n) => { if ((goS ? LegionReports.GoS(r.AsSpan(0, n)) : LegionReports.Go(r.AsSpan(0, n))) is { } s) _legionHeld = (s.L, s.R); });
+        Greeted = Reading;
+        if (!Reading) _legionHeld = default;
         long now = Environment.TickCount64;
         return PressTiming.Stronger(_taps.Feed(0, _legionHeld.L, now), _taps.Feed(1, _legionHeld.R, now));
     }
@@ -132,6 +142,7 @@ public sealed class HandheldButtons : IDisposable
     /// </summary>
     private ButtonPress PollClaw()
     {
+        Reading = Greeted = ElevatedHelper.Running;
         if (_claw is { IsCompleted: true } done)
         {
             _claw = null;
@@ -153,6 +164,7 @@ public sealed class HandheldButtons : IDisposable
     private void Open()
     {
         if (SDL_hid_init() != 0) return;
+        bool greeted = !OperatingSystem.IsWindows(); // Linux's driver greets it itself
         foreach (var product in AllyProducts)
         {
             var list = SDL_hid_enumerate(AsusVendor, product);
@@ -165,7 +177,7 @@ public sealed class HandheldButtons : IDisposable
                     if (info.UsagePage is 0xFF31 or 0 && SDL_hid_open_path(info.Path, 0) is var dev && dev != IntPtr.Zero)
                     {
                         SDL_hid_set_nonblocking(dev, 1);
-                        if (OperatingSystem.IsWindows()) SDL_hid_send_feature_report(dev, Greeting, 64);
+                        if (OperatingSystem.IsWindows() && SDL_hid_send_feature_report(dev, Greeting, 64) >= 0) greeted = true;
                         _devices.Add(dev);
                     }
                     p = info.Next;
@@ -173,7 +185,9 @@ public sealed class HandheldButtons : IDisposable
             }
             finally { if (list != IntPtr.Zero) SDL_hid_free_enumeration(list); }
         }
-        if (_devices.Count > 0) _log?.Invoke($"Handheld buttons: reading {_devices.Count} ROG Ally interface(s)");
+        Interfaces = _devices.Count;
+        Greeted = greeted && _devices.Count > 0;
+        if (_devices.Count > 0) _log?.Invoke($"Handheld buttons: reading {_devices.Count} ROG Ally interface(s){(OperatingSystem.IsWindows() ? greeted ? ", greeted" : ", the greeting wasn't taken" : "")}");
     }
 
     /// <summary>
@@ -233,6 +247,7 @@ public sealed class HandheldButtons : IDisposable
     public void Dispose()
     {
         Reading = false;
+        Interfaces = 0;
         foreach (var d in _devices) try { SDL_hid_close(d); } catch { }
         _devices.Clear();
         _legion?.Dispose();

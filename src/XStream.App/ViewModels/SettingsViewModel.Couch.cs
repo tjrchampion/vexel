@@ -107,7 +107,12 @@ public sealed partial class SettingsViewModel
 
     /// <summary>A ROG Ally's Armoury Crate / Command Center buttons open Vexel's quick menu (off: they work as usual).</summary>
     [ObservableProperty] public partial bool HandheldButtonMenu { get; set; }
-    partial void OnHandheldButtonMenuChanged(bool value) => Save(s => s with { HandheldButtonMenu = value });
+    partial void OnHandheldButtonMenuChanged(bool value)
+    {
+        Save(s => s with { HandheldButtonMenu = value });
+        // Given back here: Armoury Crate's services, if Vexel paused them, start again as they were.
+        if (!value && XStream.Core.Handheld.MakerServices.Paused) _ = XStream.Core.Handheld.MakerServices.RestoreAsync(XStream.App.Services.StreamLauncher.Trace);
+    }
     /// <summary>Outside Vexel, the Xbox button is the system's (Game Bar on Windows) rather than Vexel's menu.</summary>
     [ObservableProperty] public partial bool OutsideSystemButton { get; set; }
     partial void OnOutsideSystemButtonChanged(bool value) => Save(s => s with { OutsideButton = value ? "system" : "vexel" });

@@ -1174,6 +1174,9 @@ public sealed class PlayerSession
             }
 
             InMainLoop = false; // shutting down can block for a few seconds (telling the service): not a freeze
+            // Off the screen first: nothing draws while it shuts down, and Vexel comes back as soon as it hears Stopping.
+            kbm?.Release();
+            window?.Hide();
             SetStage(PlayerStage.Stopping, "Ending the session");
             // Order matters: stop everything that calls in (connection timers, packets, rumble) before
             // disposing what they call into. Disposing the controller/video first crashed the process on Esc.

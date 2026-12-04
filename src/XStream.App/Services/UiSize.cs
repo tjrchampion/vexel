@@ -10,8 +10,8 @@ public static class UiSize
     public static readonly (string Key, string Name, double Scale)[] Choices = [("small", "Small", 0.88), ("medium", "Medium", 1), ("large", "Large", 1.14)];
     public static double Scale { get; private set; } = 1;
     public static UiScreen Screen { get; private set; }
-    /// <summary>Quick settings: a panel of fixed size, so a handheld's screen gets a smaller one.</summary>
-    public static double Panel => Scale * (Screen == UiScreen.Handheld ? 0.88 : 1);
+    /// <summary>Quick settings: a panel of fixed size, drawn at the text size (on a handheld's small screen it was made smaller, and read as cramped).</summary>
+    public static double Panel => Scale;
     public static event Action? Changed;
     private static (string Own, string Tv) _keys = ("medium", "medium");
     public static string Key => Screen == UiScreen.Tv ? _keys.Tv : _keys.Own;

@@ -154,6 +154,7 @@ public sealed unsafe partial class VideoWindow : IDisposable
     [DllImport(Lib)] private static extern int SDL_SetWindowFullscreen(IntPtr w, uint flags);
     [DllImport(Lib)] private static extern void SDL_RaiseWindow(IntPtr w);
     [DllImport(Lib)] private static extern void SDL_ShowWindow(IntPtr w);
+    [DllImport(Lib)] private static extern void SDL_HideWindow(IntPtr w);
     [DllImport(Lib)] private static extern void SDL_RestoreWindow(IntPtr w);
     [DllImport(Lib)] private static extern int SDL_SetTextureBlendMode(IntPtr t, int mode);
     [DllImport(Lib)] private static extern int SDL_UpdateTexture(IntPtr t, IntPtr rect, byte* pixels, int pitch);
@@ -193,6 +194,17 @@ public sealed unsafe partial class VideoWindow : IDisposable
         _hidden = false;
         SDL_ShowWindow(_win);
         SDL_RaiseWindow(_win);
+    }
+
+    /// <summary>
+    /// Take the window off the screen at once (the stream is ending). Shutting down can take a few seconds while nothing
+    /// draws or answers Windows, which then shows the window as a blank grey one: Vexel comes back instead.
+    /// </summary>
+    public void Hide()
+    {
+        if (_win == IntPtr.Zero || _hidden) return;
+        _hidden = true;
+        SDL_HideWindow(_win);
     }
 
     private void AfterPresent()

@@ -47,6 +47,11 @@ public sealed class StreamLauncher
     public event Action<SessionInfo>? Info;
     public event Action<SessionSummary, string>? Summary;
     public event Action<string>? Log;
+    /// <summary>
+    /// The stream is ending (its window is already off the screen): the launcher comes back now rather than when the
+    /// process has finished closing, which can take several seconds.
+    /// </summary>
+    public event Action? Leaving;
     /// <summary>The child exited. Argument: true if it failed (crash or non-zero exit) rather than ending normally.</summary>
     public event Action<bool>? Exited;
     /// <summary>"More settings…" chosen in the stream menu.</summary>
@@ -312,7 +317,11 @@ public sealed class StreamLauncher
             if (e is null) { if (!string.IsNullOrWhiteSpace(line)) Log?.Invoke(line); return; }
             switch (e.Type)
             {
-                case "stage" when e.Stage is { } s: StageChanged?.Invoke(s, e.Message ?? ""); break;
+                case "stage" when e.Stage is { } s:
+                    StageChanged?.Invoke(s, e.Message ?? "");
+                    if (s is PlayerStage.Stopping or PlayerStage.Ended or PlayerStage.Failed) Leaving?.Invoke();
+                    if (s is PlayerStage.Ended or PlayerStage.Failed) EnsureGone(from);
+                    break;
                 case "stats" when e.Stats is not null: Stats?.Invoke(e.Stats); break;
                 case "info" when e.Info is not null: Info?.Invoke(e.Info); break;
                 case "summary" when e.Summary is not null: Summary?.Invoke(e.Summary, e.Message ?? ""); break;
@@ -332,4 +341,11 @@ public sealed class StreamLauncher
     }
 
     private static void Post(Action a) => Dispatcher.UIThread.Post(a);
+
+    /// <summary>The session said it's over: if the process is still there a few seconds later (something kept it open), close it.</summary>
+    private static void EnsureGone(Process p) => _ = Task.Run(async () =>
+    {
+        await Task.Delay(5000);
+        try { if (!p.HasExited) { Trace($"  {Id(p)} still open 5 s after the session ended: closed"); p.Kill(entireProcessTree: true); } } catch { }
+    });
 }
