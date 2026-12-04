@@ -51,8 +51,11 @@ public sealed partial class QuickMenuViewModel : ObservableObject
             if (OemButton != s.HandheldButtonMenu) { _syncing = true; OemButton = s.HandheldButtonMenu; _syncing = false; }
             OnPropertyChanged(nameof(ButtonHint));
         });
-        OemButton = settings?.Current.HandheldButtonMenu ?? false;
         ButtonSetup = new ButtonSetupViewModel(settings, () => _power.Device) { AllowAccess = () => _power.SetUp() };
+        // The saved choice, shown as it is: loading it isn't turning it on (that runs the setup).
+        _syncing = true;
+        OemButton = settings?.Current.HandheldButtonMenu ?? false;
+        _syncing = false;
         Sync();
     }
 

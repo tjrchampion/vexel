@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:c="using:XStream.App.Controls"
              xmlns:v="using:XStream.App.Views"
              xmlns:p="using:XStream.Player"
              x:Class="XStream.App.Views.FriendsView" x:Name="Root"
@@ -393,10 +394,11 @@
       <StackPanel Spacing="18" IsVisible="{Binding ShowConversation}">
         <Border Classes="card" Padding="16">
           <Grid ColumnDefinitions="Auto,*">
-            <Button Classes="ghost" Command="{Binding CloseConversationCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}, StringFormat='All messages {0}'}">
+            <Button Classes="ghost" Command="{Binding CloseConversationCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="All messages">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="16" Height="16" />
                 <TextBlock Text="All messages" />
+                <c:PadButton Button="B" Size="20" Margin="4,0,0,0" />
               </StackPanel>
             </Button>
             <TextBlock Grid.Column="1" Classes="h2" Text="{Binding SelectedConversation.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -466,10 +468,11 @@
       <StackPanel Spacing="18" IsVisible="{Binding ShowGame}">
         <Border Classes="card" Padding="16">
           <Grid ColumnDefinitions="Auto,Auto,*">
-            <Button Classes="ghost" Command="{Binding CloseGameCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}, StringFormat='All games {0}'}">
+            <Button Classes="ghost" Command="{Binding CloseGameCommand}" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="All games">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="16" Height="16" />
                 <TextBlock Text="All games" />
+                <c:PadButton Button="B" Size="20" Margin="4,0,0,0" />
               </StackPanel>
             </Button>
             <Border Grid.Column="1" Width="64" Height="64" CornerRadius="10" ClipToBounds="True" Background="{StaticResource Surface3}">

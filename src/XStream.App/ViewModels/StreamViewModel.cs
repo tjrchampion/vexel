@@ -49,11 +49,10 @@ public sealed partial class StreamViewModel : ObservableObject
     /// (<see cref="IsBrowsing"/>): either way the launcher has the controller.</summary>
     [ObservableProperty] public partial bool IsAway { get; set; }
     /// <summary>"Browse Vexel": the stream plays on in the mini player while you use the launcher with the controller.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(AwayText), nameof(BackToGameText))] public partial bool IsBrowsing { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(AwayText))] public partial bool IsBrowsing { get; set; }
     public string AwayText => IsBrowsing
         ? "Still playing in the mini player. Your controller works Vexel until you go back."
         : "Your controller works Vexel until you go back. Changes apply to the stream straight away.";
-    public string BackToGameText => "Back to game  " + (IsBrowsing ? PadGlyphs.Current.MenuKey : PadGlyphs.Current.BackKey);
     public event Action? AwayChanged;
     partial void OnIsAwayChanged(bool value) => AwayChanged?.Invoke();
     [ObservableProperty] public partial string ConsoleName { get; set; } = "";
@@ -165,7 +164,6 @@ public sealed partial class StreamViewModel : ObservableObject
         launcher.Summary += (s, path) => { Summary = s; SummaryPath = path; ShowTips(); };
         launcher.Log += AddLog;
         launcher.Exited += OnExited;
-        PadGlyphs.Current.PropertyChanged += (_, _) => OnPropertyChanged(nameof(BackToGameText)); // a PlayStation controller: ○ / Options
         launcher.OpenSettingsRequested += () => { IsBrowsing = false; IsAway = true; };
         launcher.BrowseRequested += () => { IsBrowsing = true; IsAway = true; };
         launcher.ReturnedToGame += () => { IsBrowsing = false; IsAway = false; };

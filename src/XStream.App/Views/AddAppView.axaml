@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XStream.App.ViewModels"
+             xmlns:c="using:XStream.App.Controls"
              x:Class="XStream.App.Views.AddAppView"
              x:DataType="vm:AddAppViewModel">
   <!-- "Add an app": every app on this computer, searchable; Browse for anything else; hidden games to show again. B closes. -->
@@ -53,7 +54,7 @@
           <Button Classes="ghost" Command="{Binding AddRomsCommand}" Content="Emulator games…" IsVisible="{Binding Games}" ToolTip.Tip="Add a folder of games for emulators" />
           <Button Classes="ghost" Command="{Binding BrowseCommand}" Content="Browse…" ToolTip.Tip="Pick a program that isn't listed" />
           <Button Classes="primary" Command="{Binding CloseCommand}">
-            <TextBlock><Run Text="Done  " /><Run Text="{Binding BackKey, Source={x:Static vm:PadGlyphs.Current}}" /></TextBlock>
+            <StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="Done" VerticalAlignment="Center" /><c:PadButton Button="B" /></StackPanel>
           </Button>
         </StackPanel>
       </Grid>

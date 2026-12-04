@@ -43,9 +43,6 @@ public sealed partial class PadGlyphs : ObservableObject
     public IBrush XColor => Brush(IsSwitch ? 0xECEEF1 : Ps ? 0xF08CC8 : 0x6AB0FF);
     public IBrush YColor => Brush(IsSwitch ? 0xECEEF1 : Ps ? 0x3DDC97 : 0xF5B841);
 
-    /// <summary>"(B)" / "(○)": a button's name in brackets, after a button's label.</summary>
-    public string BackKey => $"({B})";
-    public string MenuKey => $"({Menu})";
 
     private static IBrush Brush(int rgb) => new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
 }

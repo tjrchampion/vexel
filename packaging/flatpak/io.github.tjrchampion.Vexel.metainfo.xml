@@ -89,6 +89,15 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.19.1" date="2026-12-04">
+      <description>
+        <p>A fix for starting up, and button icons:</p>
+        <ul>
+          <li>Fixed: Vexel 0.19.0 crashed on startup, every time, if the handheld's own button was turned on.</li>
+          <li>Controller buttons are shown as their icons (B, ○, L1…) instead of letters in brackets.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.19.0" date="2026-12-04">
       <description>
         <p>Redesigned quick settings, a step-by-step setup for the handheld's own button, and a fix for leaving a stream:</p>
